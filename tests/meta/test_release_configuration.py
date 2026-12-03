@@ -49,7 +49,7 @@ def test_release_gate_uses_only_declared_tools() -> None:
         pyproject = tomllib.load(pyproject_file)
 
     development_dependencies = pyproject["dependency-groups"]["dev"]
-    assert_eq(pyproject["tool"]["uv"]["required-version"], "==0.13.4")
+    assert_eq(pyproject["tool"]["uv"]["required-version"], "==0.13.12")
     assert_true(
         any(
             dependency.startswith("pip-audit")
@@ -63,7 +63,7 @@ def test_release_gate_uses_only_declared_tools() -> None:
 
 @test(mark="fast")
 def test_locked_pygments_version_has_the_reviewed_advisory_fix() -> None:
-    """The production dependency graph contains reviewed Pygments 2.20.0."""
+    """The production dependency graph contains the reviewed Pygments update."""
     with Path("uv.lock").open("rb") as lock_file:
         lock = tomllib.load(lock_file)
 
@@ -71,7 +71,7 @@ def test_locked_pygments_version_has_the_reviewed_advisory_fix() -> None:
         package["name"]: package.get("version") for package in lock["package"]
     }
     assert_false("pyright" in locked_packages)
-    assert_eq(locked_packages["pygments"], "2.20.0")
+    assert_eq(locked_packages["pygments"], "2.21.0")
 
 
 @test(mark="fast")
@@ -99,7 +99,7 @@ def test_pull_requests_run_the_same_bounded_cross_platform_gate() -> None:
     assert_true("macos-latest" in workflow)
     assert_true("windows-latest" in workflow)
     assert_true('python-version: "3.15"' in workflow)
-    assert_true('version: "0.13.4"' in workflow)
+    assert_true('version: "0.13.12"' in workflow)
     assert_true('PYTHONUTF8: "1"' in workflow)
     assert_true("timeout-minutes: 15" in workflow)
     assert_true("uv run --locked python scripts/release_check.py" in workflow)
@@ -115,7 +115,7 @@ def test_tag_release_requires_the_gate_before_trusted_publication() -> None:
 
     assert_true("tags:" in workflow)
     assert_true('python-version: "3.15"' in workflow)
-    assert_true('version: "0.13.4"' in workflow)
+    assert_true('version: "0.13.12"' in workflow)
     assert_true("uses: $/.github/workflows/quality.yml" in workflow)
     assert_true("needs: gate" in workflow)
     assert_true("git merge-base --is-ancestor" in workflow)

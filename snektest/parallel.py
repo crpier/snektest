@@ -851,7 +851,7 @@ async def run_tests_parallel(  # noqa: C901, PLR0912, PLR0913, PLR0915
                 raise RunInfrastructureError(msg)
             retained_directories.extend(message.retained_directories)
             session_failures.extend(message.session_teardown_failures)
-            if message.session_teardown_output:
+            if bool(message.session_teardown_output):
                 session_outputs.append(message.session_teardown_output)
             session_warnings.extend(message.session_teardown_warnings)
             worker.connection.close()

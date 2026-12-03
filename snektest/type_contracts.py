@@ -321,7 +321,7 @@ def _local_marker_imports(node: ast.AST) -> dict[str, object]:
             for alias in child.names:
                 binding = None
                 if alias.name in ("snektest", "snektest.type_contracts"):
-                    module = alias.name if alias.asname else "snektest"
+                    module = alias.name if alias.asname is not None else "snektest"
                     binding = sys.modules[module]
                 imports.setdefault(alias.asname or alias.name.split(".")[0], []).append(
                     binding
@@ -580,7 +580,7 @@ def _configuration_arguments(config: Path) -> list[str]:
             rules = override.get("rules", {})
             if not isinstance(rules, dict):
                 continue
-            for rule in ("deprecated", "type-assertion-failure", "unresolved-import"):
+            for rule in ("deprecated", "type-assertion-failure", "import-not-found"):
                 if rules.get(rule, rules.get("all")) in ("ignore", "warn"):
                     msg = (
                         f"Typing configuration {config}: per-file override {index} "
@@ -657,7 +657,7 @@ async def _diagnostics(path: Path) -> tuple[Path, list[_Diagnostic]]:
             "--error",
             "type-assertion-failure",
             "--error",
-            "unresolved-import",
+            "import-not-found",
             *configuration_arguments,
             "--extra-search-path",
             str(scratch),
@@ -727,7 +727,7 @@ async def _check(function: Callable[..., object], fingerprint: bytes | None) -> 
         line = diagnostic.location.positions.begin.line
         if any(start <= line <= end for start, end in source.other_contracts):
             continue
-        if diagnostic.check_name == "unresolved-import":
+        if diagnostic.check_name == "import-not-found":
             msg = f"Typing contract environment is unavailable: {diagnostic.description[:2000]}"
             raise SnektestError(msg)
         point = (line, diagnostic.location.positions.begin.column)

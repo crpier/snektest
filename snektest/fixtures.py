@@ -759,7 +759,7 @@ def load_run_fixture[R](
     """Load a run descriptor through the process provider or local registry."""
     if (loader := _current_run_fixture_loader.get()) is not None:
         return cast("R | Coroutine[R]", loader(handle))
-    return cast("R | Coroutine[R]", current_registry().load_run(handle))
+    return current_registry().load_run(handle)
 
 
 @contextmanager

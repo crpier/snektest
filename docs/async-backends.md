@@ -3,7 +3,7 @@
 ## Explicit command-wide choice
 
 Asyncio remains the default and needs no optional engine. Install
-`snektest[trio]` for native Trio `>=0.34,<0.35`, then select
+`snektest[trio]` for native Trio `>=0.35,<0.36`, then select
 `--backend trio`. `--backend asyncio` explicitly selects the default. The nearest
 `pyproject.toml` may set `[tool.snektest] backend = "trio"`; a CLI choice overrides
 that default. Unknown names, repeated flags, unavailable engines, and invalid
@@ -32,7 +32,7 @@ do not import Trio or AnyIO merely because those packages are installed.
 
 ## AnyIO and task-affine fixtures
 
-Install `snektest[anyio]` for AnyIO `>=4.14.2,<5`, or
+Install `snektest[anyio]` for AnyIO `>=4.16.0,<5`, or
 `snektest[anyio,trio]` to use its Trio backend. Await AnyIO APIs directly in tests
 and fixtures; no nested `anyio.run()` is needed. Print `--example anyio` for a
 portable fixture-backed service, runnable with either selected backend.

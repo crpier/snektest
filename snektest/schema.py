@@ -305,6 +305,36 @@ async def _resolve_runtime_value[T](
     return value
 
 
+def _graphql_failure_description(error: BaseException, server_error: type) -> str:
+    # Native group/curl diagnostics can contain credentials.
+    details: list[str] = []
+    for failure in cast("Any", error).exceptions:
+        detail = f"{failure.title}: {failure.message}".rstrip(": ")
+        if isinstance(failure, server_error):
+            detail += f" (HTTP {failure.status_code})"
+        details.append(detail)
+    return "\n".join(details)
+
+
+def _graphql_response_problem(response: Any) -> str | None:
+    """Keep the response-envelope contract beyond Schemathesis's server check."""
+    if response.status_code >= _MAX_CLIENT_ERROR_STATUS:
+        return f"Server error (HTTP {response.status_code})"
+    try:
+        payload = response.json()
+    except JSONDecodeError, UnicodeDecodeError:
+        return "GraphQL response is not valid JSON"
+    if not isinstance(payload, dict):
+        return "GraphQL response is not a JSON object"
+    if errors := payload.get("errors"):
+        if isinstance(errors, list) and isinstance(errors[0], dict):
+            message = errors[0].get("message")
+            if isinstance(message, str):
+                return f"GraphQL response contains errors: {message}"
+        return "GraphQL response contains errors"
+    return None
+
+
 @initializing_imports()
 def test_graphql(  # noqa: PLR0913
     schema_path: str | Path,
@@ -376,7 +406,7 @@ def test_graphql(  # noqa: PLR0913
     ) -> Callable[[], Coroutine[None]]:
         @wraps(test_func)
         async def wrapper(operation: Any) -> None:
-            resolved_url = await _resolve_runtime_value(url)
+            resolved_url: str = await _resolve_runtime_value(url)
             resolved_headers = (
                 None if headers is None else await _resolve_runtime_value(headers)
             )
@@ -389,21 +419,18 @@ def test_graphql(  # noqa: PLR0913
                 # Local schemas have no endpoint path; preserve the supplied URL.
                 case.path = endpoint.path or "/"
                 try:
-                    _ = case.call_and_validate(
+                    response = case.call_and_validate(
                         base_url=resolved_url,
                         headers=resolved_headers,
                         additional_checks=additional_checks,
                     )
                 except failure_group_type as exc:
-                    # Avoid native curl diagnostics, which can contain credentials.
-                    failures = cast("Any", exc).exceptions
-                    details: list[str] = []
-                    for failure in failures:
-                        detail = f"{failure.title}: {failure.message}".rstrip(": ")
-                        if isinstance(failure, failures_module.ServerError):
-                            detail += f" (HTTP {failure.status_code})"
-                        details.append(detail)
-                    description = "\n".join(details)
+                    description = _graphql_failure_description(
+                        exc, failures_module.ServerError
+                    )
+                else:
+                    description = _graphql_response_problem(response)
+                if description is not None:
                     msg = f"{operation.label}\n{description}\nGenerated query:\n{case.body}"
                     raise AssertionFailure(msg) from None
 

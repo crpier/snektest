@@ -14,7 +14,7 @@ def main() -> None:
         and "context_aware_warnings" not in sys._xoptions  # noqa: SLF001 -- documented CPython startup options
         and (
             sys.flags.ignore_environment
-            or not os.environ.get("PYTHON_CONTEXT_AWARE_WARNINGS")
+            or not os.environ.get("PYTHON_CONTEXT_AWARE_WARNINGS", "")
         )
     ):
         command = [

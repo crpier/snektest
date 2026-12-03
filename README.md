@@ -525,11 +525,11 @@ This is identity-based, not a thread-name exemption. New busy/abandoned workers
 and raw lookalike threads still fail the ordinary thread check. Existing-thread
 work is not comprehensively tracked, and no thread can be forcibly stopped.
 AnyIO remains optional and is not imported by core execution merely to inspect
-threads. The extra selects AnyIO `>=4.14.2,<5`.
+threads. The extra selects AnyIO `>=4.16.0,<5`.
 
 `--backend asyncio|trio` is explicit and command-wide: local execution, the
 fixture host, original/replacement workers, and fixture/task lifetimes all use
-that engine. Trio requires the optional `snektest[trio]` extra (`>=0.34,<0.35`);
+that engine. Trio requires the optional `snektest[trio]` extra (`>=0.35,<0.36`);
 unknown or unavailable engines fail before test imports, without fallback.
 Asyncio-specific libraries still require asyncio. Save `snektest --example anyio`
 to a file and run it with either backend.
@@ -885,7 +885,7 @@ contract declarations. Only Snektest's package is exposed to the checker, not it
 host's entire package directory. Non-standard runtime `sys.path` additions need
 matching native `extra-paths`; they are not implicitly inherited.
 `deprecated`, `type-assertion-failure`, and
-`unresolved-import` remain errors even when the file relaxes other rules.
+`import-not-found` remain errors even when the file relaxes other rules.
 Every per-file override must preserve these three rules at `error`; overrides
 that lower them directly or through `all` are configuration errors, even if their
 patterns do not match the selected file. Restore the three rules explicitly when

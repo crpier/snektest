@@ -105,7 +105,7 @@ def _render_frames(traceback: TracebackType | None, report: _Report) -> None:
 
 def _render_syntax(exception: SyntaxError, report: _Report) -> None:
     report.line(f'  File "{exception.filename}", line {exception.lineno}')
-    if not exception.text:
+    if exception.text in (None, ""):
         return
     offset = max(0, (exception.offset or 1) - 1)
     start = max(0, offset - 80)
@@ -178,8 +178,13 @@ def format_collection_error(
         return cached
     report = _Report(full=full_traceback)
     subject = error.collection_file or error.collection_filter
-    report.line(f"Collection error in {subject}:" if subject else "Collection error:")
-    if error.collection_filter and error.collection_filter != error.collection_file:
+    report.line(
+        f"Collection error in {subject}:" if bool(subject) else "Collection error:"
+    )
+    if (
+        bool(error.collection_filter)
+        and error.collection_filter != error.collection_file
+    ):
         report.line(f"Filter: {error.collection_filter}")
     original = (
         error.__cause__

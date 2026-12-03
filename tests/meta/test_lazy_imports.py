@@ -290,7 +290,7 @@ def test_runtime_module_imports_use_explicit_lazy_syntax() -> None:
                 future = (
                     isinstance(node, ast.ImportFrom) and node.module == "__future__"
                 )
-                if not future and not node.is_lazy:
+                if not future and not bool(node.is_lazy):
                     offenders.append(f"{source}:{node.lineno}")
             for child in ast.iter_child_nodes(node):
                 inspect_imports(child, restricted=restricted)

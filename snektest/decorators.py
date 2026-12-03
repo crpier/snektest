@@ -187,7 +187,7 @@ def _run_hypothesis(
             for i in range(len(strategies))
         ]
     )
-    hypothesis_runner.__signature__ = signature  # ty: ignore[unresolved-attribute]
+    hypothesis_runner.__signature__ = signature  # ty: ignore[missing-attribute]
 
     given_decorator = cast("Any", given)
     hypothesis_runner_wrapped = given_decorator(*strategies)(hypothesis_runner)
@@ -542,11 +542,11 @@ def load_fixture[R](fix: Fixture[R] | AsyncFixture[R]) -> R | Coroutine[R]:
     tears it down after the test (function scope) or after the run (session scope).
     """
     if fix.scope == "run":
-        return cast("R | Coroutine[R]", load_run_fixture(fix))
+        return load_run_fixture(fix)
     registry = current_registry()
     if fix.scope == "session":
-        return cast("R | Coroutine[R]", registry.load_session(fix))
-    return cast("R | Coroutine[R]", registry.load_function(fix))
+        return registry.load_session(fix)
+    return registry.load_function(fix)
 
 
 def reset_run_fixture_catalog() -> None:

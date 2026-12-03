@@ -26,7 +26,7 @@ _XML_FORBIDDEN = "[^\x09\x0a\x0d\x20-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]"
 def _diagnostic_text(exception: ExceptionDiagnostic) -> str:
     lines = [
         f'  File "{frame.filename}", line {frame.lineno}, in {frame.function_name}'
-        + (f"\n    {frame.source_line}" if frame.source_line else "")
+        + (f"\n    {frame.source_line}" if bool(frame.source_line) else "")
         for frame in exception.frames
     ]
     lines.append(f"{exception.qualified_type_name}: {exception.message}")
@@ -94,7 +94,7 @@ def _append_test_case(suite: Element, test_result: TestResult) -> None:
                 "error",
                 {"message": exception.message, "type": exception.type_name},
             ).text = _diagnostic_text(exception)
-    if test_result.captured_output or test_result.fixture_teardown_output:
+    if test_result.captured_output or bool(test_result.fixture_teardown_output):
         SubElement(test_case, "system-out").text = "".join(
             (
                 test_result.captured_output,

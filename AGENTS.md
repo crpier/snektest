@@ -348,7 +348,7 @@ selects another; preserve native extra-paths. Stage only the framework package,
 never its hosting site-packages directory, so selected environments cannot inherit
 unrelated host libraries or shadow target versions. Non-standard sys.path additions
 need explicit native extra-paths. The deprecated/type-assertion-failure/
-unresolved-import error invariants remain enforced. Inspect every per-file rule
+import-not-found error invariants remain enforced. Inspect every per-file rule
 override: native overrides outrank CLI severities, so reject relaxations of the
 protected rules (including all=ignore/warn without explicit restoration) as run
 errors. Keep native syntax/type diagnostics and fail closed on uninspectable
@@ -420,8 +420,8 @@ lifetime warning catchers when context-aware warnings are explicitly disabled.
 only an already-loaded backend, and fails closed on unknown registry shapes.
 Preserve raw-thread/busy-new-worker leak checks; do not prewarm, daemonize, rename,
 or shut down a caller-owned pool. Existing-thread work is not fully tracked.
-The optional extra and explicit dev dependency select AnyIO `>=4.14.2,<5`;
-`snektest[trio]` selects Trio `>=0.34,<0.35`. Trio's native daemon thread cache
+The AnyIO and Trio extras share version constraints with the `dev` group in
+`pyproject.toml`. Trio's native daemon thread cache
 follows the existing daemon exemption; abandoned offloads may outlive the runtime.
 Exercise real local/worker/embedding, Hypothesis/schema/typing/memory/progress,
 and independently installed core-only/extra seams when changing these adapters.
@@ -529,8 +529,9 @@ type names; field names are case-sensitive. Empty selections fail collection.
 Subscriptions are excluded. The body is metadata-only; `url` is
 the complete endpoint and may be a literal or sync/async fixture handle.
 Each case runs Hypothesis in a worker thread, preserving the main event loop for
-fixture-started services. Native server-error checks reject HTTP 5xx, malformed
-JSON, non-object responses, and GraphQL errors even with HTTP 200 or partial data.
+fixture-started services. The native server check and adapter response-envelope
+validation reject HTTP 5xx, malformed JSON, non-object responses, and GraphQL
+errors even with HTTP 200 or partial data.
 Failure groups become `AssertionFailure` with the root field, generated query,
 and HTTP status for server errors;
 transport/configuration errors remain errors. Returned field types are not fully

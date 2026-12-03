@@ -49,7 +49,7 @@ environments cannot resolve host-only dependencies or inherit host versions this
 way. Non-standard runtime sys.path additions require matching native extra-paths,
 just as they do with an ordinary explicit ty invocation.
 The `deprecated`, `type-assertion-failure`,
-and `unresolved-import` rules remain errors so configuration cannot suppress
+and `import-not-found` rules remain errors so configuration cannot suppress
 reference validation, positive type assertions, or broken environments. Native
 per-file overrides take precedence over CLI severities, so every override must
 preserve these three rules at `error`. An override that lowers one directly or

@@ -213,7 +213,7 @@ def test_broken_import_never_counts_as_a_successful_negative_assertion() -> None
 
         @test_typing
         def consumer() -> None:
-            with assert_type_error("unresolved-import"):
+            with assert_type_error("import-not-found"):
                 import nonexistent_snektest_contract_dependency
         """),
         name="test_typing_missing_import",
@@ -1166,7 +1166,7 @@ def test_qualified_implementation_module_imports_declare_contracts(
 @test(
     [
         Param((rule, severity), name=f"{rule}-{severity}")
-        for rule in ("all", "deprecated", "type-assertion-failure", "unresolved-import")
+        for rule in ("all", "deprecated", "type-assertion-failure", "import-not-found")
         for severity in ("ignore", "warn")
     ],
     [Param(None, name="local"), Param(1, name="worker")],
@@ -1219,7 +1219,7 @@ def test_per_file_rules_can_relax_other_checks_while_preserving_protected_errors
     config.write_text(
         '[rules]\nall = "error"\n[[overrides]]\ninclude = ["**"]\n'
         '[overrides.rules]\nall = "ignore"\ndeprecated = "error"\n'
-        'type-assertion-failure = "error"\nunresolved-import = "error"\n',
+        'type-assertion-failure = "error"\nimport-not-found = "error"\n',
         encoding="utf-8",
     )
     path = create_test_file(

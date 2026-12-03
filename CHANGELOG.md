@@ -4,6 +4,8 @@ Notable user-facing changes are recorded here.
 
 ## Unreleased
 
+- Refresh runtime, optional, development, and build dependencies, including Rich 15, ty 1.1, Schemathesis 4.34, AnyIO 4.16, and Trio 0.35. Update the locked environment and the local and CI uv pin to 0.13.12. In native ty config, use `import-not-found` in place of `unresolved-import`.
+
 - Fix Hypothesis thread-local controls in async example tasks on both backends: support `note`, `event`, `target`, and dynamic `st.data().draw()` after awaits. Bind example/settings/reporter per coroutine step without contaminating unrelated loop tasks or re-running Hypothesis cleanup, and retain shrunk notes in exception diagnostics. Separate spawned tasks/threads and async fixtures do not inherit this binding.
 
 - Add explicit command-wide `--backend asyncio|trio`, project `backend`, and programmatic selection with optional `snektest[trio]`. Preserve asyncio by default; use native Trio for fixture/task lifetimes, original/replacement workers, Hypothesis/schema handoffs, ty subprocesses, measurements, and progress. Reject unavailable or mismatched runtimes without fallback. Trio cleanup is cooperative and fail-stops before another case if owned work survives its budget; shielding/shutdown still require an outer deadline. (#100)

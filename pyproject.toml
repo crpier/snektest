@@ -23,31 +23,31 @@ classifiers = [
     "Typing :: Typed",
 ]
 dependencies = [
-    "hypothesis>=6.0.0",
-    "pydantic>=2.14.0",
-    "rich>=14.2.0",
+    "hypothesis>=6.170.27",
+    "pydantic>=2.14.4",
+    "rich>=15.0.0",
 ]
 
 [project.optional-dependencies]
-typing = ["ty==0.0.84"]
-anyio = ["anyio>=4.14.2,<5"]
+typing = ["ty==1.1.0"]
+anyio = ["anyio>=4.16.0,<5"]
 schema = [
-    "schemathesis>=4.25.2,<4.26",
+    "schemathesis>=4.34.4,<4.35",
 ]
 trio = [
-    "trio>=0.34,<0.35",
+    "trio>=0.35,<0.36",
 ]
 
 [dependency-groups]
 dev = [
-    "anyio>=4.14.2,<5",
-    "coverage>=7.17.0",
+    "anyio>=4.16.0,<5",
+    "coverage>=7.18.0",
     "pip-audit>=2.10.1,<2.11",
     "pip-api>=0.0.35", # Older vendored parsers import sre_constants, removed in Python 3.15.
-    "ruff>=0.17.2",
-    "schemathesis>=4.25.2,<4.26",
-    "ty==0.0.84",
-    "trio>=0.34,<0.35",
+    "ruff>=0.17.6",
+    "schemathesis>=4.34.4,<4.35",
+    "ty==1.1.0",
+    "trio>=0.35,<0.36",
 ]
 
 [project.scripts]
@@ -60,11 +60,11 @@ Repository = "https://github.com/crpier/snektest"
 Security = "https://github.com/crpier/snektest/security/policy"
 
 [build-system]
-requires = ["hatchling"]
+requires = ["hatchling>=1.33.0"]
 build-backend = "hatchling.build"
 
 [tool.uv]
-required-version = "==0.13.4"
+required-version = "==0.13.12"
 
 [tool.hatch.version]
 path = "snektest/_version.py"

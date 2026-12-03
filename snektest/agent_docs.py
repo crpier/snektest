@@ -62,7 +62,7 @@ interruptible background execution is desired.
 
 ## AnyIO and async runtimes
 
-Install `snektest[anyio]` for AnyIO `>=4.14.2,<5`. Asyncio is the default.
+Install `snektest[anyio]` for AnyIO `>=4.16.0,<5`. Asyncio is the default.
 For native Trio, install `snektest[anyio,trio]` and select `--backend trio`.
 Await AnyIO APIs directly, without `anyio.run()` or a nested event loop:
 
@@ -95,7 +95,7 @@ import it. Print `--example anyio` for a fixture-backed async service.
 
 `--backend asyncio|trio` is explicit and command-wide, including fixture host,
 original/replacement workers, tasks and deadlines. Trio requires `snektest[trio]`
-(`>=0.34,<0.35`); missing/unknown engines fail before imports without fallback.
+(`>=0.35,<0.36`); missing/unknown engines fail before imports without fallback.
 The project default is `[tool.snektest] backend = "trio"`; `--backend asyncio`
 overrides it. Asyncio-specific libraries still require asyncio. Save `--example
 anyio` to a test file and run it with either backend.
@@ -225,7 +225,7 @@ contract declarations. Only Snektest's package is exposed to the checker, not it
 host's entire package directory. Non-standard runtime `sys.path` additions need
 matching native `extra-paths`; they are not implicitly inherited.
 `deprecated`, `type-assertion-failure`, and
-`unresolved-import` remain errors even when the file relaxes other rules.
+`import-not-found` remain errors even when the file relaxes other rules.
 Every per-file override must preserve these three rules at `error`; overrides
 that lower them directly or through `all` are configuration errors, even if their
 patterns do not match the selected file. Restore the three rules explicitly when

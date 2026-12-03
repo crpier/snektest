@@ -608,7 +608,7 @@ async def test_schema_negative_generation_rejects_2xx_acceptance() -> None:
     assert_eq(result["failed"], 1)
     assert_eq(result["errors"], 0)
     assert_in(
-        "API accepted schema-violating request",
+        "ST201 Schema-violating request accepted",
         result["tests"][0]["exception"]["message"],
     )
 
@@ -636,7 +636,7 @@ async def test_schema_negative_generation_enforces_expected_statuses() -> None:
     assert_eq(result["failed"], 1)
     assert_eq(result["errors"], 0)
     assert_in(
-        "API accepted schema-violating request",
+        "ST201 Schema-violating request accepted",
         result["tests"][0]["exception"]["message"],
     )
 
@@ -664,7 +664,7 @@ async def test_schema_negative_generation_requires_documented_status() -> None:
     assert_eq(result["failed"], 1)
     assert_eq(result["errors"], 0)
     assert_in(
-        "Undocumented HTTP status code",
+        "ST103 Undocumented status code",
         result["tests"][0]["exception"]["message"],
     )
 

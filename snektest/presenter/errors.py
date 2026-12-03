@@ -42,7 +42,7 @@ def _collect_failure_groups(test_results: list[TestResult]) -> FailureGroups:
 
 
 def _print_optional_output(console: Console, *, title: str, output: str | None) -> None:
-    if not output:
+    if output in (None, ""):
         return
     console.print()
     console.print(title, style="yellow", markup=False)
@@ -256,14 +256,14 @@ def print_failures(  # noqa: PLR0913, PLR0917
     _print_session_teardown_failures(console, session_teardown_failures)
     _print_run_teardown_failures(console, run_teardown_failures)
 
-    if session_teardown_output and (groups.failures or groups.errors):
+    if bool(session_teardown_output) and (groups.failures or groups.errors):
         console.print()
         console.rule(
             "Output from session fixture teardowns",
             style="bold yellow",
         )
         console.print(session_teardown_output, markup=False, highlight=False)
-    if run_teardown_output and (
+    if bool(run_teardown_output) and (
         groups.failures or groups.errors or run_teardown_failures
     ):
         console.print()
