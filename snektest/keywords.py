@@ -9,6 +9,31 @@ _WORD = compile(r"[\w:+.\[\]\\/\-]+")
 _PRECEDENCE = {"or": 1, "and": 2, "not": 3}
 
 
+def _quoted_term(expression: str, opening: int) -> tuple[str, int]:
+    quote = expression[opening]
+    position = opening + 1
+    characters: list[str] = []
+    while position < len(expression):
+        character = expression[position]
+        if character == quote:
+            if not characters:
+                message = f"Invalid keyword expression at column {opening + 1}: empty quoted term"
+                raise BadRequestError(message)
+            return "".join(characters), position + 1
+        if character == "\\" and expression[position + 1 : position + 2] in (
+            quote,
+            "\\",
+        ):
+            position += 1
+            character = expression[position]
+        characters.append(character)
+        position += 1
+    message = (
+        f"Invalid keyword expression at column {opening + 1}: unterminated quoted term"
+    )
+    raise BadRequestError(message)
+
+
 class KeywordExpression:
     """A validated expression evaluated against separate searchable names.
 
@@ -27,6 +52,11 @@ class KeywordExpression:
             character = expression[position]
             if character in " \t":
                 position += 1
+                continue
+            if expects_operand and character in {"'", '"'}:
+                term, position = _quoted_term(expression, position)
+                self._instructions.append(f"name:{term.lower()}")
+                expects_operand = False
                 continue
             match = _WORD.match(expression, position)
             term = match.group() if match else character

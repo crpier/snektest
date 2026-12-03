@@ -1,6 +1,8 @@
 """Meta tests for schema-driven API contract testing."""
 
 import json
+import subprocess
+import sys
 from pathlib import Path
 from textwrap import dedent
 
@@ -586,7 +588,7 @@ async def test_schema_negative_generation_accepts_documented_4xx() -> None:
 
 
 @test(mark="slow")
-async def test_schema_negative_generation_rejects_2xx_acceptance() -> None:
+def test_schema_negative_generation_rejects_2xx_acceptance() -> None:
     """Accepting schema-violating input is classified as a contract failure."""
     tmp_dir = load_fixture(tmp_dir_fixture())
     schema_path = _write_negative_schema(tmp_dir, (200, 422))
@@ -611,6 +613,20 @@ async def test_schema_negative_generation_rejects_2xx_acceptance() -> None:
         "ST201 Schema-violating request accepted",
         result["tests"][0]["exception"]["message"],
     )
+    console = subprocess.run(
+        [sys.executable, "-m", "snektest", str(test_file)],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=15,
+    )
+    assert_eq(console.returncode, 1, msg=console.stdout + console.stderr)
+    reproduction_lines = [
+        line for line in console.stdout.splitlines() if "curl -X POST" in line
+    ]
+    assert_eq(len(reproduction_lines), 1)
+    assert_in("http://127.0.0.1:", reproduction_lines[0])
+    assert_in("/users", reproduction_lines[0])
 
 
 @test(mark="slow")

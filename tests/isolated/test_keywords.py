@@ -30,6 +30,8 @@ from snektest.models import BadRequestError
         Param(value=("pyalpha", False), name="component-boundary"),
         Param(value=("one/two", True), name="slash"),
         Param(value=("a+b:c-d", True), name="punctuation"),
+        Param(value=("'alpha'", True), name="single-quoted"),
+        Param(value=('"alpha.*"', False), name="quoted-regex-is-literal"),
     ],
     mark="fast",
 )
@@ -55,7 +57,10 @@ def test_expression_matches_names(example: tuple[str, bool]) -> None:
             ("missing-close", "(alpha"),
             ("extra-close", "alpha)"),
             ("operator-before-close", "(alpha or)"),
-            ("quoted-name", "'alpha'"),
+            ("empty-quoted", "''"),
+            ("unterminated-quoted", '"alpha'),
+            ("adjacent-quoted-terms", "'alpha'\"beta\""),
+            ("quoted-after-name", 'alpha "beta"'),
             ("regex", "alpha.*"),
             ("newline", "alpha\nbeta"),
             ("call", "alpha(beta)"),
@@ -68,6 +73,16 @@ def test_expression_matches_names(example: tuple[str, bool]) -> None:
 def test_invalid_expression_is_request_error(expression: str) -> None:
     with assert_raises(BadRequestError):
         KeywordExpression(expression)
+
+
+@test(mark="fast")
+def test_quoted_terms_keep_spacing_operators_and_escaping_literal() -> None:
+    names = (r"contains and", 'say "hello"', r"windows\folder", "Alice and Bob!")
+    assert_eq(KeywordExpression('"and" and "Alice and Bob!"').matches(names), True)
+    assert_eq(KeywordExpression('"Alice Bob"').matches(names), False)
+    assert_eq(KeywordExpression(r'"say \"hello\""').matches(names), True)
+    assert_eq(KeywordExpression(r'"windows\folder"').matches(names), True)
+    assert_eq(KeywordExpression(r'"windows\\folder"').matches(names), True)
 
 
 @test(mark="fast")

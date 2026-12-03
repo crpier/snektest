@@ -97,5 +97,8 @@ def test_pdb_stops_on_fixture_teardown_failure() -> None:
     assert_in("(pdb) 'fixture value'", normalized_output)
     assert_in("traceback (most recent call last):", normalized_output)
     assert_in("runtimeerror: fixture teardown failed", normalized_output)
-    assert_in("fixture teardown failed", normalized_output)
-    assert_in("1 fixture teardown failed, 1 passed", normalized_output)
+    assert_in("- fixture teardown failed", normalized_output.splitlines()[0])
+    assert_in(
+        "1 fixture teardown failed, 1 test body passed (1 with teardown failures)",
+        normalized_output,
+    )

@@ -8,6 +8,7 @@ lazy from snektest.models import (
     ExceptionDiagnostic,
     ExpectedFailureResult,
     FailedResult,
+    PassedResult,
     RunResult,
     SkippedResult,
     TeardownFailure,
@@ -208,8 +209,21 @@ def _build_status_text(*, counts: RunResult) -> tuple[str, str]:
         )
     if counts.run_teardown_failed > 0:
         status_text += f"{counts.run_teardown_failed} run fixture teardown failed, "
-    status_text += f"{counts.passed} passed in {counts.total_duration:.2f}s"
+    status_text += f"{_passed_status(counts)} in {counts.total_duration:.2f}s"
     return status_text, f"bold {status_color}"
+
+
+def _passed_status(counts: RunResult) -> str:
+    if counts.fixture_teardown_failed:
+        passed_with_teardown_failures = sum(
+            isinstance(result.result, PassedResult)
+            and bool(result.fixture_teardown_failures)
+            for result in counts.test_results
+        )
+        if passed_with_teardown_failures:
+            bodies = "body" if counts.passed == 1 else "bodies"
+            return f"{counts.passed} test {bodies} passed ({passed_with_teardown_failures} with teardown failures)"
+    return f"{counts.passed} passed"
 
 
 def print_slowest_tests(

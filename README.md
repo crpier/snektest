@@ -592,8 +592,9 @@ failure is reported and makes the command fail. Console output, JSON output, and
 Fixture teardown does not replace the test outcome. Function teardown increments
 `fixture_teardown_failed` once for each failed teardown, with every record in the
 test's `fixture_teardown_failures`. Session and run teardown failures have
-separate counts. Any teardown failure makes the command exit 1.
-Mixed runs exit 1 if any row or teardown condition says 1.
+separate counts. Any teardown failure makes the command exit 1. Console progress
+flags function teardown failures and distinguishes a passed body from a clean
+pass. Mixed runs exit 1 if any row or teardown condition says 1.
 
 ### Performance Benchmarks
 
@@ -1181,10 +1182,13 @@ and absolute parent directories are excluded; files outside the project expose
 only their basename. Function names include their bracketed parameter-case ID.
 
 Use lowercase `not`, `and`, `or`, in that precedence order, and parentheses.
-Quote the whole expression in your shell. Terms support letters, digits,
-underscores, Unicode word characters, and `: + - . [ ] / \`.
-This is substring matching, not regex or glob matching. Quotes inside the
-expression and marker keyword arguments are unsupported. Unlike pytest, arbitrary
+Quote the whole expression in your shell. Bare terms support Unicode word
+characters and `: + - . [ ] / \`. Inside the expression, single or double quotes
+make a nonempty phrase one literal term, including spaces, punctuation, and
+operator words. Backslash escapes the matching quote or another backslash;
+other backslashes remain literal. For example, `snektest -k '"Alice reconnects first" and slow'`
+selects that phrase on slow tests. This is substring matching, not regex, glob,
+or marker argument matching. Unlike pytest, arbitrary
 function attributes and extra keyword metadata are not searched. An empty expression
 matches everything. Repeating `-k` or `--keyword` is a usage error.
 
@@ -1607,7 +1611,9 @@ Local and worker execution use the existing console, JSON, and JUnit reporters.
 Install `snektest[schema]` to generate contract tests from an OpenAPI JSON or
 YAML file. `@test_schema` collects one test per operation, generates
 schema-compliant requests with Hypothesis, and checks that each response is not
-a server error and conforms to its declared response schema.
+a server error and conforms to its declared response schema. Redirected console
+output keeps reproduction commands on their original lines. If the target was
+an ephemeral fixture, rerun the failing selector to start a new target.
 
 The decorated function is declarative: its body is not called. It supplies the
 test name, marker, and any `@hypothesis.settings`. A literal target is enough for

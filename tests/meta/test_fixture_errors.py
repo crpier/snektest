@@ -5,7 +5,7 @@ import subprocess
 import sys
 from textwrap import dedent
 
-from snektest import assert_in, assert_raises, load_fixture, test
+from snektest import Param, assert_in, assert_not_in, assert_raises, load_fixture, test
 from snektest.assertions import assert_eq
 from snektest.cli import run_tests_programmatic
 from snektest.models import FilterItem
@@ -13,33 +13,51 @@ from testutils.fixtures import tmp_dir_fixture
 from testutils.helpers import create_test_file, run_test_subprocess
 
 
-@test()
-def test_function_fixture_teardown_failure() -> None:
-    """Test that function fixture teardown failures are reported."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+@test([Param(None, name="local"), Param(1, name="worker")], mark="slow")
+def test_function_fixture_teardown_failure(workers: int | None) -> None:
+    """Console progress must not report OK after a teardown has failed."""
+    tmp_dir = load_fixture(tmp_dir_fixture()) / (
+        "socket-server-" * 5 + f"[fixture-{workers}]"
+    )
+    tmp_dir.mkdir()
 
     test_file = create_test_file(
         tmp_dir,
         dedent("""
-            from collections.abc import Generator
+            from collections.abc import AsyncGenerator
             from snektest import fixture, load_fixture, test
 
             @fixture
-            def fixture_with_failing_teardown() -> Generator[None]:
+            async def fixture_with_failing_teardown() -> AsyncGenerator[None]:
                 yield None
                 msg = "failing teardown"
                 raise ValueError(msg)
 
             @test()
-            def test_with_bad_fixture() -> None:
-                _ = load_fixture(fixture_with_failing_teardown())
+            async def test_with_bad_fixture() -> None:
+                _ = await load_fixture(fixture_with_failing_teardown())
         """),
     )
 
-    result = run_test_subprocess(test_file)
+    worker_args = [] if workers is None else ["--workers", str(workers)]
+    result = run_test_subprocess(test_file, *worker_args)
     assert_eq(result["passed"], 1)
     assert_eq(result["failed"], 0)
     assert_eq(result["fixture_teardown_failed"], 1)
+
+    completed = subprocess.run(
+        [sys.executable, "-m", "snektest", *worker_args, str(test_file)],
+        capture_output=True,
+        check=False,
+        text=True,
+        timeout=15,
+    )
+    assert_eq(completed.returncode, 1, msg=completed.stdout + completed.stderr)
+    progress = completed.stdout.splitlines()[0]
+    assert_in("FIXTURE TEARDOWN FAILED", progress)
+    assert_not_in(" ... OK", progress)
+    assert_in("1 test body passed (1 with teardown failures)", completed.stdout)
+    assert_in(f'File "{test_file}", line ', completed.stdout)
 
 
 @test()

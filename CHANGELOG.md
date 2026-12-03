@@ -4,6 +4,9 @@ Notable user-facing changes are recorded here.
 
 ## Unreleased
 
+- Allow single- or double-quoted literal phrases in `-k` expressions, including parameter-case names with whitespace or punctuation.
+- Flag function-fixture teardown failures on the test progress line and distinguish passed bodies from successful cleanup in the console summary. Keep long, literal source paths and OpenAPI reproduction lines intact in redirected runtime diagnostics. Structured status and teardown counts are unchanged.
+
 - Print exception notes after console assertion details, including Hypothesis's shrunk example and `note()` output. Shrunk examples use the property name and declared positional argument names rather than internal wrapper labels.
 - Keep console progress on one line and group retained temporary paths by test after failure details, so large retained sets no longer bury the failure.
 

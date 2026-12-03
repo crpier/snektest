@@ -21,7 +21,8 @@ Save this example as test_parametrize.py, then try:
 
 `-k` / `--keyword` searches names, bracketed case IDs, markers, and project-relative
 file/directory components using case-insensitive substrings. Lowercase `not`,
-`and`, `or` and parentheses combine terms. It intersects with `--mark`; an empty
+`and`, `or` and parentheses combine terms. Use `-k '"hello, world"'`
+to match this multi-axis case label as one literal phrase. It intersects with `--mark`; an empty
 final selection needs `--allow-empty`. Syntax errors precede imports, but matching
 still requires collection. Exact selectors remain the precise rerun interface.
 """

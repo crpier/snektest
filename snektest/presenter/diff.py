@@ -37,7 +37,13 @@ def render_assertion_failure(
         isinstance(exc, AssertionDiagnostic) and exc.kind == "plain"
     ):
         for line in str(message).split("\n"):
-            console.print(f"E       {line}", style="red", markup=False, highlight=False)
+            console.print(
+                f"E       {line}",
+                style="red",
+                markup=False,
+                highlight=False,
+                soft_wrap=True,
+            )
         return
     actual = exc.actual
     expected = exc.expected

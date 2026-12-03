@@ -236,8 +236,9 @@ mutation and claims of cleanup after process death or stalled filesystem IO.
 `-k EXPR` / `--keyword EXPR` uses `keywords.py` to compile a pytest-style
 case-insensitive substring expression without eval or recursive parsing.
 Operators are lowercase `not`, `and`, `or`, in precedence order; parentheses
-group. Terms accept Unicode word characters and `: + - . [ ] /` and backslash.
-Empty expressions match all. Repeated flags and malformed syntax are usage
+group. Bare terms accept Unicode word characters and `: + - . [ ] /` and
+backslash. Single and double quotes make nonempty phrases literal; within quotes,
+backslash can escape the matching quote or another backslash. Empty expressions match all. Repeated flags and malformed syntax are usage
 errors before imports. No persistent keyword config is supported.
 
 Collection validates positional selectors before globally intersecting keyword
@@ -565,7 +566,8 @@ failures as a `BaseExceptionGroup`, so the adapter translates them to
 `AssertionFailure` without changing core result classification. Network and
 configuration exceptions remain errors. Literal targets and fixture-backed
 `base_url` / `headers` values are resolved before the worker starts. The
-decorated function is metadata-only and is not called.
+decorated function is metadata-only and is not called. Preserve original line
+breaks in assertions so reproduction commands remain copyable when redirected.
 
 `test_schema_workflow` builds Schemathesis's Hypothesis state machine from
 explicit OpenAPI links and inferred producer-consumer relationships. It reports
@@ -673,8 +675,9 @@ read `docs/collection-errors.md` and exercise real local/worker console and JSON
 subprocesses in `tests/meta/test_collection_diagnostics.py`. Preserve selected-file
 context, original error types, explicit truncation, and the exit-2/no-body contract.
 
-Console summary lines intentionally keep exception details compact: only the first
-exception message line is shown and long lines may be ellipsized. Use the full
+Console progress flags function teardown failures even when the body passed.
+Keep structured body and teardown counts independent. Console summary lines keep
+exception details compact: only the first message line is shown and long lines may be ellipsized. Use the full
 failure details or `--json-output` for exact diagnostics.
 
 ### Public Interface and Errors

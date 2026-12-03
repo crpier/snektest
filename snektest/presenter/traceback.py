@@ -1,6 +1,7 @@
 lazy from rich.console import Console
 lazy from rich.markup import escape
 lazy from rich.syntax import Syntax
+lazy from rich.text import Text
 
 lazy from snektest.models import ExceptionDiagnostic
 
@@ -15,7 +16,13 @@ def _render_single_traceback(
 
     for frame in exception.frames:
         console.print(
-            f'  File "[cyan]{frame.filename}[/cyan]", line {frame.lineno}, in [yellow]{frame.function_name}[/yellow]'
+            Text.assemble(
+                '  File "',
+                (frame.filename, "cyan"),
+                f'", line {frame.lineno}, in ',
+                (frame.function_name, "yellow"),
+            ),
+            soft_wrap=True,
         )
         if frame.source_line is not None:
             console.print(

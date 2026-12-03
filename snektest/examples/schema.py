@@ -1,4 +1,8 @@
-"""OpenAPI operation and linked-workflow contract testing."""
+"""OpenAPI operation and linked-workflow contract testing.
+
+Redirect console output to keep reproduction commands on their original lines.
+Rerun the failing selector if its fixture-backed endpoint has already stopped.
+"""
 
 lazy from typing import Any
 

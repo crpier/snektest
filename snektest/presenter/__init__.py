@@ -143,14 +143,16 @@ def print_error(exc: str, *, soft_wrap: bool = False) -> None:
 
 def print_test_result_to_console(console: Console, result: TestResult) -> None:
     elapsed = f"({result.duration:.2f}s)"
+    teardown_failed = bool(result.fixture_teardown_failures)
     match result.result:
         case PassedResult(
             measurements=measurements,
             benchmarks=benchmarks,
             benchmark_comparisons=benchmark_comparisons,
         ):
-            status = f"OK {elapsed}{_format_measurements(measurements)}{_format_benchmarks(benchmarks, benchmark_comparisons)}"
-            color = "green"
+            label = "BODY PASSED" if teardown_failed else "OK"
+            status = f"{label} {elapsed}{_format_measurements(measurements)}{_format_benchmarks(benchmarks, benchmark_comparisons)}"
+            color = "default" if teardown_failed else "green"
         case SkippedResult(reason=reason):
             status, color = f"SKIP {elapsed} - {reason}", "cyan"
         case ExpectedFailureResult(reason=reason):
@@ -163,9 +165,10 @@ def print_test_result_to_console(console: Console, result: TestResult) -> None:
         case ErrorResult(benchmarks=benchmarks, benchmark_comparisons=comparisons):
             status = f"ERROR {elapsed}{_format_benchmarks(benchmarks, comparisons)}"
             color = "dark_orange"
-    console.print(
-        Text.assemble(str(result.name), " ... ", (status, color)), soft_wrap=True
-    )
+    line = Text.assemble(str(result.name), " ... ", (status, color))
+    if teardown_failed:
+        line.append(" - FIXTURE TEARDOWN FAILED", style="bold red")
+    console.print(line, soft_wrap=True)
 
 
 def print_test_result(result: TestResult) -> None:

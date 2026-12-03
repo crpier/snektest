@@ -129,6 +129,36 @@ async def test_keyword_searches_collected_names(example: tuple[str, int]) -> Non
 
 
 @test(_MODES, mark="slow")
+async def test_quoted_keyword_matches_a_parameter_phrase(mode: tuple[str, ...]) -> None:
+    root = await load_fixture(_project())
+    file = root / "tests" / "test_reconnect.py"
+    _ = file.write_text(
+        dedent("""
+            from snektest import Param, test
+
+            @test([
+                Param(value=True, name="Alice reconnects first"),
+                Param(value=False, name="reconnects Alice first"),
+                Param(value=False, name="Alice reconnects last"),
+            ], mark="slow")
+            def test_reconnect(alice_first: bool) -> None:
+                from snektest import assert_true
+                assert_true(alice_first)
+        """),
+        encoding="utf-8",
+    )
+
+    completed = await _run(
+        root, str(file), "-k", 'slow and "ALICE RECONNECTS FIRST"', *mode
+    )
+
+    assert_eq(completed.returncode, 0, msg=completed.stdout + completed.stderr)
+    selected = json.loads(completed.stdout)["tests"]
+    assert_eq(len(selected), 1)
+    assert_in("test_reconnect[Alice reconnects first]", completed.stdout)
+
+
+@test(_MODES, mark="slow")
 async def test_keyword_intersects_marker(mode: tuple[str, ...]) -> None:
     root = await load_fixture(_project())
 
@@ -231,11 +261,12 @@ async def test_keyword_cannot_hide_empty_positional_file() -> None:
 async def test_invalid_keyword_fails_before_import(mode: tuple[str, ...]) -> None:
     root = await load_fixture(_project())
 
-    completed = await _run(root, "test_bad_import.py", "-k", "alpha and", *mode)
+    for expression in ("alpha and", '"unfinished phrase'):
+        completed = await _run(root, "test_bad_import.py", "-k", expression, *mode)
 
-    assert_eq(completed.returncode, 2)
-    assert_in("Invalid keyword expression", completed.stdout)
-    assert_false("import must not happen" in completed.stdout)
+        assert_eq(completed.returncode, 2)
+        assert_in("Invalid keyword expression", completed.stdout)
+        assert_false("import must not happen" in completed.stdout)
 
 
 @test(mark="slow")
