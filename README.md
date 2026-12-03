@@ -346,8 +346,9 @@ historical pruning. Print `snektest --example temporary` and read
 `assert_eq(actual, expected)` keeps the observed value first and preserves Python's
 existing comparison behavior. Failures explain long strings with a zero-based
 character position and nearby context, multiline strings with an expected-to-actual
-unified diff, and exact built-in dictionaries/lists/tuples with missing/extra keys
-or the first differing index and nested path.
+unified diff, and byte strings with a zero-based byte offset and escaped context.
+Exact built-in dictionaries/lists/tuples report missing/extra keys or the first
+differing index and nested path.
 
 Passing comparisons do not load the failure formatter. A non-empty `msg=` remains
 the complete custom message; an empty message retains the default explanation.
@@ -1316,6 +1317,13 @@ continue consuming resources or delay event-loop shutdown. Deadlocked raw
 threads, synchronous tests, CPU-bound code, imports, and synchronous teardown
 still require an outer process or CI timeout. Snektest does not move sync tests to
 a worker thread or provide a parallel threaded executor.
+
+When `subprocess.run(..., capture_output=True, check=True)` raises an unhandled
+`CalledProcessError`, or a captured subprocess raises `TimeoutExpired`, the
+console failure details, JSON exception notes, and JUnit error details include
+up to the last 512 bytes or characters of stderr, escaped as a literal. Snektest does not copy the exception's
+captured stdout. Diagnostic excerpts are not redacted: catch the exception or
+avoid capturing sensitive stderr if it should stay out of reports.
 
 ## Execution Model
 

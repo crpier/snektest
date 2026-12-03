@@ -4,6 +4,9 @@ Notable user-facing changes are recorded here.
 
 ## Unreleased
 
+- Explain exact byte-string mismatches using the first differing byte offset, hex values, and bounded escaped context.
+- Include a bounded, escaped tail of captured stderr in standard subprocess exit and timeout exception notes without copying the exception's captured stdout. JUnit failure and error details now preserve exception notes too.
+
 - Allow single- or double-quoted literal phrases in `-k` expressions, including parameter-case names with whitespace or punctuation.
 - Flag function-fixture teardown failures on the test progress line and distinguish passed bodies from successful cleanup in the console summary. Keep long, literal source paths and OpenAPI reproduction lines intact in redirected runtime diagnostics. Structured status and teardown counts are unchanged.
 

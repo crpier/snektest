@@ -36,7 +36,10 @@ may prevent final JSON/events or cleanup; arbitrary subprocess trees are not
 contained. See docs/progress.md for full semantics, privacy and platform limits.
 Existing completion reporters and stdout JSON schema remain unchanged.
 
-Pass observed values first and expected values second in comparisons. Bind the
+Pass observed values first and expected values second in comparisons. Byte
+streams stay bytes: assert_eq explains differences by byte offset. Unhandled
+standard subprocess exit and timeout exceptions include a bounded, escaped
+stderr excerpt in console, JSON, and JUnit if captured; it is not redacted. Bind the
 return values of narrowing helpers; use `_ =` when only checking a value's type.
 For exception text, `match=` is regex search, capture plus assert_eq is exact,
 and `msg=` is only the failure diagnostic. Inspect original causes explicitly.
@@ -122,6 +125,14 @@ def _parse_port(value: str) -> int:
     except ValueError as error:
         message = "invalid port"
         raise RuntimeError(message) from error
+
+
+@test(mark="fast")
+def test_binary_output_diagnostic() -> None:
+    """Check line endings without decoding a subprocess's byte stream."""
+    with assert_raises(AssertionFailure) as mismatch:
+        assert_eq(b"ok\r\n", b"ok\n")
+    assert_in("byte offset 2 (0-based): 0x0d != 0x0a", str(mismatch.exception))
 
 
 @test(mark="fast")

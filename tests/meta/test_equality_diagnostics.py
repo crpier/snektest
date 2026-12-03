@@ -62,6 +62,11 @@ def test_console_and_json_keep_the_same_useful_equality_details(
         @test(mark="fast")
         def custom_message() -> None:
             assert_eq([1], [2], msg="application-specific failure")
+
+        @test(mark="fast")
+        def cli_stdout_mismatch() -> None:
+            prefix = b"same manifest prefix" * 50
+            assert_eq(prefix + b"\\r\\n", prefix + b"\\n")
     """),
     )
     arguments = [] if workers is None else ["--workers", str(workers)]
@@ -74,7 +79,7 @@ def test_console_and_json_keep_the_same_useful_equality_details(
         timeout=10,
     )
 
-    assert_eq(document["failed"], 3)
+    assert_eq(document["failed"], 4)
     assert_eq(document["errors"], 0)
     assert_eq(document["schema_version"], 1)
     assert_eq(console.returncode, 1)
@@ -83,6 +88,7 @@ def test_console_and_json_keep_the_same_useful_equality_details(
             "First difference at character 399 (0-based)",
             "At $['types'][1]: 'str' != 'bytes'",
             "application-specific failure",
+            "First difference at byte offset 1000 (0-based): 0x0d != 0x0a",
         )
     ):
         assert_in(fragment, document["tests"][index]["exception"]["message"])

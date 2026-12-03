@@ -675,6 +675,11 @@ read `docs/collection-errors.md` and exercise real local/worker console and JSON
 subprocesses in `tests/meta/test_collection_diagnostics.py`. Preserve selected-file
 context, original error types, explicit truncation, and the exit-2/no-body contract.
 
+`diagnostics.py` attaches a bounded escaped stderr tail to standard subprocess
+exit/timeout exception notes. Inspect exact builtin stream types only and leave
+captured stdout untouched; there is no redaction guarantee. Preserve diagnostic
+notes in console, JSON, and JUnit error/failure details.
+
 Console progress flags function teardown failures even when the body passed.
 Keep structured body and teardown counts independent. Console summary lines keep
 exception details compact: only the first message line is shown and long lines may be ellipsized. Use the full
@@ -707,6 +712,7 @@ error messages.
 `equality.py` owns failure-only, bounded explanations for `assert_eq`. Inspect
 only exact built-in values; preserve the assertion's original `!=` operation and
 never invoke additional user repr/equality/iteration hooks for diagnostics.
+Keep character and byte offsets distinct and preserve escaped byte context.
 Equality (`operator="=="`) messages are complete: snapshot/render them as plain
 messages without inspecting operands again. Keep JSON schema version 1 and
 non-empty custom messages unchanged. When changing string/key/index explanations,

@@ -30,6 +30,7 @@ def _diagnostic_text(exception: ExceptionDiagnostic) -> str:
         for frame in exception.frames
     ]
     lines.append(f"{exception.qualified_type_name}: {exception.message}")
+    lines.extend(exception.notes)
     return "\n".join(lines)
 
 

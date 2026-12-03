@@ -13,6 +13,9 @@ introduced. Passing comparisons do not load `equality.py`.
 - Multiline strings: unified diff from `expected` (`-`) to `actual` (`+`). A
   newline-only difference falls back to character context rather than vanishing
   during line splitting.
+- Exact built-in bytes: first differing **zero-based byte offset**, including
+  hexadecimal byte values or `<end>` and up to 40 bytes of escaped context on
+  either side. Nested byte comparisons retain their key/index path.
 - Exact built-in dictionaries: missing keys (expected only), extra keys (actual
   only), and differing keys, retaining insertion order rather than sorting mixed
   key types. Nested paths identify values such as `$['types'][1]['name']`.
@@ -31,7 +34,7 @@ Generated output is at most **8,000 characters**. Inspection is also bounded:
 
 | Work | Limit |
 | --- | ---: |
-| Common string prefix scan | 100,000 characters |
+| Common string/byte prefix scan | 100,000 characters/bytes |
 | Multiline input | First 100,000 characters, 200 lines, 256 characters/line |
 | Unified diff output | 80 lines (also subject to the total text cap) |
 | Per-container comparison | 50 items |

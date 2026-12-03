@@ -9,6 +9,7 @@ lazy from contextlib import contextmanager
 lazy from contextvars import ContextVar
 lazy from dataclasses import dataclass, field
 lazy from pathlib import Path
+lazy from subprocess import CalledProcessError, TimeoutExpired
 lazy from types import TracebackType
 
 lazy from snektest.models import (
@@ -42,6 +43,9 @@ _MAX_EXCEPTION_NODES = 1_000
 
 _MAX_TRACEBACK_FRAMES = 200
 """Most user-code frames retained from one traceback."""
+
+_MAX_SUBPROCESS_STDERR = 512
+"""Most bytes or characters copied from a standard subprocess exception."""
 
 _PACKAGE_PATH = Path(__file__).resolve().parent
 
@@ -197,6 +201,28 @@ def _qualified_type_name(exception_type: type[BaseException]) -> str:
     return f"{exception_type.__module__}.{exception_type.__qualname__}"
 
 
+def _exception_notes(exception: BaseException) -> tuple[str, ...]:
+    notes = tuple(_safe_string(note) for note in getattr(exception, "__notes__", ()))
+    if (
+        type(exception) is not CalledProcessError
+        and type(exception) is not TimeoutExpired
+    ):
+        return notes
+    stderr: object = exception.stderr
+    if (type(stderr) is not str and type(stderr) is not bytes) or len(stderr) == 0:
+        return notes
+    unit = "characters" if type(stderr) is str else "bytes"
+    suffix = (
+        f" (last {_MAX_SUBPROCESS_STDERR} {unit}; truncated)"
+        if len(stderr) > _MAX_SUBPROCESS_STDERR
+        else ""
+    )
+    return (
+        *notes,
+        f"Captured subprocess stderr{suffix}: {stderr[-_MAX_SUBPROCESS_STDERR:]!r}",
+    )
+
+
 def _snapshot_exception(
     exception_type: type[BaseException],
     exception: BaseException,
@@ -263,7 +289,7 @@ def _snapshot_exception(
             )
             for group_exception in grouped[:_MAX_EXCEPTION_GROUP_MEMBERS]
         ),
-        notes=tuple(_safe_string(note) for note in getattr(exception, "__notes__", ())),
+        notes=_exception_notes(exception),
         suppress_context=exception.__suppress_context__,
     )
 

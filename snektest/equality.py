@@ -95,7 +95,7 @@ def _preview(  # noqa: C901, PLR0911
     return _opaque(value)
 
 
-def _string_index(actual: str, expected: str) -> int | None:
+def _prefix_index[T: (str, bytes)](actual: T, expected: T) -> int | None:
     limit = min(len(actual), len(expected), _MAX_STRING_SCAN)
     index = 0
     while index < limit and actual[index] == expected[index]:
@@ -103,7 +103,8 @@ def _string_index(actual: str, expected: str) -> int | None:
     if index < limit:
         return index
     if min(len(actual), len(expected)) > _MAX_STRING_SCAN:
-        msg = "Comparison truncated after 100000 characters."
+        unit = "characters" if type(actual) is str else "bytes"
+        msg = f"Comparison truncated after {_MAX_STRING_SCAN} {unit}."
         raise _InspectionStoppedError(msg)
     return None if len(actual) == len(expected) else index
 
@@ -113,6 +114,18 @@ def _string_details(actual: str, expected: str, index: int) -> str:
     end = index + _STRING_CONTEXT + 1
     return (
         f"First difference at character {index} (0-based):\n"
+        f"  actual[{start}:{end}]: {actual[start:end]!r}\n"
+        f"  expected[{start}:{end}]: {expected[start:end]!r}"
+    )
+
+
+def _byte_details(actual: bytes, expected: bytes, index: int) -> str:
+    left = f"0x{actual[index]:02x}" if index < len(actual) else "<end>"
+    right = f"0x{expected[index]:02x}" if index < len(expected) else "<end>"
+    start = max(index - _STRING_CONTEXT, 0)
+    end = index + _STRING_CONTEXT + 1
+    return (
+        f"First difference at byte offset {index} (0-based): {left} != {right}\n"
         f"  actual[{start}:{end}]: {actual[start:end]!r}\n"
         f"  expected[{start}:{end}]: {expected[start:end]!r}"
     )
@@ -273,24 +286,24 @@ def _details(  # noqa: C901, PLR0911, PLR0912
             budget,
         )
     if type(actual) is str and type(expected) is str:
-        index = _string_index(actual, expected)
+        index = _prefix_index(actual, expected)
         if index is None:
             return []
         if max(len(actual), len(expected)) > _MAX_PREVIEW_TEXT:
             return [f"At {path}:", _string_details(actual, expected, index)]
+    elif type(actual) is bytes and type(expected) is bytes:
+        index = _prefix_index(actual, expected)
+        return (
+            []
+            if index is None
+            else [f"At {path}:", _byte_details(actual, expected, index)]
+        )
     elif _is_scalar(actual) and _is_scalar(expected):
         if type(actual) is int and actual.bit_length() > _MAX_INT_BITS:
             msg = f"Details unavailable at {path}: oversized integer."
             raise _InspectionStoppedError(msg)
         if type(expected) is int and expected.bit_length() > _MAX_INT_BITS:
             msg = f"Details unavailable at {path}: oversized integer."
-            raise _InspectionStoppedError(msg)
-        if (
-            type(actual) is bytes
-            and type(expected) is bytes
-            and max(len(actual), len(expected)) > _MAX_STRING_SCAN
-        ):
-            msg = f"Comparison truncated at {path}: oversized bytes."
             raise _InspectionStoppedError(msg)
         if actual == expected:
             return []
@@ -313,8 +326,15 @@ def _describe_inequality(actual: object, expected: object) -> str:
     budget = _Budget()
     summary = f"{_clip(_preview(actual, budget), 640)} != {_clip(_preview(expected, budget), 640)}"
     try:
+        if type(actual) is bytes and type(expected) is bytes:
+            index = _prefix_index(actual, expected)
+            if index is not None:
+                return (
+                    f"Bytes differ (actual length {len(actual)}, expected length {len(expected)})\n"
+                    + _byte_details(actual, expected, index)
+                )
         if type(actual) is str and type(expected) is str:
-            index = _string_index(actual, expected)
+            index = _prefix_index(actual, expected)
             if index is not None:
                 if (
                     "\n" in actual[:_MAX_STRING_SCAN]

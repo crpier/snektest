@@ -9,6 +9,7 @@ from snektest import (
     assert_in,
     assert_is,
     assert_lt,
+    assert_not_in,
     assert_raises,
     test,
 )
@@ -25,6 +26,30 @@ def test_long_sql_mismatch_identifies_character_and_local_context() -> None:
     assert_in("First difference at character 399 (0-based)", message)
     assert_in("id FROM users", message)
     assert_in("key FROM users", message)
+    assert_lt(len(message), 2000)
+
+
+@test(mark="fast")
+def test_binary_eof_mismatch_identifies_which_side_ended() -> None:
+    prefix = b"binary" * 50
+    with assert_raises(AssertionFailure) as caught:
+        assert_eq({"stdout": prefix}, {"stdout": prefix + b"\x00"})
+
+    message = str(caught.exception)
+    assert_in("At $['stdout']:", message)
+    assert_in("First difference at byte offset 300 (0-based): <end> != 0x00", message)
+    assert_in("\\x00", message)
+
+
+@test(mark="fast")
+def test_binary_scan_stops_before_claiming_an_unexamined_offset() -> None:
+    prefix = b"x" * 100_001
+    with assert_raises(AssertionFailure) as caught:
+        assert_eq(prefix + b"a", prefix + b"b")
+
+    message = str(caught.exception)
+    assert_in("Comparison truncated after 100000 bytes", message)
+    assert_not_in("First difference", message)
     assert_lt(len(message), 2000)
 
 
