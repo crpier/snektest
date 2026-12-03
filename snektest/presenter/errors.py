@@ -14,7 +14,7 @@ lazy from snektest.models import (
     TestResult,
 )
 lazy from snektest.presenter.diff import render_assertion_failure
-lazy from snektest.presenter.traceback import render_traceback
+lazy from snektest.presenter.traceback import render_exception_notes, render_traceback
 
 
 @dataclass(frozen=True)
@@ -116,6 +116,7 @@ def _print_result_details(
             show_exception_line=False,
         )
         render_assertion_failure(console, exception.assertion)
+        render_exception_notes(console, exception)
     else:
         render_traceback(console, exception)
 

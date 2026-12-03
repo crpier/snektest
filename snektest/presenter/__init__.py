@@ -1,4 +1,5 @@
 lazy from rich.console import Console
+lazy from rich.text import Text
 
 lazy from snektest.models import (
     BenchmarkComparison,
@@ -141,80 +142,30 @@ def print_error(exc: str, *, soft_wrap: bool = False) -> None:
 
 
 def print_test_result_to_console(console: Console, result: TestResult) -> None:
-    console.print(
-        f"{result.name!s} ... ",
-        end="",
-        markup=False,
-        highlight=False,
-        soft_wrap=True,
-    )
+    elapsed = f"({result.duration:.2f}s)"
     match result.result:
         case PassedResult(
             measurements=measurements,
             benchmarks=benchmarks,
             benchmark_comparisons=benchmark_comparisons,
         ):
-            console.print(
-                f"OK ({result.duration:.2f}s){_format_measurements(measurements)}{_format_benchmarks(benchmarks, benchmark_comparisons)}",
-                highlight=False,
-                style="green",
-                markup=False,
-                soft_wrap=True,
-            )
+            status = f"OK {elapsed}{_format_measurements(measurements)}{_format_benchmarks(benchmarks, benchmark_comparisons)}"
+            color = "green"
         case SkippedResult(reason=reason):
-            console.print(
-                f"SKIP ({result.duration:.2f}s) - {reason}",
-                highlight=False,
-                style="cyan",
-                markup=False,
-                soft_wrap=True,
-            )
+            status, color = f"SKIP {elapsed} - {reason}", "cyan"
         case ExpectedFailureResult(reason=reason):
-            console.print(
-                f"XFAIL ({result.duration:.2f}s) - {reason}",
-                highlight=False,
-                style="yellow",
-                markup=False,
-                soft_wrap=True,
-            )
+            status, color = f"XFAIL {elapsed} - {reason}", "yellow"
         case UnexpectedPassResult(reason=reason):
-            console.print(
-                f"XPASS ({result.duration:.2f}s) - {reason}",
-                highlight=False,
-                style="red",
-                markup=False,
-                soft_wrap=True,
-            )
-        case FailedResult(
-            benchmarks=benchmarks,
-            benchmark_comparisons=benchmark_comparisons,
-        ):
-            console.print(
-                f"FAIL ({result.duration:.2f}s){_format_benchmarks(benchmarks, benchmark_comparisons)}",
-                highlight=False,
-                style="red",
-                markup=False,
-                soft_wrap=True,
-            )
-        case ErrorResult(
-            benchmarks=benchmarks,
-            benchmark_comparisons=benchmark_comparisons,
-        ):
-            console.print(
-                f"ERROR ({result.duration:.2f}s){_format_benchmarks(benchmarks, benchmark_comparisons)}",
-                highlight=False,
-                style="dark_orange",
-                markup=False,
-                soft_wrap=True,
-            )
-
-    for directory in result.retained_directories:
-        console.print(
-            f"Retained temporary directory ({directory.scope}, {directory.reason}): {directory.path}",
-            markup=False,
-            highlight=False,
-            soft_wrap=True,
-        )
+            status, color = f"XPASS {elapsed} - {reason}", "red"
+        case FailedResult(benchmarks=benchmarks, benchmark_comparisons=comparisons):
+            status = f"FAIL {elapsed}{_format_benchmarks(benchmarks, comparisons)}"
+            color = "red"
+        case ErrorResult(benchmarks=benchmarks, benchmark_comparisons=comparisons):
+            status = f"ERROR {elapsed}{_format_benchmarks(benchmarks, comparisons)}"
+            color = "dark_orange"
+    console.print(
+        Text.assemble(str(result.name), " ... ", (status, color)), soft_wrap=True
+    )
 
 
 def print_test_result(result: TestResult) -> None:

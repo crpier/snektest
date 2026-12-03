@@ -135,6 +135,11 @@ def _render_exception(  # noqa: C901 -- bounded exception-graph traversal stays 
     report.seen.add(id(exception))
     message = safe_collection_message(exception)
     report.line(f"{type(exception).__name__}: {message}")
+    if type(exception) is ModuleNotFoundError and exception.name is not None:
+        report.line(
+            "Hint: check the import name. If it belongs to your project or a dependency, "
+            "make sure that package is installed in the same Python environment as Snektest."
+        )
     if isinstance(exception, TypeError) and message.startswith("Param.__init__()"):
         report.line(
             "Hint: Snektest uses Param(value=..., name=...) with one value and an explicit stable name."

@@ -41,6 +41,8 @@ def test_missing_import_leads_with_user_context_without_framework_traceback(
     assert_in(path.name, output)
     assert_in("ModuleNotFoundError", output)
     assert_in("missing_dependency_for_collection_102", output)
+    assert_in("check the import name", output)
+    assert_in("same Python environment as Snektest", output)
     assert_not_in("Traceback (most recent call last)", output)
     assert_not_in("asyncio/runners.py", output)
     assert_not_in("asyncio\\runners.py", output)
@@ -357,7 +359,7 @@ def test_full_traceback_does_not_change_collection_json_or_execute_any_body(
         "print('collection output')\n"
         "warnings.warn('collection warning', stacklevel=1)\n"
         "_ = os.write(1, b'raw collection output\\n')\n"
-        "raise ValueError('cannot finish collection')\n",
+        "import missing_dependency_for_collection_json\n",
         name="test_json_collection_failure",
     )
     worker_args = [] if workers is None else ["--workers", workers]
@@ -384,8 +386,12 @@ def test_full_traceback_does_not_change_collection_json_or_execute_any_body(
         documents.append(document)
         assert_eq(document["schema_version"], 1)
         assert_eq(document["error"]["category"], "collection")
-        assert_eq(document["error"]["cause"]["type"], "ValueError")
-        assert_eq(document["error"]["cause"]["message"], "cannot finish collection")
+        assert_eq(document["error"]["cause"]["type"], "ModuleNotFoundError")
+        assert_eq(
+            document["error"]["cause"]["message"],
+            "No module named 'missing_dependency_for_collection_json'",
+        )
+        assert_not_in("check the import name", completed.stdout)
         assert_eq(document["collection_output"], "collection output\n")
         assert_eq(len(document["collection_warnings"]), 1)
         assert_in("collection warning", document["collection_warnings"][0])

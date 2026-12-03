@@ -359,7 +359,7 @@ counts now count each failed fixture teardown.
 - JUnit replaces XML 1.0-forbidden characters, including NUL and lone surrogates, with U+FFFD in text and attributes. JSON and programmatic results retain the original strings.
 - Warning message formatters that raise use a safe text fallback. Capture always restores standard streams and debugger hooks even if exit-time warning rendering fails.
 - Measurement contexts are single-use, including after failed entry or exit. Create a fresh `assert_memory` or `assert_benchmark` context for each region. Access and advance `.rounds` only while that context is active; saved iterators cannot resume after exit.
-- Async property handoffs copy the sending thread's current ContextVars per example. Hypothesis controls (`note`, `event`, `target`, and `st.data().draw()`) work inside the async example task and directly awaited helpers on either backend, including after suspension. Example/settings/reporter bindings apply only during coroutine steps, not across awaits; shrunk notes remain exception diagnostics. Cancellation keeps the worker context alive through the bounded example-finalization attempt. They do not propagate into separately spawned tasks/threads or async fixture tasks. Sync properties and synchronous schema callbacks retain their native Hypothesis context.
+- Async property handoffs copy the sending thread's current ContextVars per example. Hypothesis controls (`note`, `event`, `target`, and `st.data().draw()`) work inside the async example task and directly awaited helpers on either backend, including after suspension. Example/settings/reporter bindings apply only during coroutine steps, not across awaits; shrunk notes use the property and positional-argument names, and appear after assertion details in the console and in JSON exception notes. Cancellation keeps the worker context alive through the bounded example-finalization attempt. They do not propagate into separately spawned tasks/threads or async fixture tasks. Sync properties and synchronous schema callbacks retain their native Hypothesis context.
 - Cancellation stops new property examples and completes their cross-thread handoffs before bounded cleanup. On asyncio, resistant suspended examples are force-closed under the run cleanup budget, and finalizer errors remain attributed task_cleanup diagnostics. Trio instead aborts before another case if owned work survives that budget. Blocking thread work still needs an outer timeout.
 - Owned-task cleanup re-scans cancellation-created descendants under one deadline. Forced finalizers run in their original task context so descendants retain ownership. If tasks survive the final close/reap attempt, the command stops rather than starting another test. Unrelated embedding tasks are left alone.
 - CLI runs bound every async test to 60 seconds by default. `snektest --timeout SECONDS` accepts only finite positive values; `snektest --no-timeout` disables the body limit. It is async-only and best-effort: it fires only while the test is suspended on an `await`. Async fixture teardown and task cancellation use the configured timeout, or a separate 60-second cleanup ceiling when the body is unbounded. Local collection and imports have no limit; explicit worker mode bounds child bootstrap but does not promise a per-import deadline. Sync bodies, CPU-bound work, raw threads, and sync teardown cannot be interrupted, even with workers. Hard limits need process-per-case isolation and separately isolated collection, which Snektest does not provide. Put an outer process or CI timeout around every command.
@@ -408,7 +408,9 @@ unchanged. No persistent progress configuration is added.
 
 Default console diagnostics identify the selected file/filter, original exception,
 and user source rather than framework plumbing. Syntax carets, causes, notes,
-and exception groups remain useful. Rerun the same command with
+and exception groups remain useful. For a missing module, check the import name
+and install the project or dependency in the environment running Snektest.
+Rerun the same command with
 `--full-traceback` to include framework/dependency frames, including with
 `--collect-only` or workers. Both modes are bounded and mark truncation; full
 detail is not a locals dump. The flag does not change JSON schema version 1 or
@@ -801,7 +803,8 @@ share one path. Run fixtures/standalone context-manager use are unsupported.
 Supply an existing short private `base` to avoid tmpfs quotas/socket limits; pass
 paths or child environments explicitly and stop/reap consumers first. Never infer
 ownership of library-created paths. Global TMPDIR and reusable data are unchanged.
-Completed console/JSON results expose retained paths, not contents; the run's
+Completed console/JSON results expose retained paths, not contents. Console
+reports group multiple paths from a test after failure details. The run's
 `retained_directories` aggregates individual-test and session records. Removal
 errors are fixture errors without replacing the test's failure. Large removal
 runs in a thread and waits through caller cancellation, but threads cannot be

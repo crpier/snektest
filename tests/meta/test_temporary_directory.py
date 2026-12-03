@@ -123,6 +123,45 @@ def test_console_reports_retained_paths_but_never_reads_their_contents(
     assert_not_in("sensitive-content-do-not-print", completed.stdout + completed.stderr)
 
 
+@test([Param(None, name="local"), Param(1, name="worker")], mark="slow")
+def test_console_reports_retained_paths_after_the_failure(workers: int | None) -> None:
+    directory = load_fixture(tmp_dir_fixture())
+    base = directory / f"base-report-order-{workers}"
+    base.mkdir()
+    path = create_test_file(
+        directory,
+        dedent(f"""
+        from snektest import assert_eq, temporary_directory, test
+
+        @test(mark="medium")
+        def test_write_evidence() -> None:
+            for _ in range(5):
+                temporary_directory(base={str(base)!r}, retention="on-failure")
+            assert_eq(1, 2)
+        """),
+        name="test_console_retained_order",
+    )
+    worker_args = [] if workers is None else ["--workers", str(workers)]
+    completed = subprocess.run(
+        [sys.executable, "-m", "snektest", *worker_args, str(path)],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=15,
+    )
+    assert_eq(completed.returncode, 1, msg=completed.stdout + completed.stderr)
+    roots = list(base.iterdir())
+    assert_eq(len(roots), 5)
+    before, heading, retained = completed.stdout.partition(
+        "Retained temporary directories (5)"
+    )
+    assert_eq(heading, "Retained temporary directories (5)")
+    assert_in("1 != 2", before)
+    for root in roots:
+        assert_in(str(root), retained)
+        assert_not_in(str(root), before)
+
+
 @test(
     [Param(None, name="local"), Param(1, name="worker")],
     [Param(False, name="success"), Param(True, name="teardown-failure")],

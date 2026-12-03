@@ -3,7 +3,8 @@
 Default retention is "never": delete after the test and its fixture/task cleanup,
 even if it fails. "on-failure" keeps actionable failures, not caught exceptions or
 SKIP/XFAIL. "always" keeps successful artifacts too. Completed console/JSON runs
-report paths only. Pass base=an_existing_private_path to avoid a small tmpfs or
+report paths only. Console reports group multiple per-test paths after failures.
+Pass base=an_existing_private_path to avoid a small tmpfs or
 long socket paths; allocation never mutates TMPDIR or sweeps unrelated data.
 
 Session-fixture setup infers session ownership. Retain-on-failure then considers

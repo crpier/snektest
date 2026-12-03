@@ -97,5 +97,6 @@ async def test_async_property(username: str, data: st.DataObject) -> None:
     suffix = data.draw(st.just("!"), label="suffix")
     event("async example")
     target(float(len(username)))
+    # The console shows this note after the assertion, alongside named inputs.
     note(f"username: {username}")
     assert_eq(username.upper() + suffix, "ADA!")

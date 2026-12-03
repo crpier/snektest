@@ -52,18 +52,18 @@ def test_async_controls_and_shrunk_failure_notes(
 
         @settings(max_examples=8, deadline=None, database=None, derandomize=True)
         @test_hypothesis(st.data(), mark="medium")
-        async def test_shrink(data: st.DataObject) -> None:
+        async def test_shrink(data: st.DataObject, /) -> None:
             await anyio.sleep(0)
             value = data.draw(st.integers(min_value=7, max_value=30), label="failure-value")
-            note(f"async-shrunk: {value}")
+            note(f"[lease] async-shrunk: {value}")
             assert_lt(value, 7)
     """),
     )
-    command = [sys.executable, "-m", "snektest", "--backend", backend, "--json-output"]
+    command = [sys.executable, "-m", "snektest", "--backend", backend]
     if workers is not None:
         command.extend(("--workers", str(workers)))
     completed = subprocess.run(
-        [*command, str(path)],
+        [*command, "--json-output", str(path)],
         cwd=directory,
         capture_output=True,
         text=True,
@@ -79,9 +79,24 @@ def test_async_controls_and_shrunk_failure_notes(
         msg=completed.stdout,
     )
     failure = data["tests"][1]["exception"]
-    assert_in("async-shrunk: 7", "\n".join(failure["notes"]))
+    assert_in("[lease] async-shrunk: 7", "\n".join(failure["notes"]))
     assert_in("failure-value", "\n".join(failure["notes"]))
+    assert_in("Failing test case: test_shrink(", "\n".join(failure["notes"]))
+    assert_in("data=data(...)", "\n".join(failure["notes"]))
     assert_eq(data["tests"][0]["captured_output"], "")
+
+    console = subprocess.run(
+        [*command, str(path)],
+        cwd=directory,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+    assert_eq(console.returncode, 1, msg=console.stdout + console.stderr)
+    assert_in("[lease] async-shrunk: 7", console.stdout)
+    assert_in("Failing test case: test_shrink(", console.stdout)
+    assert_in("data=data(...)", console.stdout)
 
 
 @test(_BACKENDS, mark="slow")

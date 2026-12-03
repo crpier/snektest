@@ -77,8 +77,9 @@ for stopping/reaping resource processes and deciding whether deletion is safe.
 
 ## Reporting, cancellation, and limitations
 
-Completed console runs print retained **paths**, scope and reason without reading
-or attaching contents. Programmatic `TestResult.retained_directories` records
+Completed console runs print retained **paths**, scope and reason after failure
+and teardown details, without reading or attaching contents. Multiple paths from
+one test appear together under its selector. Programmatic `TestResult.retained_directories` records
 function paths; `RunResult.retained_directories` aggregates function and session
 paths. JSON schema version 1 adds optional `retained_directories` arrays at those
 same levels. Each

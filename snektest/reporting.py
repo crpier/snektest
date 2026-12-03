@@ -86,6 +86,24 @@ class ConsoleRunReporter:
         )
         if self._durations is not None:
             print_slowest_tests(run_result, count=self._durations)
+        for result in run_result.test_results:
+            directories = result.retained_directories
+            if len(directories) > 1:
+                print_error(
+                    f"Retained temporary directories ({len(directories)}) for {result.name}:",
+                    soft_wrap=True,
+                )
+                for directory in directories:
+                    print_error(
+                        f"  {directory.path} ({directory.scope}, {directory.reason})",
+                        soft_wrap=True,
+                    )
+            elif directories:
+                directory = directories[0]
+                print_error(
+                    f"Retained temporary directory ({directory.scope}, {directory.reason}): {directory.path}",
+                    soft_wrap=True,
+                )
         for directory in run_result.retained_directories:
             if directory.scope != "session":
                 continue

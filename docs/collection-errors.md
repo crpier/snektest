@@ -25,7 +25,9 @@ suppressed. Syntax errors include their own filename/line, a source window, and
 caret context, including when the compiler failed before the test module could
 execute. A helper-import failure still identifies the selected test file in its
 heading. User-raised `CollectionError` messages are retained rather than mistaken
-for Snektest's outer collection wrapper.
+for Snektest's outer collection wrapper. Named `ModuleNotFoundError`s include a
+hint to check the import name and the environment running Snektest. The hint
+does not infer a package distribution name or change import resolution.
 
 Bad `Param` construction keeps its original `TypeError` and adds corrective
 `Param(value=..., name=...)` / tuple-value guidance. Bare decorators retain the

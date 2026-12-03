@@ -33,8 +33,13 @@ def _render_single_traceback(
         console.print(
             f"[red bold]{exception.type_name}[/red bold]: {escape(exception.message)}"
         )
-        for note in exception.notes:
-            console.print(escape(note), style="red")
+        render_exception_notes(console, exception)
+
+
+def render_exception_notes(console: Console, exception: ExceptionDiagnostic) -> None:
+    """Print exception notes literally, including Hypothesis's shrunk example."""
+    for note in exception.notes:
+        console.print(note, style="red", markup=False, highlight=False, soft_wrap=True)
 
 
 def render_traceback(

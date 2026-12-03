@@ -4,6 +4,11 @@ Notable user-facing changes are recorded here.
 
 ## Unreleased
 
+- Print exception notes after console assertion details, including Hypothesis's shrunk example and `note()` output. Shrunk examples use the property name and declared positional argument names rather than internal wrapper labels.
+- Keep console progress on one line and group retained temporary paths by test after failure details, so large retained sets no longer bury the failure.
+
+- Give missing-module collection errors a console hint to check the import name and ensure the project or dependency is installed in Snektest's Python environment. Import behavior and JSON diagnostics are unchanged.
+
 - Refresh runtime, optional, development, and build dependencies, including Rich 15, ty 1.1, Schemathesis 4.34, AnyIO 4.16, and Trio 0.35. Update the locked environment and the local and CI uv pin to 0.13.12. In native ty config, use `import-not-found` in place of `unresolved-import`.
 
 - Fix Hypothesis thread-local controls in async example tasks on both backends: support `note`, `event`, `target`, and dynamic `st.data().draw()` after awaits. Bind example/settings/reporter per coroutine step without contaminating unrelated loop tasks or re-running Hypothesis cleanup, and retain shrunk notes in exception diagnostics. Separate spawned tasks/threads and async fixtures do not inherit this binding.

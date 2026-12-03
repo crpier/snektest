@@ -329,7 +329,9 @@ Snektest never changes global `TMPDIR`, sweeps unrelated data, or stops processe
 Stop/reap consumers before deletion. Roots allocated during session-fixture setup
 survive that process's session teardown; session retain-on-failure considers any
 failure observed by that process, not other workers or later run-fixture errors.
-Run-fixture and standalone context-manager ownership are unsupported.
+Run-fixture and standalone context-manager ownership are unsupported. Console
+reports list retained paths after failure details, grouped by the test that
+retained them when it has multiple paths.
 
 Recursive removal runs off the shared event loop and waits through caller
 cancellation. Filesystem threads cannot be interrupted, so a stalled removal can
@@ -994,6 +996,8 @@ A collection failure exits 2 and shows the selected file/filter, original error,
 and useful user-code source context instead of a framework traceback. Syntax
 source/carets, meaningful causes, notes, and exception-group members remain
 visible. Common parameter-construction errors include corrective guidance.
+For a missing module, check the import name and make sure your project and its
+dependencies are installed in the same Python environment as Snektest.
 
 Rerun with `--full-traceback` for framework and dependency frames:
 
@@ -1389,8 +1393,9 @@ runs in a worker thread. Each handoff copies the sender's current ContextVars.
 example task and directly awaited helpers on either backend, including after an
 `await`. Snektest binds Hypothesis's example, settings, and reporter only while
 that coroutine executes, restoring the loop thread's prior state before every
-suspension. Final notes and
-dynamic draws appear in the shrunk failure diagnostics. Cancellation retains the
+suspension. Final notes and dynamic draws appear after the assertion details in
+the console and in the exception notes in JSON. Minimized examples use the
+property name and its declared positional argument names. Cancellation retains the
 worker context through the bounded example-finalization attempt. This binding does not
 propagate into independently spawned tasks/threads or async fixture tasks.
 Sync properties and synchronous schema callbacks keep their native Hypothesis context.

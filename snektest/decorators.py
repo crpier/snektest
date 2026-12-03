@@ -12,6 +12,7 @@ lazy from inspect import (
     iscoroutinefunction,
     signature,
 )
+lazy from types import FunctionType
 lazy from typing import Any, Literal, Never, Protocol, TypeVar, cast, overload
 
 lazy from hypothesis import given
@@ -173,21 +174,48 @@ def _maybe_apply_hypothesis_settings(
     return settings_decorator(target)
 
 
+def _hypothesis_parameters(
+    source: Callable[..., object] | None, count: int
+) -> list[Parameter]:
+    names: list[str] = []
+    if source is not None:
+        try:
+            parameters = signature(source).parameters.values()
+        except TypeError, ValueError:
+            pass  # Keep generated labels for opaque callables.
+        else:
+            names = [
+                parameter.name
+                for parameter in parameters
+                if parameter.kind
+                in (Parameter.POSITIONAL_ONLY, Parameter.POSITIONAL_OR_KEYWORD)
+            ][:count]
+    used = set(names)
+    for index in range(len(names), count):
+        name = f"arg{index}"
+        while name in used:
+            name += "_"
+        used.add(name)
+        names.append(name)
+    return [Parameter(name, kind=Parameter.POSITIONAL_OR_KEYWORD) for name in names]
+
+
 def _run_hypothesis(
     wrapper: Callable[..., object],
     strategies: tuple[SearchStrategy[Any], ...],
     run_one_example: Callable[..., None],
+    *,
+    source: Callable[..., object] | None = None,
 ) -> None:
     def hypothesis_runner(*strategy_values: Any) -> None:
         run_one_example(*strategy_values)
 
-    signature = Signature(
-        parameters=[
-            Parameter(f"arg{i}", kind=Parameter.POSITIONAL_OR_KEYWORD)
-            for i in range(len(strategies))
-        ]
+    if source is not None and isinstance(wrapper, FunctionType):
+        hypothesis_runner.__name__ = wrapper.__name__
+        hypothesis_runner.__qualname__ = wrapper.__qualname__
+    hypothesis_runner.__signature__ = Signature(  # ty: ignore[missing-attribute]
+        parameters=_hypothesis_parameters(source, len(strategies))
     )
-    hypothesis_runner.__signature__ = signature  # ty: ignore[missing-attribute]
 
     given_decorator = cast("Any", given)
     hypothesis_runner_wrapped = given_decorator(*strategies)(hypothesis_runner)
@@ -301,7 +329,7 @@ async def _run_async_hypothesis(
 
     def run_hypothesis() -> None:
         try:
-            _run_hypothesis(wrapper, strategies, run_one_example)
+            _run_hypothesis(wrapper, strategies, run_one_example, source=test_func)
         finally:
             submit(worker_finished.set)
 
@@ -393,7 +421,9 @@ def test_hypothesis(
             def run_one_example(*strategy_values: Any) -> None:
                 _ = test_func(*strategy_values)
 
-            _run_hypothesis(sync_wrapper, strategies_tuple, run_one_example)
+            _run_hypothesis(
+                sync_wrapper, strategies_tuple, run_one_example, source=test_func
+            )
 
         mark_test_function(sync_wrapper, (), markers, normalized_mutex)
         return sync_wrapper

@@ -227,8 +227,9 @@ after ordinary session teardown. When changing lifetime inference, outcome rules
 ownership checks, cancellation, worker transport or retained-path reporting, read
 `docs/temporary-directories.md` and exercise real local/worker CLI/JSON, embedding
 cancellation/progress, and installed-wheel seams. Preserve path-only reporting,
-explicit base placement and cleanup-error attribution without global TMPDIR
-mutation or claims of cleanup after process death/stalled filesystem IO.
+explicit base placement and cleanup-error attribution. Completed console reports
+group multiple retained paths by test after failure details. Avoid global TMPDIR
+mutation and claims of cleanup after process death or stalled filesystem IO.
 
 ### Keyword selection
 
@@ -470,7 +471,9 @@ Interactions:
   always acknowledge its retirement, preserving infrastructure errors over drain
   timeouts. Controls apply to the example task/directly awaited helpers, not separate tasks,
   threads or async fixtures. Exercise real shrinking/notes, cancellation, embedding
-  isolation and installed archives when changing this private Hypothesis seam. If it fires while an
+  isolation and installed archives when changing this private Hypothesis seam.
+  Preserve named property arguments and Hypothesis shrink notes in console and
+  JSON diagnostics. If the timeout fires while an
   example is suspended, task cancellation completes the cross-thread handoff and
   lets the Hypothesis worker stop. Cancellation stops new property examples and completes their cross-thread handoffs before bounded cleanup. Asyncio resistant examples are force-closed under the cleanup budget, and finalizer errors remain task_cleanup diagnostics; Trio fail-stops instead. Blocking thread work still needs an outer timeout. Synchronous or CPU-bound work in that thread
   remains uninterruptible. Sync property tests are not coroutines, so the timeout
@@ -662,8 +665,9 @@ flags, override configured values. `--output-schema-versions` lists supported
 JSON schema versions.
 
 `collection_errors.py` owns bounded, user-first collection console reports.
-`--full-traceback` adds framework/dependency frames, including child-host details,
-without changing JSON snapshots or collection behavior. When changing frame
+Missing-module hints guide users toward the import name and active environment.
+`--full-traceback` adds framework/dependency frames, including child-host details.
+Neither changes JSON snapshots or collection behavior. When changing frame
 selection, syntax/cause/group rendering, work/output limits, or host transport,
 read `docs/collection-errors.md` and exercise real local/worker console and JSON
 subprocesses in `tests/meta/test_collection_diagnostics.py`. Preserve selected-file

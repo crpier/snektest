@@ -157,7 +157,7 @@ def test_print_test_result_soft_wraps_long_names() -> None:
         name=TestName(
             file_path=Path("test_example_wrapping.py"),
             func_name="test_with_really_long_name_that_wont_fit_in_a_single_line",
-            params_part="",
+            params_part="at expiry",
         ),
         duration=0.0,
         result=PassedResult(),
@@ -172,10 +172,9 @@ def test_print_test_result_soft_wraps_long_names() -> None:
 
     text = console.export_text()
     assert_in(
-        "test_with_really_long_name_that_wont_fit_in_a_single_line",
+        "test_with_really_long_name_that_wont_fit_in_a_single_line[at expiry] ... OK (0.00s)",
         text,
     )
-    assert_in("OK (0.00s)", text)
     assert_eq(text.count("\n"), 1)
 
 
