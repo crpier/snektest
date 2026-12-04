@@ -39,7 +39,9 @@ Existing completion reporters and stdout JSON schema remain unchanged.
 Pass observed values first and expected values second in comparisons. Byte
 streams stay bytes: assert_eq explains differences by byte offset. Unhandled
 standard subprocess exit and timeout exceptions include a bounded, escaped
-stderr excerpt in console, JSON, and JUnit if captured; it is not redacted. Bind the
+stderr excerpt in console, JSON, and JUnit if captured; it is not redacted.
+JUnit error/failure entries include bounded summaries of nested exceptions,
+including task-group members, without counting each member as a separate case. Bind the
 return values of narrowing helpers; use `_ =` when only checking a value's type.
 For exception text, `match=` is regex search, capture plus assert_eq is exact,
 and `msg=` is only the failure diagnostic. Inspect original causes explicitly.

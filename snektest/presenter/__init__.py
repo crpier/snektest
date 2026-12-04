@@ -108,13 +108,11 @@ def _format_benchmark(
         f"({benchmark.rounds} {round_word}, {benchmark.warmup} {warmup_word})",
     ]
     if comparison is not None:
-        floor = ""
-        if comparison.noise_floor_seconds > 0:
-            floor = f" or {_humanize_seconds(comparison.noise_floor_seconds)}"
         parts.append(
             f"baseline={_humanize_seconds(comparison.baseline_median_seconds)} "
             f"delta={comparison.change_ratio:+.1%} "
-            f"(<+{comparison.regression_below:.1%}{floor}) {comparison.verdict.upper()}"
+            f"baseline limit=<{_humanize_seconds(comparison.limit_seconds)} "
+            f"{comparison.verdict.upper()}"
         )
     return " ".join(parts)
 

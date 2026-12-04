@@ -875,24 +875,24 @@ def test_failed_comparison_is_in_json_output() -> None:
 
 @test(mark="fast")
 def test_passing_comparison_is_rendered_on_console_line() -> None:
-    """The green result line shows baseline, delta, limit, and verdict."""
+    """The console shows the effective limit when the noise floor dominates."""
     comparison = BenchmarkComparison(
-        allowed_increase_seconds=0.0001,
+        allowed_increase_seconds=0.001,
         baseline_median_seconds=0.001,
-        change_ratio=0.05,
-        limit_seconds=0.0011,
+        change_ratio=0.5,
+        limit_seconds=0.002,
         measurement_index=0,
         name="query",
-        noise_floor_seconds=0.00001,
-        observed_median_seconds=0.00105,
+        noise_floor_seconds=0.001,
+        observed_median_seconds=0.0015,
         regression_below=0.1,
         verdict="passed",
     )
     result = _test_result(
         Path("tests/test_perf.py"),
         _measurement(
-            median_seconds=0.00105,
-            noise_floor_seconds=0.00001,
+            median_seconds=0.0015,
+            noise_floor_seconds=0.001,
         ),
         comparisons=(comparison,),
     )
@@ -902,8 +902,8 @@ def test_passing_comparison_is_rendered_on_console_line() -> None:
 
     output = console.export_text()
     assert_in("baseline=1.0ms", output)
-    assert_in("delta=+5.0%", output)
-    assert_in("(<+10.0% or 10.0us) PASSED", output)
+    assert_in("delta=+50.0%", output)
+    assert_in("baseline limit=<2.0ms PASSED", output)
 
 
 @test(mark="fast")

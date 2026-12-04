@@ -678,7 +678,10 @@ context, original error types, explicit truncation, and the exit-2/no-body contr
 `diagnostics.py` attaches a bounded escaped stderr tail to standard subprocess
 exit/timeout exception notes. Inspect exact builtin stream types only and leave
 captured stdout untouched; there is no redaction guarantee. Preserve diagnostic
-notes in console, JSON, and JUnit error/failure details.
+notes in console, JSON, and JUnit error/failure details. Snapshot visible group
+members before suppressed context so hidden aliases cannot consume their detail.
+JUnit adds bounded nested exception summaries to the existing case, respecting
+cause/context suppression without changing case counts or attributes.
 
 Console progress flags function teardown failures even when the body passed.
 Keep structured body and teardown counts independent. Console summary lines keep
@@ -795,7 +798,9 @@ the value is a fractional increase, and `regression_noise_floor=` supplies an
 absolute allowance in seconds. The effective allowance is the larger of the
 baseline-relative allowance and the noise floor, and the observed median must
 remain strictly below baseline plus that allowance. Existing absolute budgets
-still apply first. Complete benchmark measurements are retained on pass, failure,
+still apply first. Console comparisons show the computed `limit_seconds` as
+`baseline limit=<…>` instead of asking the reader to resolve the two allowances.
+Complete benchmark measurements are retained on pass, failure,
 and error results so baseline diagnostics remain available in console and JSON.
 
 `--update-benchmark-baseline PATH` atomically updates opted-in regions after a

@@ -2,6 +2,8 @@
 
 Each measurement context is single-use. Create a fresh context for each region,
 and access or advance its rounds iterator only inside that active context.
+In baseline comparison mode, `baseline limit=<…>` shows the effective median
+threshold, after accounting for the regression allowance and noise floor.
 """
 
 lazy import asyncio

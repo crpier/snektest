@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+lazy from collections.abc import Iterator
 lazy from re import sub
 lazy from xml.etree.ElementTree import Element, SubElement, indent, tostring
 
@@ -23,6 +24,46 @@ _XML_FORBIDDEN = "[^\x09\x0a\x0d\x20-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]"
 """Characters excluded by the XML 1.0 Char production."""
 
 
+_MAX_NESTED_DIAGNOSTIC_TEXT = 16_000
+_NESTED_TRUNCATION = "\n[Nested exception details truncated]"
+
+
+def _nested_diagnostic_lines(
+    exception: ExceptionDiagnostic, *, depth: int = 0
+) -> Iterator[str]:
+    prefix = "  " * depth
+    if exception.cause is not None:
+        relations = [("Caused by", exception.cause)]
+    elif exception.context is not None and not exception.suppress_context:
+        relations = [("During handling of", exception.context)]
+    else:
+        relations = []
+    relations.extend(
+        (f"Group member {index}", member)
+        for index, member in enumerate(exception.exceptions, start=1)
+    )
+    for label, nested in relations:
+        yield f"\n{prefix}{label}: {nested.qualified_type_name}: {nested.message}"
+        if nested.frames:
+            frame = nested.frames[-1]
+            yield f'\n{prefix}  File "{frame.filename}", line {frame.lineno}, in {frame.function_name}'
+        for note in nested.notes:
+            yield f"\n{prefix}  {note}"
+        yield from _nested_diagnostic_lines(nested, depth=depth + 1)
+
+
+def _nested_diagnostic_text(exception: ExceptionDiagnostic) -> str:
+    parts: list[str] = []
+    remaining = _MAX_NESTED_DIAGNOSTIC_TEXT - len(_NESTED_TRUNCATION)
+    for line in _nested_diagnostic_lines(exception):
+        if len(line) > remaining:
+            parts.extend((line[:remaining], _NESTED_TRUNCATION))
+            break
+        parts.append(line)
+        remaining -= len(line)
+    return "".join(parts)
+
+
 def _diagnostic_text(exception: ExceptionDiagnostic) -> str:
     lines = [
         f'  File "{frame.filename}", line {frame.lineno}, in {frame.function_name}'
@@ -31,7 +72,7 @@ def _diagnostic_text(exception: ExceptionDiagnostic) -> str:
     ]
     lines.append(f"{exception.qualified_type_name}: {exception.message}")
     lines.extend(exception.notes)
-    return "\n".join(lines)
+    return "\n".join(lines) + _nested_diagnostic_text(exception)
 
 
 def _append_teardown_case(

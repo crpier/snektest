@@ -4,6 +4,10 @@ Notable user-facing changes are recorded here.
 
 ## Unreleased
 
+- Include bounded summaries of grouped and chained exceptions in JUnit failure and error details, and preserve visible group member diagnostics when they are also a suppressed exception context.
+
+- Show the effective median limit on benchmark baseline result lines, separately from any absolute budget.
+
 - Explain exact byte-string mismatches using the first differing byte offset, hex values, and bounded escaped context.
 - Include a bounded, escaped tail of captured stderr in standard subprocess exit and timeout exception notes without copying the exception's captured stdout. JUnit failure and error details now preserve exception notes too.
 

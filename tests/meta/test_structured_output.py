@@ -18,6 +18,8 @@ from snektest import (
     assert_in,
     assert_is,
     assert_is_not_none,
+    assert_lt,
+    assert_not_in,
     assert_true,
     load_fixture,
     test,
@@ -649,6 +651,81 @@ def test_json_junit_write_error_uses_configuration_envelope() -> None:
     assert_eq(document["error"]["category"], "configuration")
     assert_eq(document["error"]["type"], "BadRequestError")
     assert_in("Could not write JUnit output", document["error"]["message"])
+
+
+@test(
+    [Param(value=(), name="local"), Param(value=("--workers", "1"), name="worker")],
+    mark="slow",
+)
+def test_junit_keeps_nested_error_details_without_changing_test_counts(
+    worker_args: tuple[str, ...],
+) -> None:
+    directory = load_fixture(tmp_dir_fixture())
+    path = create_test_file(
+        directory,
+        dedent("""
+        from snektest import test
+
+        def publish() -> None:
+            try:
+                raise IsADirectoryError("blocked destination")
+            except OSError as cause:
+                error = RuntimeError("batch could not publish")
+                error.add_note("input: west-invoices.csv\\x00")
+                raise error from cause
+
+        @test(mark="fast")
+        def test_group() -> None:
+            try:
+                publish()
+            except RuntimeError as err:
+                group = ExceptionGroup("batch failed", [err, ValueError("bad inventory")])
+                raise group from None
+
+        @test(mark="fast")
+        def test_context() -> None:
+            try:
+                raise ValueError("invalid coordinates")
+            except ValueError:
+                raise RuntimeError("context is visible")
+
+        @test(mark="fast")
+        def test_suppressed_context() -> None:
+            try:
+                raise ValueError("do not show this context")
+            except ValueError:
+                raise RuntimeError("context is suppressed") from None
+
+        @test(mark="fast")
+        def test_large_group() -> None:
+            raise ExceptionGroup("large group", [ValueError("x" * 50_000)])
+    """),
+    )
+    junit = directory / "nested.xml"
+    result = run_test_subprocess(path, *worker_args, "--junit-output", str(junit))
+    suite = ElementTree.parse(junit).getroot()  # noqa: S314 -- this test wrote the report
+    errors = suite.findall(".//error")
+    assert_eq((result["errors"], suite.attrib["errors"], len(errors)), (4, "4", 4))
+    assert_eq(
+        errors[0].attrib,
+        {"message": "batch failed (2 sub-exceptions)", "type": "ExceptionGroup"},
+    )
+    group = assert_is_not_none(errors[0].text)
+    assert_in("Group member 1: RuntimeError: batch could not publish", group)
+    assert_in("input: west-invoices.csv\ufffd", group)
+    assert_in("Caused by: IsADirectoryError: blocked destination", group)
+    assert_in("Group member 2: ValueError: bad inventory", group)
+    assert_in(
+        "input: west-invoices.csv\x00",
+        result["tests"][0]["exception"]["exceptions"][0]["notes"],
+    )
+    assert_in(
+        "During handling of: ValueError: invalid coordinates", errors[1].text or ""
+    )
+    assert_not_in("do not show this context", errors[2].text or "")
+    large = assert_is_not_none(errors[3].text)
+    assert_in("[Nested exception details truncated]", large)
+    assert_lt(len(large), 17_000)
 
 
 @test(mark="slow")

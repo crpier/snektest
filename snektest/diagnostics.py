@@ -247,6 +247,27 @@ def _snapshot_exception(
     cause = exception.__cause__
     context = exception.__context__
     grouped = exception.exceptions if isinstance(exception, BaseExceptionGroup) else ()
+
+    def snapshot_related(related: BaseException) -> ExceptionDiagnostic:
+        return _snapshot_exception(
+            type(related), related, related.__traceback__, depth=depth + 1, seen=seen
+        )
+
+    # The same exception may be both a group member and the suppressed context.
+    # Give visible branches first access to the full snapshot, not just its stub.
+    cause_snapshot = snapshot_related(cause) if cause is not None else None
+    context_is_visible = cause is None and not exception.__suppress_context__
+    context_snapshot = (
+        snapshot_related(context)
+        if context is not None and context_is_visible
+        else None
+    )
+    member_snapshots = tuple(
+        snapshot_related(member) for member in grouped[:_MAX_EXCEPTION_GROUP_MEMBERS]
+    )
+    if context is not None and not context_is_visible:
+        context_snapshot = snapshot_related(context)
+
     return ExceptionDiagnostic(
         frames=_snapshot_frames(traceback),
         message=_safe_string(exception),
@@ -257,38 +278,9 @@ def _snapshot_exception(
             if isinstance(exception, AssertionFailure)
             else None
         ),
-        cause=(
-            _snapshot_exception(
-                type(cause),
-                cause,
-                cause.__traceback__,
-                depth=depth + 1,
-                seen=seen,
-            )
-            if cause is not None
-            else None
-        ),
-        context=(
-            _snapshot_exception(
-                type(context),
-                context,
-                context.__traceback__,
-                depth=depth + 1,
-                seen=seen,
-            )
-            if context is not None
-            else None
-        ),
-        exceptions=tuple(
-            _snapshot_exception(
-                type(group_exception),
-                group_exception,
-                group_exception.__traceback__,
-                depth=depth + 1,
-                seen=seen,
-            )
-            for group_exception in grouped[:_MAX_EXCEPTION_GROUP_MEMBERS]
-        ),
+        cause=cause_snapshot,
+        context=context_snapshot,
+        exceptions=member_snapshots,
         notes=_exception_notes(exception),
         suppress_context=exception.__suppress_context__,
     )

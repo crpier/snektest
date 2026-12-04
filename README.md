@@ -657,6 +657,8 @@ large percentage. The allowed increase is
 `max(baseline median * median_regression_below, regression_noise_floor)`.
 
 The observed median must be strictly below the baseline plus that allowance.
+The console shows this effective threshold as `baseline limit=<…>` alongside the
+separate absolute budget, if configured.
 Regression-gated regions require a unique `name=`. The relative gate is active
 only in baseline comparison mode; ordinary runs still enforce the existing
 absolute `median_below` and `p95_below` budgets.
@@ -1226,7 +1228,10 @@ descriptor writes, and inherited child-process stdout move to
 `--junit-output PATH` writes the same normalized run as JUnit XML. SKIP and XFAIL
 map to skipped cases, assertion failures and XPASS map to failures, and unexpected
 exceptions map to errors. Every fixture teardown failure gets a separate error
-case so JUnit counts use the same unit as JSON and console output.
+case so JUnit counts use the same unit as JSON and console output. A grouped or
+chained exception keeps one error case: its details include bounded summaries
+of group members, causes, and unsuppressed contexts. Use JSON for the fuller
+structured exception tree.
 
 `-x` / `--fail-fast` stops after the first failed assertion, unexpected error,
 XPASS, or function fixture teardown failure. SKIP and XFAIL do not stop it. To
