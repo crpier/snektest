@@ -9,7 +9,7 @@ from tempfile import mkdtemp
 from textwrap import dedent
 from xml.etree import ElementTree
 
-from snektest import Param, assert_eq, assert_in, load_fixture, test
+from snektest import Param, assert_eq, assert_in, assert_not_in, load_fixture, test
 from snektest.cli import run_tests_programmatic
 from snektest.junit import build_junit_xml
 from snektest.models import FilterItem
@@ -259,6 +259,18 @@ def test_negative_assertions_require_exactly_the_expected_diagnostic(
     assert_eq(result["failed"], 1, msg=result["stdout"] + result["stderr"])
     assert_eq(result["errors"], 0)
     assert_eq(result["tests"][0]["exception"]["type"], "AssertionFailure")
+
+    completed = subprocess.run(
+        [sys.executable, "-m", "snektest", str(path)],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+    assert_eq(completed.returncode, 1, msg=completed.stdout + completed.stderr)
+    assert_in("Typing contract failed:", completed.stdout)
+    assert_in(f"expected exactly one {rule}", completed.stdout)
+    assert_not_in("Traceback (most recent call last):", completed.stdout)
 
 
 @test(mark="slow")

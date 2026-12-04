@@ -4,6 +4,8 @@ Notable user-facing changes are recorded here.
 
 ## Unreleased
 
+- Omit empty console traceback headers for diagnostics without captured frames, including static typing contract failures.
+
 - Include bounded summaries of grouped and chained exceptions in JUnit failure and error details, and preserve visible group member diagnostics when they are also a suppressed exception context.
 
 - Show the effective median limit on benchmark baseline result lines, separately from any absolute budget.

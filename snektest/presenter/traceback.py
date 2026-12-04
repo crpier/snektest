@@ -12,7 +12,8 @@ def _render_single_traceback(
     *,
     show_exception_line: bool,
 ) -> None:
-    console.print("[bold]Traceback[/bold] [dim](most recent call last):[/dim]")
+    if exception.frames:
+        console.print("[bold]Traceback[/bold] [dim](most recent call last):[/dim]")
 
     for frame in exception.frames:
         console.print(

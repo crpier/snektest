@@ -492,7 +492,9 @@ def test_render_traceback_handles_empty_frame_snapshot() -> None:
 
     render_traceback(console, exception, show_exception_line=False)
 
-    assert_in("Traceback (most recent call last):", console.export_text())
+    assert_eq(console.export_text(), "")
+    render_traceback(console, exception)
+    assert_eq(console.export_text(), "RuntimeError: x\n")
 
 
 @test()
@@ -514,7 +516,9 @@ def test_render_traceback_handles_frame_without_source() -> None:
 
     render_traceback(console, exception)
 
-    assert_in('File "missing.py", line 10, in test_missing', console.export_text())
+    text = console.export_text()
+    assert_in("Traceback (most recent call last):", text)
+    assert_in('File "missing.py", line 10, in test_missing', text)
 
 
 @test()
