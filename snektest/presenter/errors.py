@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+lazy import os
 lazy from dataclasses import dataclass
+lazy from shlex import join as shell_join
 lazy from typing import cast
 
 lazy from rich.console import Console
@@ -49,6 +51,22 @@ def _print_optional_output(console: Console, *, title: str, output: str | None) 
     console.print(output, markup=False, highlight=False)
 
 
+def _print_rerun(console: Console, result: TestResult) -> None:
+    name = result.name
+    if name.registration_line is not None:
+        console.out(f"Case: {name.file_path}:{name.registration_line}", highlight=False)
+
+    selector = str(name)
+    if selector.startswith("-"):
+        selector = f"./{selector}"  # Disambiguate a relative path from a CLI flag.
+    if os.name == "nt":
+        # PowerShell single-quoted strings escape apostrophes by doubling them.
+        command = f"snektest '{selector.replace("'", "''")}'"
+    else:
+        command = shell_join(("snektest", selector))
+    console.out(f"Rerun: {command}", highlight=False)
+
+
 def _print_result_heading(
     console: Console,
     *,
@@ -67,6 +85,7 @@ def _print_result_heading(
         highlight=False,
         soft_wrap=True,
     )
+    _print_rerun(console, result)
 
 
 def _print_fixture_teardown_heading(
@@ -89,6 +108,7 @@ def _print_fixture_teardown_heading(
         highlight=False,
         soft_wrap=True,
     )
+    _print_rerun(console, result)
 
 
 def _print_background_failure(console: Console, failure: BackgroundFailure) -> None:

@@ -8,25 +8,24 @@ lazy from textwrap import dedent
 lazy from typing import Literal
 
 lazy from snektest import (
-    Param,
     assert_eq,
     assert_in,
     assert_isinstance,
+    cases,
     temporary_directory,
-    test,
 )
 lazy from testutils.helpers import create_test_file
 
-_WORKERS: list[Param[int | None]] = [
-    Param(value=None, name="local"),
-    Param(value=1, name="worker"),
-    Param(value=2, name="workers"),
-]
-_MODES: list[Param[Literal["flag", "config", "override"]]] = [
-    Param(value="flag", name="flag"),
-    Param(value="config", name="config"),
-    Param(value="override", name="override"),
-]
+_WORKERS: tuple[tuple[str, int | None], ...] = (
+    ("local", None),
+    ("worker", 1),
+    ("workers", 2),
+)
+_MODES: tuple[Literal["flag", "config", "override"], ...] = (
+    "flag",
+    "config",
+    "override",
+)
 
 
 def _cli(
@@ -58,7 +57,7 @@ def _cli(
     return {assert_isinstance(key, str): value for key, value in decoded.items()}
 
 
-@test(_WORKERS, _MODES, mark="slow")
+@cases(mark="slow")
 def test_cli_explicit_backend_and_configuration_precedence(
     workers: int | None, mode: Literal["flag", "config", "override"]
 ) -> None:
@@ -88,7 +87,14 @@ def test_cli_explicit_backend_and_configuration_precedence(
     assert_eq(result["exit_code"], 0)
 
 
-@test(_WORKERS, mark="slow")
+for _workers_id, _workers in _WORKERS:
+    for _mode in _MODES:
+        test_cli_explicit_backend_and_configuration_precedence.case(
+            f"{_workers_id}-{_mode}", _workers, _mode
+        )
+
+
+@cases(mark="slow")
 def test_native_hypothesis_typing_memory_and_benchmark_adapters(
     workers: int | None,
 ) -> None:
@@ -102,7 +108,7 @@ def test_native_hypothesis_typing_memory_and_benchmark_adapters(
         from hypothesis import settings, strategies as st
         from snektest import (
             BadRequestError, assert_benchmark, assert_eq, assert_memory, assert_raises,
-            assert_type_error, fixture, load_fixture, test, test_hypothesis, test_typing,
+            assert_type_error, fixture, test, test_hypothesis, test_typing,
         )
         @fixture
         async def resource() -> AsyncGenerator[str]:
@@ -113,7 +119,7 @@ def test_native_hypothesis_typing_memory_and_benchmark_adapters(
         @settings(max_examples=4, deadline=None)
         @test_hypothesis(st.integers(), mark="medium")
         async def test_property(value: int) -> None:
-            assert_eq(await load_fixture(resource()), "native")
+            assert_eq(await resource(), "native")
             await trio.sleep(0)
             assert_eq(value + 0, value)
         @test_typing
@@ -138,7 +144,13 @@ def test_native_hypothesis_typing_memory_and_benchmark_adapters(
     assert_eq(result["exit_code"], 0)
 
 
-@test(_WORKERS, mark="slow")
+for _workers_id, _workers in _WORKERS:
+    test_native_hypothesis_typing_memory_and_benchmark_adapters.case(
+        _workers_id, _workers
+    )
+
+
+@cases(mark="slow")
 def test_native_property_timeout_drains_thread_handoff(workers: int | None) -> None:
     directory = temporary_directory()
     path = create_test_file(
@@ -181,7 +193,11 @@ def test_native_property_timeout_drains_thread_handoff(workers: int | None) -> N
     assert_eq(result["exit_code"], 1)
 
 
-@test(_WORKERS, mark="slow")
+for _workers_id, _workers in _WORKERS:
+    test_native_property_timeout_drains_thread_handoff.case(_workers_id, _workers)
+
+
+@cases(mark="slow")
 def test_native_schema_engines_keep_fixture_host_services_live(
     workers: int | None,
 ) -> None:
@@ -281,21 +297,26 @@ def test_native_schema_engines_keep_fixture_host_services_live(
                         group.cancel_scope.cancel()
         @fixture
         async def graphql_endpoint() -> AsyncGenerator[str]:
-            from snektest import load_fixture
-            yield await load_fixture(endpoint()) + "/graphql"
+            yield await endpoint() + "/graphql"
         @settings(max_examples=2, deadline=None)
-        @test_schema(Path(__file__).with_name("schema.json"), base_url=endpoint(), mark="slow")
+        @test_schema(Path(__file__).with_name("schema.json"), base_url=endpoint, mark="slow")
         async def test_operations() -> None:
             raise RuntimeError("metadata-only")
         @settings(max_examples=2, stateful_step_count=2, deadline=None)
-        @test_schema_workflow(Path(__file__).with_name("schema.json"), base_url=endpoint(), mark="slow")
+        @test_schema_workflow(Path(__file__).with_name("schema.json"), base_url=endpoint, mark="slow")
         async def test_workflow() -> None:
             raise RuntimeError("metadata-only")
         @settings(max_examples=2, deadline=None)
-        @test_graphql(Path(__file__).with_name("schema.graphql"), url=graphql_endpoint(), mark="slow")
+        @test_graphql(Path(__file__).with_name("schema.graphql"), url=graphql_endpoint, mark="slow")
         async def test_graphql_contract() -> None:
             raise RuntimeError("metadata-only")
     """),
     )
     result = _cli(path, workers=workers, flags=("--backend", "trio"))
     assert_eq(result["exit_code"], 0)
+
+
+for _workers_id, _workers in _WORKERS:
+    test_native_schema_engines_keep_fixture_host_services_live.case(
+        _workers_id, _workers
+    )

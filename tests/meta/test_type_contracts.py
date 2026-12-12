@@ -9,7 +9,7 @@ from tempfile import mkdtemp
 from textwrap import dedent
 from xml.etree import ElementTree
 
-from snektest import Param, assert_eq, assert_in, assert_not_in, load_fixture, test
+from snektest import assert_eq, assert_in, assert_not_in, cases, test
 from snektest.cli import run_tests_programmatic
 from snektest.junit import build_junit_xml
 from snektest.models import FilterItem
@@ -17,11 +17,11 @@ from testutils.fixtures import tmp_dir_fixture
 from testutils.helpers import create_test_file, run_test_subprocess
 
 
-@test([Param(None, name="local"), Param(1, name="worker")], mark="slow")
+@cases(mark="slow")
 def test_python_function_checks_positive_and_negative_assertions_without_execution(
     workers: int | None,
 ) -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     path = create_test_file(
         directory,
         dedent("""
@@ -51,9 +51,17 @@ def test_python_function_checks_positive_and_negative_assertions_without_executi
     assert_eq(result["failed"], 0)
 
 
+test_python_function_checks_positive_and_negative_assertions_without_execution.case(
+    "local", None
+)
+test_python_function_checks_positive_and_negative_assertions_without_execution.case(
+    "worker", 1
+)
+
+
 @test(mark="slow")
 def test_broken_shared_positive_control_cannot_certify_a_negative_assertion() -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     path = create_test_file(
         directory,
         dedent("""
@@ -74,11 +82,11 @@ def test_broken_shared_positive_control_cannot_certify_a_negative_assertion() ->
     assert_eq(result["errors"], 0)
 
 
-@test([Param(None, name="local"), Param(2, name="workers")], mark="slow")
+@cases(mark="slow")
 def test_keyword_selection_does_not_turn_unselected_contracts_into_failures(
     workers: int | None,
 ) -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     path = create_test_file(
         directory,
         dedent("""
@@ -106,11 +114,19 @@ def test_keyword_selection_does_not_turn_unselected_contracts_into_failures(
     assert_eq(result["selected_tests"], 1)
 
 
+test_keyword_selection_does_not_turn_unselected_contracts_into_failures.case(
+    "local", None
+)
+test_keyword_selection_does_not_turn_unselected_contracts_into_failures.case(
+    "workers", 2
+)
+
+
 @test(mark="slow")
 def test_async_static_function_checks_awaited_types_without_running_coroutines() -> (
     None
 ):
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     path = create_test_file(
         directory,
         dedent("""
@@ -135,7 +151,7 @@ def test_async_static_function_checks_awaited_types_without_running_coroutines()
 
 @test(mark="slow")
 def test_static_analysis_preserves_package_relative_imports() -> None:
-    directory = load_fixture(tmp_dir_fixture()) / "typing_package"
+    directory = tmp_dir_fixture() / "typing_package"
     directory.mkdir(exist_ok=True)
     (directory / "__init__.py").write_text("")
     (directory / "helpers.py").write_text(
@@ -161,28 +177,12 @@ def test_static_analysis_preserves_package_relative_imports() -> None:
     assert_eq(result["passed"], 1)
 
 
-@test(
-    [
-        Param(
-            (
-                "from snektest import assert_type_error as reject, test_typing as contract",
-                "contract",
-                "reject",
-            ),
-            name="aliases",
-        ),
-        Param(
-            ("import snektest as s", "s.test_typing", "s.assert_type_error"),
-            name="qualified",
-        ),
-    ],
-    mark="slow",
-)
+@cases(mark="slow")
 def test_static_assertions_support_normal_python_import_styles(
     imports: tuple[str, str, str],
 ) -> None:
     statement, decorator, assertion = imports
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     path = create_test_file(
         directory,
         dedent(f"""
@@ -203,9 +203,22 @@ def test_static_assertions_support_normal_python_import_styles(
     assert_eq(result["passed"], 1)
 
 
+test_static_assertions_support_normal_python_import_styles.case(
+    "aliases",
+    (
+        "from snektest import assert_type_error as reject, test_typing as contract",
+        "contract",
+        "reject",
+    ),
+)
+test_static_assertions_support_normal_python_import_styles.case(
+    "qualified", ("import snektest as s", "s.test_typing", "s.assert_type_error")
+)
+
+
 @test(mark="slow")
 def test_broken_import_never_counts_as_a_successful_negative_assertion() -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     path = create_test_file(
         directory,
         dedent("""
@@ -224,22 +237,12 @@ def test_broken_import_never_counts_as_a_successful_negative_assertion() -> None
     assert_eq(result["passed"], 0)
 
 
-@test(
-    [
-        Param(("takes_int(1)", "invalid-argument-type"), name="missing-diagnostic"),
-        Param(("takes_int('wrong')", "invalid-return-type"), name="wrong-rule"),
-        Param(
-            ("takes_int('wrong'); takes_int('also wrong')", "invalid-argument-type"),
-            name="extra-diagnostic",
-        ),
-    ],
-    mark="slow",
-)
+@cases(mark="slow")
 def test_negative_assertions_require_exactly_the_expected_diagnostic(
     case: tuple[str, str],
 ) -> None:
     operation, rule = case
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     path = create_test_file(
         directory,
         dedent(f"""
@@ -273,9 +276,21 @@ def test_negative_assertions_require_exactly_the_expected_diagnostic(
     assert_not_in("Traceback (most recent call last):", completed.stdout)
 
 
+test_negative_assertions_require_exactly_the_expected_diagnostic.case(
+    "missing-diagnostic", ("takes_int(1)", "invalid-argument-type")
+)
+test_negative_assertions_require_exactly_the_expected_diagnostic.case(
+    "wrong-rule", ("takes_int('wrong')", "invalid-return-type")
+)
+test_negative_assertions_require_exactly_the_expected_diagnostic.case(
+    "extra-diagnostic",
+    ("takes_int('wrong'); takes_int('also wrong')", "invalid-argument-type"),
+)
+
+
 @test(mark="slow")
 def test_nested_assertions_each_own_exactly_their_diagnostic() -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     path = create_test_file(
         directory,
         dedent("""
@@ -302,7 +317,7 @@ def test_nested_assertions_each_own_exactly_their_diagnostic() -> None:
 def test_positive_only_contract_is_checked_even_though_normal_ty_skips_its_body() -> (
     None
 ):
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     path = create_test_file(
         directory,
         dedent("""
@@ -332,7 +347,7 @@ def test_positive_only_contract_is_checked_even_though_normal_ty_skips_its_body(
 
 @test(mark="slow")
 def test_symbolic_parameter_cannot_impersonate_the_global_assertion_marker() -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     path = create_test_file(
         directory,
         dedent("""
@@ -359,7 +374,7 @@ def test_symbolic_parameter_cannot_impersonate_the_global_assertion_marker() -> 
 
 @test(mark="slow")
 def test_nested_function_parameter_cannot_impersonate_the_assertion_marker() -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     path = create_test_file(
         directory,
         dedent("""
@@ -389,7 +404,7 @@ def test_nested_function_parameter_cannot_impersonate_the_assertion_marker() -> 
 def test_assertion_imported_inside_the_static_body_is_recognized_without_execution() -> (
     None
 ):
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     path = create_test_file(
         directory,
         dedent("""
@@ -413,7 +428,7 @@ def test_assertion_imported_inside_the_static_body_is_recognized_without_executi
 
 @test(mark="slow")
 def test_error_in_assertion_header_cannot_certify_its_healthy_body() -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     path = create_test_file(
         directory,
         dedent("""
@@ -435,7 +450,7 @@ def test_error_in_assertion_header_cannot_certify_its_healthy_body() -> None:
 
 @test(mark="slow")
 def test_mutable_function_name_cannot_redirect_analysis_to_a_different_body() -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     path = create_test_file(
         directory,
         dedent("""
@@ -464,7 +479,7 @@ def test_mutable_function_name_cannot_redirect_analysis_to_a_different_body() ->
 
 @test(mark="slow")
 def test_module_import_inside_the_static_body_supports_qualified_assertions() -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     path = create_test_file(
         directory,
         dedent("""
@@ -488,7 +503,7 @@ def test_module_import_inside_the_static_body_supports_qualified_assertions() ->
 
 @test(mark="slow")
 def test_oversized_native_report_is_an_error_and_releases_temporary_resources() -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     scratch = directory / "report-temporary-files"
     scratch.mkdir()
     source = (
@@ -516,7 +531,7 @@ def test_oversized_native_report_is_an_error_and_releases_temporary_resources() 
 
 @test(mark="slow")
 def test_source_changed_after_collection_cannot_certify_the_original_contract() -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     path = create_test_file(
         directory,
         dedent("""
@@ -545,11 +560,11 @@ def test_source_changed_after_collection_cannot_certify_the_original_contract() 
     assert_in("source changed", result["tests"][1]["exception"]["message"])
 
 
-@test([Param(None, name="local"), Param(1, name="worker")], mark="slow")
+@cases(mark="slow")
 async def test_static_contracts_preserve_programmatic_fail_fast_and_junit_results(
     workers: int | None,
 ) -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     path = create_test_file(
         directory,
         dedent("""
@@ -590,9 +605,17 @@ async def test_static_contracts_preserve_programmatic_fail_fast_and_junit_result
     assert_in("no diagnostics", failures[0].get("message", ""))
 
 
+test_static_contracts_preserve_programmatic_fail_fast_and_junit_results.case(
+    "local", None
+)
+test_static_contracts_preserve_programmatic_fail_fast_and_junit_results.case(
+    "worker", 1
+)
+
+
 @test(mark="slow")
 def test_replacement_worker_can_run_a_static_contract_after_a_process_exit() -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     path = create_test_file(
         directory,
         dedent("""
@@ -620,7 +643,7 @@ def test_replacement_worker_can_run_a_static_contract_after_a_process_exit() -> 
 
 @test(mark="slow")
 def test_single_line_assertion_uses_python_lines_and_unicode_columns() -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     path = create_test_file(
         directory,
         dedent("""
@@ -643,7 +666,7 @@ def test_single_line_assertion_uses_python_lines_and_unicode_columns() -> None:
 
 @test(mark="slow")
 def test_runtime_rebinding_cannot_erase_a_source_declared_static_assertion() -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     path = create_test_file(
         directory,
         dedent("""
@@ -673,7 +696,7 @@ def test_runtime_rebinding_cannot_erase_a_source_declared_static_assertion() -> 
 def test_parent_cancellation_during_native_startup_drains_tasks_and_temporary_files() -> (
     None
 ):
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     scratch = directory / "cancelled-typing-temporary-files"
     scratch.mkdir()
     path = create_test_file(
@@ -750,7 +773,7 @@ def test_parent_cancellation_during_native_startup_drains_tasks_and_temporary_fi
 
 @test(mark="slow")
 def test_copied_assertion_marker_cannot_silently_erase_an_expectation() -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     path = create_test_file(
         directory,
         dedent("""
@@ -774,7 +797,7 @@ def test_copied_assertion_marker_cannot_silently_erase_an_expectation() -> None:
 
 @test(mark="slow")
 def test_rebinding_an_imported_marker_is_rejected_as_an_invalid_declaration() -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     path = create_test_file(
         directory,
         dedent("""
@@ -800,7 +823,7 @@ def test_rebinding_an_imported_marker_is_rejected_as_an_invalid_declaration() ->
 
 @test(mark="slow")
 def test_dynamic_marker_lookup_cannot_silently_erase_an_expectation() -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     path = create_test_file(
         directory,
         dedent("""
@@ -821,7 +844,7 @@ def test_dynamic_marker_lookup_cannot_silently_erase_an_expectation() -> None:
 
 @test(mark="slow")
 def test_opaque_decorator_cannot_disable_a_positive_only_contract() -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     path = create_test_file(
         directory,
         dedent("""
@@ -842,7 +865,7 @@ def test_opaque_decorator_cannot_disable_a_positive_only_contract() -> None:
 
 @test(mark="slow")
 def test_same_file_contracts_share_checker_work_but_later_runs_check_fresh() -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     path = create_test_file(
         directory,
         dedent("""
@@ -899,11 +922,11 @@ def test_same_file_contracts_share_checker_work_but_later_runs_check_fresh() -> 
     assert_in("batches are run-scoped", completed.stdout)
 
 
-@test([Param(None, name="local"), Param(1, name="worker")], mark="slow")
+@cases(mark="slow")
 def test_explicit_ty_configuration_preserves_required_assertion_checks(
     workers: int | None,
 ) -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     config = directory / "contracts.toml"
     config.write_text('[rules]\nall = "ignore"\n', encoding="utf-8")
     path = create_test_file(
@@ -945,11 +968,15 @@ def test_explicit_ty_configuration_preserves_required_assertion_checks(
     assert_in("no diagnostics", result["tests"][2]["exception"]["message"])
 
 
+test_explicit_ty_configuration_preserves_required_assertion_checks.case("local", None)
+test_explicit_ty_configuration_preserves_required_assertion_checks.case("worker", 1)
+
+
 @test(mark="slow")
 async def test_programmatic_configuration_is_explicit_and_does_not_leak_between_runs() -> (
     None
 ):
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     config = directory / "relaxed.toml"
     config.write_text(
         '[rules]\nmissing-override-decorator = "ignore"\n', encoding="utf-8"
@@ -982,22 +1009,11 @@ async def test_programmatic_configuration_is_explicit_and_does_not_leak_between_
     assert_eq((default.errors, default.failed, default.passed), (0, 1, 0))
 
 
-@test(
-    [
-        Param("[rules", name="syntax"),
-        Param('overrides = "wrong"', name="override-list-type"),
-        Param("overrides = [42]", name="override-entry-type"),
-        Param(
-            '[[overrides]]\ninclude = ["**"]\nrules = "wrong"',
-            name="override-rules-type",
-        ),
-    ],
-    mark="slow",
-)
+@cases(mark="slow")
 def test_invalid_native_configuration_is_an_error_and_cleans_up(
     configuration: str,
 ) -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     config = directory / "malformed.toml"
     config.write_text(configuration, encoding="utf-8")
     path = create_test_file(
@@ -1041,11 +1057,23 @@ def test_invalid_native_configuration_is_an_error_and_cleans_up(
     assert_eq(list(scratch.iterdir()), [])
 
 
+test_invalid_native_configuration_is_an_error_and_cleans_up.case("syntax", "[rules")
+test_invalid_native_configuration_is_an_error_and_cleans_up.case(
+    "override-list-type", 'overrides = "wrong"'
+)
+test_invalid_native_configuration_is_an_error_and_cleans_up.case(
+    "override-entry-type", "overrides = [42]"
+)
+test_invalid_native_configuration_is_an_error_and_cleans_up.case(
+    "override-rules-type", '[[overrides]]\ninclude = ["**"]\nrules = "wrong"'
+)
+
+
 @test(mark="slow")
 def test_reexported_marker_is_rejected_rather_than_treated_as_an_ordinary_context() -> (
     None
 ):
-    directory = load_fixture(tmp_dir_fixture()) / "reexport_package"
+    directory = tmp_dir_fixture() / "reexport_package"
     directory.mkdir()
     (directory / "__init__.py").write_text("", encoding="utf-8")
     (directory / "marker_exports.py").write_text(
@@ -1071,7 +1099,7 @@ def test_reexported_marker_is_rejected_rather_than_treated_as_an_ordinary_contex
 
 @test(mark="slow")
 def test_config_edits_invalidate_same_run_report_reuse() -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     config = directory / "changing-rules.toml"
     config.write_text('[rules]\nall = "ignore"\n', encoding="utf-8")
     path = create_test_file(
@@ -1111,29 +1139,11 @@ def test_config_edits_invalidate_same_run_report_reuse() -> None:
     assert_in("missing-override-decorator", result["tests"][2]["exception"]["message"])
 
 
-@test(
-    [
-        Param(
-            ("import snektest.type_contracts as contracts", "contracts"), name="aliased"
-        ),
-        Param(
-            ("import snektest.type_contracts", "snektest.type_contracts"), name="dotted"
-        ),
-        Param(
-            ("from snektest import type_contracts as contracts", "contracts"),
-            name="from-aliased",
-        ),
-        Param(
-            ("from snektest import type_contracts", "type_contracts"),
-            name="from-module",
-        ),
-    ],
-    mark="slow",
-)
+@cases(mark="slow")
 def test_qualified_implementation_module_imports_declare_contracts(
     declaration: tuple[str, str],
 ) -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     statement, reference = declaration
     path = create_test_file(
         directory,
@@ -1175,20 +1185,26 @@ def test_qualified_implementation_module_imports_declare_contracts(
     assert_eq((broken["errors"], broken["failed"], broken["passed"]), (0, 1, 0))
 
 
-@test(
-    [
-        Param((rule, severity), name=f"{rule}-{severity}")
-        for rule in ("all", "deprecated", "type-assertion-failure", "import-not-found")
-        for severity in ("ignore", "warn")
-    ],
-    [Param(None, name="local"), Param(1, name="worker")],
-    mark="slow",
+test_qualified_implementation_module_imports_declare_contracts.case(
+    "aliased", ("import snektest.type_contracts as contracts", "contracts")
 )
+test_qualified_implementation_module_imports_declare_contracts.case(
+    "dotted", ("import snektest.type_contracts", "snektest.type_contracts")
+)
+test_qualified_implementation_module_imports_declare_contracts.case(
+    "from-aliased", ("from snektest import type_contracts as contracts", "contracts")
+)
+test_qualified_implementation_module_imports_declare_contracts.case(
+    "from-module", ("from snektest import type_contracts", "type_contracts")
+)
+
+
+@cases(mark="slow")
 def test_per_file_configuration_cannot_disable_protected_typing_diagnostics(
     override: tuple[str, str],
     workers: int | None,
 ) -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     rule, severity = override
     config = directory / "unsafe-override.toml"
     config.write_text(
@@ -1222,11 +1238,19 @@ def test_per_file_configuration_cannot_disable_protected_typing_diagnostics(
     )
 
 
+for _rule in ("all", "deprecated", "type-assertion-failure", "import-not-found"):
+    for _severity in ("ignore", "warn"):
+        for _workers_id, _workers in (("local", None), ("worker", 1)):
+            test_per_file_configuration_cannot_disable_protected_typing_diagnostics.case(
+                f"{_rule}-{_severity}-{_workers_id}", (_rule, _severity), _workers
+            )
+
+
 @test(mark="slow")
 def test_per_file_rules_can_relax_other_checks_while_preserving_protected_errors() -> (
     None
 ):
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     config = directory / "safe-overrides.toml"
     config.write_text(
         '[rules]\nall = "error"\n[[overrides]]\ninclude = ["**"]\n'

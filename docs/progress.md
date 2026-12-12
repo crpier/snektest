@@ -51,8 +51,8 @@ Events:
   advancement where instrumented, with fixture name and `function`, `session`,
   or `run` scope. Cached loads do not repeat setup. Setup includes its source
   file when known. Teardown task-reaping and descriptor transport are not each
-  separately instrumented. Standalone fixture-handle context managers are not
-  registry-managed phases.
+  separately instrumented. Ordinary context managers used outside Snektest's
+  fixture registry are not managed fixture phases.
 - `still_running`: bounded snapshots of current activities in that process.
   An empty list means no instrumented phase, not proof of a deadlock or idleness.
 - `run_finished`: the final record on ordinary CLI completion, with `exit_code`,

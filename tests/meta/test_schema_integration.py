@@ -6,8 +6,7 @@ import sys
 from pathlib import Path
 from textwrap import dedent
 
-from snektest import assert_eq, assert_in, load_fixture, test
-from testutils.fixtures import tmp_dir_fixture
+from snektest import assert_eq, assert_gt, assert_in, cases, temporary_directory, test
 from testutils.helpers import create_test_file, run_test_subprocess
 
 
@@ -205,14 +204,14 @@ def _server_test_source(  # noqa: PLR0913
     uses_auth_provider = "auth=" in decorator_arguments
     requires_auth = fixture_target or uses_auth_provider
     target = (
-        "base_url=api_url(), headers=auth_headers()"
+        'base_url=provide_url, headers=lambda: auth_headers("test-token")'
         if fixture_target and not uses_auth_provider
-        else "base_url=api_url()"
+        else "base_url=api_url"
     )
     return dedent(
         f"""
         import asyncio
-        from collections.abc import AsyncGenerator, Generator
+        from collections.abc import AsyncGenerator, Awaitable, Generator
 
         from hypothesis import Phase, settings
 
@@ -224,6 +223,8 @@ def _server_test_source(  # noqa: PLR0913
             writer: asyncio.StreamWriter,
         ) -> None:
             request = await reader.readuntil(b"\\r\\n\\r\\n")
+            if {fixture_target!r}:
+                print("HTTP request")
             requires_auth = {requires_auth!r}
             has_auth = b"Authorization: Bearer test-token" in request
             status = {status} if not requires_auth or has_auth else 500
@@ -247,15 +248,23 @@ def _server_test_source(  # noqa: PLR0913
                 yield f"http://127.0.0.1:{{port}}"
 
 
-        @fixture(scope="session")
-        def auth_headers() -> Generator[dict[str, str]]:
-            yield {{"Authorization": "Bearer test-token"}}
+        def provide_url() -> Awaitable[str]:
+            asyncio.get_running_loop()
+            print("resolve URL")
+            return api_url()
+
+
+        @fixture
+        def auth_headers(token: str) -> Generator[dict[str, str]]:
+            asyncio.get_running_loop()
+            print("resolve headers")
+            yield {{"Authorization": f"Bearer {{token}}"}}
 
 
         {support_code.replace("\n", "\n        ")}
 
 
-        @settings(max_examples=1, phases=[Phase.generate], database=None, deadline=None)
+        @settings(max_examples={3 if fixture_target else 1}, phases=[Phase.generate], database=None, deadline=None)
         @test_schema(
             {str(schema_path)!r},
             {target},
@@ -268,10 +277,12 @@ def _server_test_source(  # noqa: PLR0913
     )
 
 
-@test(mark="slow")
-async def test_schema_operation_passes_with_fixture_target() -> None:
-    """Fixture-provided URL and headers drive a passing generated request."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+@cases(mark="slow")
+def test_schema_operation_passes_with_fixture_target(
+    worker_args: tuple[str, ...],
+) -> None:
+    """URL and header providers resolve on-loop in order, once for multiple draws."""
+    tmp_dir = temporary_directory()
     schema_path = _write_schema(
         tmp_dir,
         {
@@ -291,21 +302,92 @@ async def test_schema_operation_passes_with_fixture_target() -> None:
         name="test_schema_pass",
     )
 
-    result = run_test_subprocess(test_file, timeout=5)
+    result = run_test_subprocess(test_file, *worker_args, timeout=15)
 
     assert_eq(result["passed"], 1)
     assert_eq(result["failed"], 0)
     assert_eq(result["errors"], 0)
+    test_result = result["tests"][0]
     assert_eq(
-        result["tests"][0]["name"],
-        f"{test_file}::test_api_contract[GET /users/{{user_id}}]",
+        test_result["name"], f"{test_file}::test_api_contract[GET /users/{{user_id}}]"
     )
+    events = test_result["captured_output"].splitlines()
+    assert_eq(events[:2], ["resolve URL", "resolve headers"])
+    assert_eq(set(events[2:]), {"HTTP request"})
+    assert_gt(len(events[2:]), 1)
+
+
+test_schema_operation_passes_with_fixture_target.case("local", ())
+test_schema_operation_passes_with_fixture_target.case("worker", ("--workers", "1"))
+
+
+@cases(mark="slow")
+def test_schema_provider_failure_preserves_fixture_cleanup(
+    worker_args: tuple[str, ...],
+) -> None:
+    """Collect-only is inert, and a provider exception keeps its source and cleanup."""
+    directory = temporary_directory()
+    schema_path = _write_schema(directory, {"type": "object"})
+    events_path = directory / "events.txt"
+    test_file = create_test_file(
+        directory,
+        dedent(f"""
+            from collections.abc import AsyncGenerator
+            from pathlib import Path
+
+            from snektest import fixture, test_schema
+
+            def record(event: str) -> None:
+                with Path({str(events_path)!r}).open("a", encoding="utf-8") as stream:
+                    stream.write(event + "\\n")
+
+            @fixture
+            async def endpoint() -> AsyncGenerator[str]:
+                record("URL fixture setup")
+                try:
+                    yield "http://127.0.0.1:1"
+                finally:
+                    record("URL fixture teardown")
+
+            def headers() -> dict[str, str]:
+                record("header provider")
+                raise ValueError("could not get credentials")
+
+            @test_schema({str(schema_path)!r}, base_url=endpoint, headers=headers)
+            def test_contract() -> None:
+                raise RuntimeError("declarative body must not run")
+        """),
+    )
+
+    collected = run_test_subprocess(
+        test_file, "--collect-only", *worker_args, timeout=15
+    )
+    assert_eq(collected["returncode"], 0)
+    assert_eq(events_path.exists(), False)
+
+    result = run_test_subprocess(test_file, *worker_args, timeout=15)
+    assert_eq(result["errors"], 1)
+    assert_eq(result["fixture_teardown_failed"], 0)
+    exception = result["tests"][0]["exception"]
+    assert_eq(exception["type"], "ValueError")
+    assert_eq(exception["message"], "could not get credentials")
+    assert_eq(exception["traceback"][-1]["function"], "headers")
+    assert_eq(
+        events_path.read_text(encoding="utf-8").splitlines(),
+        ["URL fixture setup", "header provider", "URL fixture teardown"],
+    )
+
+
+test_schema_provider_failure_preserves_fixture_cleanup.case("local", ())
+test_schema_provider_failure_preserves_fixture_cleanup.case(
+    "worker", ("--workers", "1")
+)
 
 
 @test(mark="slow")
 async def test_schema_server_error_counts_as_failure() -> None:
     """A generated request receiving a 5xx is a failed test, not an error."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = temporary_directory()
     schema_path = _write_schema(tmp_dir, {"type": "object"})
     test_file = create_test_file(
         tmp_dir,
@@ -329,7 +411,7 @@ async def test_schema_server_error_counts_as_failure() -> None:
 @test(mark="slow")
 async def test_schema_response_mismatch_counts_as_failure() -> None:
     """A response body violating its schema is a failed test, not an error."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = temporary_directory()
     schema_path = _write_schema(
         tmp_dir,
         {
@@ -363,7 +445,7 @@ async def test_schema_response_mismatch_counts_as_failure() -> None:
 @test(mark="slow")
 async def test_schema_applies_dynamic_auth_provider() -> None:
     """A native Schemathesis auth provider modifies generated requests."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = temporary_directory()
     schema_path = _write_schema(tmp_dir, {"type": "object"})
     test_file = create_test_file(
         tmp_dir,
@@ -401,7 +483,7 @@ async def test_schema_applies_dynamic_auth_provider() -> None:
 @test(mark="slow")
 async def test_schema_custom_check_counts_as_failure() -> None:
     """A custom response invariant is classified as a Snektest failure."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = temporary_directory()
     schema_path = _write_schema(tmp_dir, {"type": "object"})
     test_file = create_test_file(
         tmp_dir,
@@ -431,10 +513,13 @@ async def test_schema_custom_check_counts_as_failure() -> None:
     assert_in("missing contract header", result["tests"][0]["exception"]["message"])
 
 
-@test(mark="slow")
-async def test_schema_workflow_follows_openapi_link() -> None:
-    """A producer response supplies the path parameter for its linked consumer."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+@cases(mark="slow")
+def test_schema_workflow_follows_openapi_link(
+    authentication: str,
+    expected_provider_events: list[str],
+) -> None:
+    """An authenticated producer response supplies the linked consumer parameter."""
+    tmp_dir = temporary_directory()
     schema_path = _write_workflow_schema(tmp_dir)
     test_file = create_test_file(
         tmp_dir,
@@ -497,6 +582,17 @@ async def test_schema_workflow_follows_openapi_link() -> None:
                     yield f"http://127.0.0.1:{{port}}"
 
 
+            async def provide_url() -> str:
+                print("resolve URL")
+                return await api_url()
+
+
+            async def provide_headers() -> dict[str, str]:
+                asyncio.get_running_loop()
+                print("resolve headers")
+                return {{"Authorization": "Bearer workflow-token"}}
+
+
             def observe_linked_consumer(
                 context: object,
                 response: object,
@@ -529,8 +625,8 @@ async def test_schema_workflow_follows_openapi_link() -> None:
             )
             @test_schema_workflow(
                 {str(schema_path)!r},
-                base_url=api_url(),
-                auth=WorkflowAuth,
+                base_url=provide_url,
+                {authentication},
                 checks=[observe_linked_consumer],
                 operations=SchemaFilter(
                     include=(
@@ -557,12 +653,23 @@ async def test_schema_workflow_follows_openapi_link() -> None:
     assert_in("1. POST /users -> 201", message)
     assert_in("GET /users/42 -> 200", message)
     assert_eq(result["tests"][0]["name"], f"{test_file}::test_user_workflow")
+    assert_eq(
+        result["tests"][0]["captured_output"].splitlines(), expected_provider_events
+    )
+
+
+test_schema_workflow_follows_openapi_link.case(
+    "native-auth", "auth=WorkflowAuth", ["resolve URL"]
+)
+test_schema_workflow_follows_openapi_link.case(
+    "header-provider", "headers=provide_headers", ["resolve URL", "resolve headers"]
+)
 
 
 @test(mark="slow")
 async def test_schema_negative_generation_accepts_documented_4xx() -> None:
     """A documented allowed client error passes a negative operation test."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = temporary_directory()
     schema_path = _write_negative_schema(tmp_dir, (422,))
     test_file = create_test_file(
         tmp_dir,
@@ -590,7 +697,7 @@ async def test_schema_negative_generation_accepts_documented_4xx() -> None:
 @test(mark="slow")
 def test_schema_negative_generation_rejects_2xx_acceptance() -> None:
     """Accepting schema-violating input is classified as a contract failure."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = temporary_directory()
     schema_path = _write_negative_schema(tmp_dir, (200, 422))
     test_file = create_test_file(
         tmp_dir,
@@ -632,7 +739,7 @@ def test_schema_negative_generation_rejects_2xx_acceptance() -> None:
 @test(mark="slow")
 async def test_schema_negative_generation_enforces_expected_statuses() -> None:
     """A documented 4xx outside the configured rejection set fails."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = temporary_directory()
     schema_path = _write_negative_schema(tmp_dir, (400, 422))
     test_file = create_test_file(
         tmp_dir,
@@ -660,7 +767,7 @@ async def test_schema_negative_generation_enforces_expected_statuses() -> None:
 @test(mark="slow")
 async def test_schema_negative_generation_requires_documented_status() -> None:
     """An allowed but undocumented client error still violates the API contract."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = temporary_directory()
     schema_path = _write_negative_schema(tmp_dir, (422,))
     test_file = create_test_file(
         tmp_dir,
@@ -688,7 +795,7 @@ async def test_schema_negative_generation_requires_documented_status() -> None:
 @test(mark="slow")
 async def test_schema_negative_generation_rejects_server_error() -> None:
     """A 5xx cannot count as valid rejection of schema-violating input."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = temporary_directory()
     schema_path = _write_negative_schema(tmp_dir, (500,))
     test_file = create_test_file(
         tmp_dir,
@@ -713,7 +820,7 @@ async def test_schema_negative_generation_rejects_server_error() -> None:
 @test(mark="slow")
 async def test_schema_negative_generation_reports_unnegatable_operation() -> None:
     """An operation without request constraints produces an actionable error."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = temporary_directory()
     schema_path = _write_unnegatable_schema(tmp_dir)
     test_file = create_test_file(
         tmp_dir,

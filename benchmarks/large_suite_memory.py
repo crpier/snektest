@@ -39,14 +39,15 @@ def _measure_collection(first_axis: int, second_axis: int) -> Measurement:
         suite_path = _write_suite(
             Path(temporary_directory),
             f"matrix_{first_axis}_{second_axis}",
-            f"""from snektest import Param, test
+            f"""from snektest import cases
 
-FIRST = [Param(value=index, name=str(index)) for index in range({first_axis})]
-SECOND = [Param(value=index, name=str(index)) for index in range({second_axis})]
-
-@test(FIRST, SECOND)
+@cases
 def test_case(first: int, second: int) -> None:
     _ = first + second
+
+for first in range({first_axis}):
+    for second in range({second_axis}):
+        test_case.case(f"{{first}}-{{second}}", first, second)
 """,
         )
         tracemalloc.start()
@@ -100,44 +101,48 @@ async def main() -> None:
         _measure_collection(100, 100),
         await _measure_run(
             "noisy-passes",
-            """from snektest import Param, test
+            """from snektest import cases
 
-CASES = [Param(value=index, name=str(index)) for index in range(1000)]
 NOISE = "x" * 65536
 
-@test(CASES)
+@cases
 def test_noisy(index: int) -> None:
     print(NOISE, index)
+
+for index in range(1000):
+    test_noisy.case(str(index), index)
 """,
         ),
         await _measure_run(
             "large-failing-suite",
-            """from snektest import Param, test
+            """from snektest import cases
 
-CASES = [Param(value=index, name=str(index)) for index in range(1000)]
-
-@test(CASES)
+@cases
 def test_failure(index: int) -> None:
     payload = bytearray(65536)
     if payload:
         raise RuntimeError(index)
+
+for index in range(1000):
+    test_failure.case(str(index), index)
 """,
         ),
         await _measure_run(
             "slow-first-worker-run",
             """import asyncio
 
-from snektest import Param, test
+from snektest import cases, test
 
-CASES = [Param(value=index, name=str(index)) for index in range(999)]
-
-@test()
+@test
 async def test_slow_first() -> None:
     await asyncio.sleep(0.25)
 
-@test(CASES)
+@cases
 def test_fast(index: int) -> None:
     _ = index
+
+for index in range(999):
+    test_fast.case(str(index), index)
 """,
             workers=2,
         ),

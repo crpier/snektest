@@ -28,10 +28,15 @@ heading. User-raised `CollectionError` messages are retained rather than mistake
 for Snektest's outer collection wrapper. Named `ModuleNotFoundError`s include a
 hint to check the import name and the environment running Snektest. The hint
 does not infer a package distribution name or change import resolution.
+A failed import of `Param`, `load_fixture`, `Fixture` or `AsyncFixture` from
+`snektest` points to the replacement declaration or fixture call. These
+hints use import metadata and leave the structured exception unchanged.
 
-Bad `Param` construction keeps its original `TypeError` and adds corrective
-`Param(value=..., name=...)` / tuple-value guidance. Bare decorators retain the
-existing `@test()` correction. No constructor or validation rules are relaxed.
+Both `@test` and `@test()` declare a single invocation. For `@cases`, check
+that `.case(...)` calls in the declaring module supply unique IDs and bind to
+the test signature; an empty table is a declaration error even with
+`--allow-empty`. If a fixture call fails during collection, move it into the
+test body or, for a schema URL or headers, pass the fixture function instead.
 Message formatters that raise use a safe `<str failed: ErrorType>` fallback
 without replacing the original exception type or collection exit status.
 

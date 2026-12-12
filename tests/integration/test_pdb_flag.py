@@ -4,7 +4,7 @@ import os
 import subprocess
 from textwrap import dedent
 
-from snektest import load_fixture, test
+from snektest import test
 from snektest.assertions import assert_eq, assert_in
 from testutils.fixtures import tmp_dir_fixture
 from testutils.helpers import create_test_file
@@ -12,7 +12,7 @@ from testutils.helpers import create_test_file
 
 @test()
 def test_pdb_stops_on_failure() -> None:
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
 
     test_file = create_test_file(
         tmp_dir,
@@ -54,12 +54,12 @@ def test_pdb_stops_on_failure() -> None:
 
 @test()
 def test_pdb_stops_on_fixture_teardown_failure() -> None:
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
 
     test_file = create_test_file(
         tmp_dir,
         dedent("""
-            from snektest import fixture, load_fixture, test
+            from snektest import fixture, test
 
             @fixture
             def fix():
@@ -69,7 +69,7 @@ def test_pdb_stops_on_fixture_teardown_failure() -> None:
 
             @test()
             def test_fix() -> None:
-                _ = load_fixture(fix())
+                _ = fix()
         """),
     ).resolve()
 

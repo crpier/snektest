@@ -3,7 +3,7 @@
 from pathlib import Path
 from xml.etree.ElementTree import fromstring
 
-from snektest import Param, assert_eq, assert_is_not_none, test
+from snektest import assert_eq, assert_is_not_none, cases, test
 from snektest.junit import build_junit_xml
 from snektest.models import (
     ErrorResult,
@@ -51,13 +51,7 @@ def _render_sample(sample: str) -> str:
     )
 
 
-@test(
-    [
-        Param(character, f"U+{ord(character):04X}")
-        for character in "\x00\x08\x0b\x0c\x0e\x1f\ud800\udfff\ufffe\uffff"
-    ],
-    mark="fast",
-)
+@cases(mark="fast")
 def test_junit_replaces_forbidden_characters(character: str) -> None:
     """Controls, surrogates and BMP noncharacters cannot invalidate the document."""
     suite = fromstring(_render_sample(f"before{character}after"))  # noqa: S314
@@ -65,6 +59,10 @@ def test_junit_replaces_forbidden_characters(character: str) -> None:
     error = assert_is_not_none(suite.find("testcase/error"))
     assert_eq(output.text, "before\ufffdafter")
     assert_eq(error.attrib["message"], "before\ufffdafter")
+
+
+for character in "\x00\x08\x0b\x0c\x0e\x1f\ud800\udfff\ufffe\uffff":
+    test_junit_replaces_forbidden_characters.case(f"U+{ord(character):04X}", character)
 
 
 @test(mark="fast")

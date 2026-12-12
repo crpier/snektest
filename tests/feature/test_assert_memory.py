@@ -8,7 +8,6 @@ import asyncio
 from threading import Event, Thread
 
 from snektest import (
-    Param,
     assert_eq,
     assert_false,
     assert_ge,
@@ -17,6 +16,7 @@ from snektest import (
     assert_memory,
     assert_raises,
     assert_true,
+    cases,
     test,
 )
 from snektest.models import AssertionFailure, BadRequestError
@@ -105,19 +105,9 @@ async def test_flat_body_slope_stays_near_zero() -> None:
     assert_lt(measurement.growth_slope, 64)
 
 
-@test(
-    [
-        Param(value=(0, 0), name="zero-rounds"),
-        Param(value=(-1, 0), name="negative-rounds"),
-        Param(value=(1, -1), name="negative-warmup"),
-    ],
-    mark="fast",
-)
-def test_invalid_round_counts_fail_before_user_work(
-    configuration: tuple[int, int],
-) -> None:
+@cases(mark="fast")
+def test_invalid_round_counts_fail_before_user_work(rounds: int, warmup: int) -> None:
     """Accepted configurations cannot skip every requested measurement."""
-    rounds, warmup = configuration
     body_ran = False
 
     with (
@@ -127,6 +117,11 @@ def test_invalid_round_counts_fail_before_user_work(
         body_ran = True
 
     assert_false(body_ran)
+
+
+test_invalid_round_counts_fail_before_user_work.case("zero-rounds", 0, 0)
+test_invalid_round_counts_fail_before_user_work.case("negative-rounds", -1, 0)
+test_invalid_round_counts_fail_before_user_work.case("negative-warmup", 1, -1)
 
 
 @test(mark="fast")

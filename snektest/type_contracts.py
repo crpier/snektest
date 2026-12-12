@@ -23,7 +23,7 @@ lazy from typing import Any, cast
 lazy import trio
 lazy from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
-lazy from snektest.decorators import fixture, load_fixture
+lazy from snektest.decorators import fixture
 lazy from snektest.models import AssertionFailure, BadRequestError, SnektestError
 lazy from snektest.runtime import current_backend, timeout
 lazy from snektest.task_cleanup import cleanup_budget, defer_cancellation
@@ -107,7 +107,7 @@ def _report_cache() -> Generator[_ReportCache]:
 async def _cached_diagnostics(
     source: _ContractSource,
 ) -> tuple[Path, list[_Diagnostic]]:
-    cache = load_fixture(_report_cache())
+    cache = _report_cache()
     configuration = _configuration_identity()
     report = cache.report
     if report is None or (report.path, report.fingerprint, report.configuration) != (

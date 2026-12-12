@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-lazy from collections.abc import Callable
+lazy from collections.abc import Callable, Mapping
 lazy from dataclasses import dataclass, field
 lazy from itertools import product
 lazy from math import prod
@@ -17,8 +17,10 @@ lazy from snektest.annotations import Coroutine
 DEFAULT_CLEANUP_TIMEOUT_SECONDS = 60.0
 """Maximum async cleanup time when no shorter run timeout is configured."""
 
-_MAX_PARAMETER_CASES = 10_000
-"""Largest Cartesian product accepted for one parameterized test."""
+MAX_PARAMETER_CASES = 10_000
+"""Largest number of cases accepted for one parameterized test."""
+
+CASE_ID_DELIMITERS = (", ", "[", "]")
 
 
 class SnektestError(Exception):
@@ -206,6 +208,7 @@ class TestName:
     func_name: str
     params_part: str
     resolved_file_path: Path | None = None
+    registration_line: int | None = field(default=None, compare=False)
 
     @override
     def __str__(self) -> str:
@@ -300,10 +303,13 @@ class TestCase:
     mutex: str | None = None
     ordinal: int = 0
     param_values: tuple[object, ...] = ()
+    param_kwargs: Mapping[str, object] | None = None
 
     def call(self) -> Coroutine[None] | None:
-        """Run the underlying test function with its collected parameter values."""
-        return self.function(*self.param_values)
+        """Run the underlying test function with its collected arguments."""
+        if self.param_kwargs is None:
+            return self.function(*self.param_values)
+        return self.function(*self.param_values, **self.param_kwargs)
 
 
 @dataclass
@@ -323,10 +329,10 @@ class Param[T]:
             return {"": ()}
 
         case_count = prod(len(axis) for axis in params)
-        if case_count > _MAX_PARAMETER_CASES:
+        if case_count > MAX_PARAMETER_CASES:
             msg = (
                 f"Parameterized test expands to {case_count} cases; "
-                f"maximum is {_MAX_PARAMETER_CASES}"
+                f"maximum is {MAX_PARAMETER_CASES}"
             )
             raise BadRequestError(msg)
 
@@ -341,7 +347,7 @@ class Param[T]:
                 if not param.name:
                     msg = "Parameterized case names must not be empty"
                     raise BadRequestError(msg)
-                if any(token in param.name for token in (", ", "[", "]")):
+                if any(token in param.name for token in CASE_ID_DELIMITERS):
                     msg = (
                         f"Parameterized case name `{param.name}` is ambiguous; "
                         "names must not contain `, `, `[` or `]`"

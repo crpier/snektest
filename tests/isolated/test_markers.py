@@ -8,7 +8,7 @@ from typing import Any, cast
 
 from pydantic import TypeAdapter
 
-from snektest import assert_eq, assert_in, assert_isinstance, assert_raises, test
+from snektest import assert_eq, assert_in, assert_isinstance, assert_raises, cases, test
 from snektest.annotations import PyFilePath
 from snektest.cli import (
     CliOptions,
@@ -89,7 +89,33 @@ def test_mutex_rejects_empty_untrimmed_and_non_string_values() -> None:
     with assert_raises(TypeError):
         _ = test(mutex=" shared")
     with assert_raises(TypeError):
-        _ = test(mutex=1)  # ty: ignore[no-matching-overload]
+        _ = test(mutex=1)  # ty: ignore[invalid-argument-type]
+
+
+@test
+def test_cases_reject_invalid_mark() -> None:
+    with assert_raises(TypeError, match="single Marker literal"):
+        _ = cases(mark="needs-s3")  # ty: ignore[invalid-argument-type]
+    with assert_raises(TypeError, match="single Marker literal"):
+        _ = cases(mark=("fast", "slow"))  # ty: ignore[invalid-argument-type]
+
+
+@test
+def test_cases_reject_invalid_mutex() -> None:
+    for mutex in ("", " shared"):
+        with assert_raises(TypeError, match="Mutex must be"):
+            _ = cases(mutex=mutex)
+    with assert_raises(TypeError, match="Mutex must be"):
+        _ = cases(mutex=1)  # ty: ignore[invalid-argument-type]
+
+
+@test
+def test_cases_reject_invalid_xfail() -> None:
+    for reason in ("", " known defect"):
+        with assert_raises(TypeError, match="Outcome reason must be"):
+            _ = cases(xfail=reason)
+    with assert_raises(TypeError, match="Outcome reason must be"):
+        _ = cases(xfail=1)  # ty: ignore[invalid-argument-type]
 
 
 @test()

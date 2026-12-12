@@ -50,8 +50,8 @@ Yield resources/context explicitly. Scopes surrounding yield govern fixture work
 and its descendants, not the test body. Protect setup/yield with try/finally and
 stop forever-running children during teardown; ordinary nursery/task-group exit
 waits for them. Sync fixtures remain synchronous; runtime scopes across yield
-require async fixtures. Standalone handle context managers run in their caller's
-task rather than using this registry-owned driver.
+require async fixtures. For standalone setup, an ordinary async context manager
+runs in its caller's task rather than using this registry-owned driver.
 
 Shared cached setup survives a cancelled waiter. Function setup follows its
 waiter's cancellation. Every attempted setup retains cleanup ownership, including

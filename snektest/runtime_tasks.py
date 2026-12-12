@@ -1,8 +1,9 @@
 """Native task supervision without moving Trio coroutines across task identities.
 
-Asyncio retains its native Task/Future implementation. Trio-managed tasks own a
-cancel scope and carry an explicit context copy. An instrument inventories native
-descendants as well, but never cancels their nursery (which may own host work).
+Asyncio uses native tasks and keeps owned pending tasks alive for cleanup.
+Trio-managed tasks own a cancel scope and carry an explicit context copy.
+An instrument inventories native descendants as well, but never cancels their
+nursery (which may own host work).
 """
 
 lazy import asyncio
@@ -15,7 +16,7 @@ lazy import trio
 
 lazy from snektest.models import RunInfrastructureError
 lazy from snektest.runtime import current_backend, timeout
-lazy from snektest.task_cleanup import cleanup_budget
+lazy from snektest.task_cleanup import cleanup_budget, has_task_owner
 
 
 async def _cancellation() -> BaseException:
@@ -228,6 +229,66 @@ class TrioTask[T]:
 type Task[T] = asyncio.Task[T] | TrioTask[T]
 
 
+type _AsyncioFactory = Callable[..., asyncio.Future[Any]]
+
+
+class _AsyncioTasks:
+    def __init__(self, previous: _AsyncioFactory | None) -> None:
+        self.previous = previous
+        self.scopes = 0
+        self.pending: set[asyncio.Task[Any]] = set()
+        # Releasing a reference needs neither fixture nor embedding context.
+        self._callback_context = Context()
+
+    def __call__(
+        self,
+        loop: asyncio.AbstractEventLoop,
+        coroutine: Coroutine[Any, Any, Any],
+        /,
+        **kwargs: Any,
+    ) -> asyncio.Future[Any]:
+        if self.previous is None:
+            task = asyncio.Task(coroutine, loop=loop, **kwargs)
+        else:
+            task = self.previous(loop, coroutine, **kwargs)
+        # Inspect the task's effective context, not the creator's. The caller
+        # or its factory can supply a different context, and eager tasks can
+        # already be done. asyncio.all_tasks() alone only holds weak refs.
+        if (
+            self.scopes
+            and isinstance(task, asyncio.Task)
+            and not task.done()
+            and has_task_owner(task.get_context())
+        ):
+            self.pending.add(task)
+            task.add_done_callback(self.pending.discard, context=self._callback_context)
+        return task
+
+
+@contextmanager
+def _asyncio_task_registry() -> Generator[None]:
+    loop = asyncio.get_running_loop()
+    previous = loop.get_task_factory()
+    # Nested scopes on this loop share retention instead of wrapping twice.
+    if isinstance(previous, _AsyncioTasks) and previous.scopes:
+        registry = previous
+    else:
+        registry = _AsyncioTasks(previous)
+        loop.set_task_factory(registry)
+    registry.scopes += 1
+    try:
+        yield
+    finally:
+        registry.scopes -= 1
+        if not registry.scopes:
+            try:
+                # Do not undo a factory replacement made by the host.
+                if loop.get_task_factory() is registry:
+                    loop.set_task_factory(registry.previous)
+            finally:
+                registry.pending.clear()
+
+
 class _TrioTasks:
     def __init__(self) -> None:
         self.tasks: dict[trio.lowlevel.Task, TrioTask[Any]] = {}
@@ -255,7 +316,11 @@ _trio_tasks: ContextVar[_TrioTasks | None] = ContextVar(
 
 @contextmanager
 def task_registry() -> Generator[None]:
-    if current_backend() == "asyncio" or _trio_tasks.get() is not None:
+    if current_backend() == "asyncio":
+        with _asyncio_task_registry():
+            yield
+        return
+    if _trio_tasks.get() is not None:
         yield
         return
     state = _TrioTasks()

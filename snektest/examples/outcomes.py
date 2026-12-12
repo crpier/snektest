@@ -1,5 +1,8 @@
 """Skip unavailable environments and track known assertion defects.
 
+An ExceptionGroup from a task group counts as one failure (or XFAIL) if
+every leaf is a Snektest assertion failure. Mixed groups remain errors.
+
 JUnit replaces XML-forbidden characters with U+FFFD in text and attributes.
 JSON and programmatic outcomes retain the original strings.
 """

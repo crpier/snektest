@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 from textwrap import dedent
 from typing import Any
 
-from snektest import Param, assert_eq, test
+from snektest import assert_eq, cases
 from testutils.helpers import run_test_subprocess
 
 
@@ -17,7 +17,7 @@ def _run_concurrent_loads(mode: str, workers: str) -> dict[str, Any]:
             dedent(f"""\
             import asyncio
             from collections.abc import AsyncGenerator
-            from snektest import FixtureError, assert_eq, assert_is, assert_isinstance, assert_raises, fixture, load_fixture, test
+            from snektest import FixtureError, assert_eq, assert_is, assert_isinstance, assert_raises, fixture, test
 
             def fail_decode() -> object:
                 raise FixtureError("decode failed")
@@ -39,72 +39,70 @@ def _run_concurrent_loads(mode: str, workers: str) -> dict[str, Any]:
             async def test_first() -> None:
                 if {mode!r} == "decode":
                     errors = await asyncio.gather(
-                        load_fixture(descriptor()), load_fixture(descriptor()),
+                        descriptor(), descriptor(),
                         return_exceptions=True,
                     )
                     for error in errors:
                         _ = assert_isinstance(error, FixtureError)
                     with assert_raises(FixtureError):
-                        _ = await load_fixture(descriptor())
+                        _ = await descriptor()
                     return
                 if {mode!r} in ("cancel-waiter", "abandon", "abandon-decode"):
-                    waiter = asyncio.create_task(load_fixture(descriptor()))
+                    waiter = asyncio.create_task(descriptor())
                     await asyncio.sleep(0)
                     _ = waiter.cancel()
                     with assert_raises(asyncio.CancelledError):
                         _ = await waiter
                     if {mode!r}.startswith("abandon"):
                         return
-                    loaded = await load_fixture(descriptor())
+                    loaded = await descriptor()
                     assert_eq(loaded, ["ready"])
                 else:
                     descriptors = await asyncio.gather(
-                        load_fixture(descriptor()),
-                        load_fixture(other() if {mode!r} == "different" else descriptor()),
+                        descriptor(),
+                        other() if {mode!r} == "different" else descriptor(),
                     )
                     assert_eq(descriptors, [["ready"], ["other" if {mode!r} == "different" else "ready"]])
                     if {mode!r} == "same":
                         assert_is(descriptors[0], descriptors[1])
                     loaded = descriptors[0]
-                assert_is(await load_fixture(descriptor()), loaded)
+                assert_is(await descriptor(), loaded)
 
             @test(mark="fast")
             async def test_later() -> None:
                 if "decode" in {mode!r}:
-                    assert_eq(await load_fixture(other()), ["other"])
+                    assert_eq(await other(), ["other"])
                 else:
-                    assert_eq(await load_fixture(descriptor()), ["ready"])
+                    assert_eq(await descriptor(), ["ready"])
         """)
         )
         arguments = ("--workers", workers) if workers else ()
         return run_test_subprocess(test_file, *arguments, timeout=30)
 
 
-@test(
-    [
-        Param((mode, workers), f"{mode}-{workers or 'local'}")
-        for mode, workers in (
-            ("same", ""),
-            ("different", ""),
-            ("same", "1"),
-            ("same", "2"),
-            ("different", "1"),
-            ("different", "2"),
-            ("cancel-waiter", "1"),
-            ("cancel-waiter", "2"),
-            ("abandon", "1"),
-            ("abandon", "2"),
-            ("decode", "1"),
-            ("decode", "2"),
-            ("abandon-decode", "1"),
-            ("abandon-decode", "2"),
-        )
-    ],
-    mark="slow",
-)
-async def test_concurrent_run_loads(case: tuple[str, str]) -> None:
+@cases(mark="slow")
+async def test_concurrent_run_loads(mode: str, workers: str) -> None:
     """Loads, cancelled waiters and cached reloads leave the protocol synchronized."""
-    result = await asyncio.to_thread(_run_concurrent_loads, case[0], case[1])
+    result = await asyncio.to_thread(_run_concurrent_loads, mode, workers)
     assert_eq(result["returncode"], 0, msg=result["stdout"] + result["stderr"])
     assert_eq(result["passed"], 2)
     assert_eq(result["stderr"], "")
+
+
+for mode, workers in (
+    ("same", ""),
+    ("different", ""),
+    ("same", "1"),
+    ("same", "2"),
+    ("different", "1"),
+    ("different", "2"),
+    ("cancel-waiter", "1"),
+    ("cancel-waiter", "2"),
+    ("abandon", "1"),
+    ("abandon", "2"),
+    ("decode", "1"),
+    ("decode", "2"),
+    ("abandon-decode", "1"),
+    ("abandon-decode", "2"),
+):
+    test_concurrent_run_loads.case(f"{mode}-{workers or 'local'}", mode, workers)

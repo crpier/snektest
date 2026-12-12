@@ -5,7 +5,7 @@ import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from snektest import Param, assert_eq, assert_raises, skip, test
+from snektest import assert_eq, assert_raises, cases, skip, test
 from snektest.collection import generate_file_list, git_ignored_files
 from snektest.models import CollectionError, FilterItem
 
@@ -41,14 +41,9 @@ def _discover_symlinks(*, external: bool, ignored: bool, explicit: bool) -> list
         return [path.name for path in selected]
 
 
-@test(
-    [Param(True, "external"), Param(False, "internal")],
-    [Param(True, "ignored"), Param(False, "included")],
-    mark="slow",
-)
+@cases(mark="slow")
 async def test_symlink_ignore_uses_discovery_name(
-    external: bool,  # noqa: FBT001 - positional parameterized test axis
-    ignored: bool,  # noqa: FBT001 - positional parameterized test axes
+    *, external: bool, ignored: bool
 ) -> None:
     """Neither outside targets nor ignored aliases change unrelated selection."""
     selected = await asyncio.to_thread(
@@ -60,6 +55,20 @@ async def test_symlink_ignore_uses_discovery_name(
         + ["test_visible.py"]
     )
     assert_eq(selected, expected)
+
+
+test_symlink_ignore_uses_discovery_name.case(
+    "external-ignored", external=True, ignored=True
+)
+test_symlink_ignore_uses_discovery_name.case(
+    "external-included", external=True, ignored=False
+)
+test_symlink_ignore_uses_discovery_name.case(
+    "internal-ignored", external=False, ignored=True
+)
+test_symlink_ignore_uses_discovery_name.case(
+    "internal-included", external=False, ignored=False
+)
 
 
 @test(mark="slow")

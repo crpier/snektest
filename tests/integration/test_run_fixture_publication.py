@@ -3,17 +3,15 @@
 import asyncio
 from textwrap import dedent
 
-from snektest import Param, assert_eq, assert_in, load_fixture, test
+from snektest import assert_eq, assert_in, cases, test
 from testutils.fixtures import tmp_dir_fixture
 from testutils.helpers import create_test_file, run_test_subprocess
 
 
-@test(
-    [Param("published", "published"), Param("unavailable", "unavailable")], mark="slow"
-)
+@cases(mark="slow")
 async def test_replacement_worker_restores_publication_outcome(outcome: str) -> None:
     """Replacement receives fresh copies or the original cached decode failure."""
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     test_file = await asyncio.to_thread(
         create_test_file,
         directory,
@@ -21,7 +19,7 @@ async def test_replacement_worker_restores_publication_outcome(outcome: str) -> 
             import os
             from collections.abc import Generator
             from multiprocessing import current_process
-            from snektest import FixtureError, assert_eq, assert_in, assert_isinstance, assert_raises, fixture, load_fixture, test
+            from snektest import FixtureError, assert_eq, assert_in, assert_isinstance, assert_raises, fixture, test
 
             def decode() -> list[str]:
                 if {outcome!r} == "unavailable" and current_process().name.endswith("worker-1"):
@@ -42,9 +40,9 @@ async def test_replacement_worker_restores_publication_outcome(outcome: str) -> 
             def test_crash() -> None:
                 if {outcome!r} == "unavailable":
                     with assert_raises(FixtureError):
-                        _ = load_fixture(shared())
+                        _ = shared()
                 else:
-                    descriptor = assert_isinstance(load_fixture(shared()), list)
+                    descriptor = assert_isinstance(shared(), list)
                     descriptor.append("old worker mutation")
                 os._exit(7)
 
@@ -52,10 +50,10 @@ async def test_replacement_worker_restores_publication_outcome(outcome: str) -> 
             def test_replacement() -> None:
                 if {outcome!r} == "unavailable":
                     with assert_raises(FixtureError) as caught:
-                        _ = load_fixture(shared())
+                        _ = shared()
                     assert_in("original worker rejected descriptor", str(caught.exception))
                 else:
-                    assert_eq(load_fixture(shared()), ["ready"])
+                    assert_eq(shared(), ["ready"])
         """),
     )
 
@@ -70,10 +68,14 @@ async def test_replacement_worker_restores_publication_outcome(outcome: str) -> 
     assert_eq(result["stderr"], "")
 
 
-@test([Param("reject", "reject"), Param("stall", "stall")], mark="slow")
+test_replacement_worker_restores_publication_outcome.case("published", "published")
+test_replacement_worker_restores_publication_outcome.case("unavailable", "unavailable")
+
+
+@cases(mark="slow")
 async def test_replacement_decode_failure_stops_the_run(mode: str) -> None:
     """A replacement that cannot restore a descriptor never executes later cases."""
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     test_file = await asyncio.to_thread(
         create_test_file,
         directory,
@@ -82,7 +84,7 @@ async def test_replacement_decode_failure_stops_the_run(mode: str) -> None:
             import time
             from collections.abc import Generator
             from multiprocessing import current_process
-            from snektest import FixtureError, fixture, load_fixture, test
+            from snektest import FixtureError, fixture, test
 
             def decode() -> str:
                 if current_process().name.endswith("worker-2"):
@@ -101,7 +103,7 @@ async def test_replacement_decode_failure_stops_the_run(mode: str) -> None:
 
             @test(mark="slow")
             def test_crash() -> None:
-                _ = load_fixture(shared())
+                _ = shared()
                 os._exit(7)
 
             @test(mark="fast")
@@ -124,16 +126,20 @@ async def test_replacement_decode_failure_stops_the_run(mode: str) -> None:
     assert_eq(result["stderr"], "")
 
 
+test_replacement_decode_failure_stops_the_run.case("reject", "reject")
+test_replacement_decode_failure_stops_the_run.case("stall", "stall")
+
+
 @test(mark="slow")
 async def test_decode_error_with_broken_message_remains_a_fixture_failure() -> None:
     """A broken decoder diagnostic cannot corrupt publication or stop unrelated work."""
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     test_file = await asyncio.to_thread(
         create_test_file,
         directory,
         dedent("""\
             from collections.abc import Generator
-            from snektest import FixtureError, fixture, load_fixture, test
+            from snektest import FixtureError, fixture, test
 
             class BrokenDecode(FixtureError):
                 def __str__(self) -> str:
@@ -152,7 +158,7 @@ async def test_decode_error_with_broken_message_remains_a_fixture_failure() -> N
 
             @test(mark="slow")
             def test_descriptor() -> None:
-                _ = load_fixture(shared())
+                _ = shared()
 
             @test(mark="fast")
             def test_unrelated() -> None:
@@ -174,14 +180,14 @@ async def test_decode_error_with_broken_message_remains_a_fixture_failure() -> N
 @test(mark="slow")
 async def test_one_worker_decode_rejection_discards_every_worker_copy() -> None:
     """No requester may observe a descriptor rejected by another worker."""
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     test_file = await asyncio.to_thread(
         create_test_file,
         directory,
         dedent("""\
             from collections.abc import Generator
             from multiprocessing import current_process
-            from snektest import FixtureError, Param, assert_in, assert_raises, fixture, load_fixture, test
+            from snektest import FixtureError, assert_in, assert_raises, cases, fixture
 
             def decode() -> str:
                 if current_process().name.endswith("worker-2"):
@@ -196,11 +202,14 @@ async def test_one_worker_decode_rejection_discards_every_worker_copy() -> None:
             def shared() -> Generator[object]:
                 yield Descriptor()
 
-            @test([Param(1, "first"), Param(2, "second")], mark="slow")
+            @cases(mark="slow")
             def test_cannot_observe_rejected_copy(requester: int) -> None:
                 with assert_raises(FixtureError) as caught:
-                    _ = load_fixture(shared())
+                    _ = shared()
                 assert_in("second worker rejected descriptor", str(caught.exception))
+
+            test_cannot_observe_rejected_copy.case("first", 1)
+            test_cannot_observe_rejected_copy.case("second", 2)
         """),
     )
 
@@ -216,13 +225,13 @@ async def test_one_worker_decode_rejection_discards_every_worker_copy() -> None:
 @test(mark="slow")
 async def test_cross_loading_a_released_batch_preserves_worker_caches() -> None:
     """A requester can ask for another descriptor while its release is in transit."""
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     test_file = await asyncio.to_thread(
         create_test_file,
         directory,
         dedent("""\
             from collections.abc import Generator
-            from snektest import assert_eq, assert_is, fixture, load_fixture, test
+            from snektest import assert_eq, assert_is, fixture, test
 
             observed: dict[str, list[str]] = {}
 
@@ -236,22 +245,22 @@ async def test_cross_loading_a_released_batch_preserves_worker_caches() -> None:
 
             @test(mark="fast")
             def test_first() -> None:
-                observed["first"] = load_fixture(first())
+                observed["first"] = first()
                 observed["first"].append("local mutation")
-                observed["second"] = load_fixture(second())
+                observed["second"] = second()
                 assert_eq(observed["second"], ["second"])
 
             @test(mark="fast")
             def test_second() -> None:
-                observed["second"] = load_fixture(second())
+                observed["second"] = second()
                 observed["second"].append("local mutation")
-                observed["first"] = load_fixture(first())
+                observed["first"] = first()
                 assert_eq(observed["first"], ["first"])
 
             @test(mark="fast")
             def test_cache_survived_release() -> None:
-                assert_is(load_fixture(first()), observed["first"])
-                assert_is(load_fixture(second()), observed["second"])
+                assert_is(first(), observed["first"])
+                assert_is(second(), observed["second"])
         """),
     )
 

@@ -4,20 +4,28 @@ import json
 import tempfile
 from pathlib import Path
 from types import ModuleType
+from typing import assert_type
 
 from snektest import (
-    Param,
     SchemaFilter,
     SchemaOperationSelector,
     assert_eq,
     assert_in,
+    assert_is,
     assert_raises,
+    assert_type_error,
+    cases,
     test,
+    test_graphql,
+    test_typing,
 )
+from snektest import test_schema as public_test_schema
+from snektest import test_schema_workflow as public_test_schema_workflow
 from snektest.models import BadRequestError
 from snektest.schema import (
     _load_optional_module,  # pyright: ignore[reportPrivateUsage]
-    _resolve_runtime_value,  # pyright: ignore[reportPrivateUsage]
+    _resolve_headers,  # pyright: ignore[reportPrivateUsage]
+    _resolve_url,  # pyright: ignore[reportPrivateUsage]
     test_schema,
     test_schema_workflow,
 )
@@ -219,11 +227,63 @@ def test_schema_preserves_transitive_import_errors() -> None:
 
 
 @test(mark="fast")
-async def test_schema_resolves_literal_runtime_value() -> None:
-    """Literal target values pass through unchanged."""
-    assert_eq(
-        await _resolve_runtime_value("http://127.0.0.1:8000"), "http://127.0.0.1:8000"
-    )
+async def test_schema_resolves_literal_inputs() -> None:
+    """Literals pass through unchanged, and headers can be absent."""
+    url = "http://127.0.0.1:8000"
+    headers = {"Content-Type": "application/json"}
+    assert_eq(await _resolve_url(url), url)
+    assert_is(await _resolve_headers(headers), headers)
+    assert_is(await _resolve_headers(None), None)
+
+
+@test(mark="fast")
+async def test_schema_rejects_wrong_url_provider_result() -> None:
+    """A provider must produce a URL string even if its return type was unchecked."""
+
+    async def provide_url() -> int:
+        return 8000
+
+    with assert_raises(BadRequestError, match="URL string"):
+        _ = await _resolve_url(provide_url)  # ty: ignore[invalid-argument-type]
+
+
+@cases(mark="fast")
+async def test_schema_rejects_invalid_headers(source: object) -> None:
+    """Literal and provided headers both require a dictionary of string pairs."""
+    with assert_raises(BadRequestError, match="dictionary of string headers"):
+        _ = await _resolve_headers(source)  # ty: ignore[invalid-argument-type]
+
+
+test_schema_rejects_invalid_headers.case("non-string-key", {1: "value"})
+test_schema_rejects_invalid_headers.case("non-string-value", lambda: {"key": 1})
+test_schema_rejects_invalid_headers.case("provided-none", lambda: None)
+test_schema_rejects_invalid_headers.case("provided-list", lambda: [("key", "value")])
+
+
+@test_typing
+def test_contract_provider_types() -> None:
+    """All three public decorators type-check providers, not eager awaitables."""
+
+    async def url() -> str:
+        return "http://127.0.0.1:8000"
+
+    def headers(token: str = "placeholder") -> dict[str, str]:
+        return {"Authorization": token}
+
+    def needs_arg(port: int) -> str:
+        return f"http://127.0.0.1:{port}"
+
+    _ = public_test_schema("api.json", base_url=url, headers=headers)
+    _ = public_test_schema_workflow("api.json", base_url=url, headers=headers)
+    _ = test_graphql("api.graphql", url=url, headers=headers)
+    assert_type(headers(), dict[str, str])
+
+    with assert_type_error("invalid-argument-type"):
+        _ = public_test_schema("api.json", base_url=url())
+    with assert_type_error("invalid-argument-type"):
+        _ = public_test_schema_workflow("api.json", base_url=url, headers=url)
+    with assert_type_error("invalid-argument-type"):
+        _ = test_graphql("api.graphql", url=needs_arg)
 
 
 @test(mark="medium")
@@ -318,35 +378,12 @@ def test_schema_operation_selector_requires_criterion() -> None:
     assert_in("requires at least one matching criterion", str(raised.exception))
 
 
-@test(
-    [
-        Param(
-            value=(SchemaOperationSelector(path="/users"), "GET /users"),
-            name="path",
-        ),
-        Param(
-            value=(SchemaOperationSelector(method="delete"), "DELETE /admin"),
-            name="method",
-        ),
-        Param(
-            value=(SchemaOperationSelector(tag="internal"), "POST /status"),
-            name="tag",
-        ),
-        Param(
-            value=(
-                SchemaOperationSelector(operation_id="listUsers"),
-                "GET /users",
-            ),
-            name="operation-id",
-        ),
-    ],
-    mark="medium",
-)
+@cases(mark="medium")
 def test_schema_filter_includes_matching_criterion(
-    case: tuple[SchemaOperationSelector, str],
+    selector: SchemaOperationSelector,
+    expected_operation: str,
 ) -> None:
     """Each supported selector criterion limits operation collection."""
-    selector, expected_operation = case
     with tempfile.TemporaryDirectory() as tmp:
         schema_path = _write_schema(Path(tmp), _filter_paths())
 
@@ -359,6 +396,20 @@ def test_schema_filter_includes_matching_criterion(
             pass
 
         assert_eq(set(get_test_function_params(contract)), {expected_operation})
+
+
+test_schema_filter_includes_matching_criterion.case(
+    "path", SchemaOperationSelector(path="/users"), "GET /users"
+)
+test_schema_filter_includes_matching_criterion.case(
+    "method", SchemaOperationSelector(method="delete"), "DELETE /admin"
+)
+test_schema_filter_includes_matching_criterion.case(
+    "tag", SchemaOperationSelector(tag="internal"), "POST /status"
+)
+test_schema_filter_includes_matching_criterion.case(
+    "operation-id", SchemaOperationSelector(operation_id="listUsers"), "GET /users"
+)
 
 
 @test(mark="medium")

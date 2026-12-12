@@ -36,6 +36,14 @@ may prevent final JSON/events or cleanup; arbitrary subprocess trees are not
 contained. See docs/progress.md for full semantics, privacy and platform limits.
 Existing completion reporters and stdout JSON schema remain unchanged.
 
+Use Python assert in collected test modules; a trailing message adds context.
+A small top-level `and` points to the first false immediate clause. Split
+independent checks for clearer failures; keep short-circuit guards.
+Copy `Rerun:` for the exact failed test or case and restore relevant run flags.
+For grouped exceptions, follow the nested member numbers in the details.
+False statements honor xfail; explicit AssertionError and application errors
+do not. Use helpers in ordinary imported modules and assert_raises for exceptions.
+Run without -O, -OO or nonzero PYTHONOPTIMIZE; optimized collection is rejected.
 Pass observed values first and expected values second in comparisons. Byte
 streams stay bytes: assert_eq explains differences by byte offset. Unhandled
 standard subprocess exit and timeout exceptions include a bounded, escaped
@@ -76,15 +84,17 @@ lazy from snektest import (
 )
 
 
-@test(mark="fast")
+@test
 def test_addition() -> None:
-    """Use rich assertions in a synchronous test."""
-    assert_eq(1 + 1, 2)
+    """Use bare @test when no configuration is needed."""
+    result = 1 + 1
+    expected = 2
+    assert result == expected, "addition"  # noqa: S101 -- demonstrate a test statement
 
 
 @test(mark="fast")
 def test_string_membership() -> None:
-    """Use assertion helpers instead of bare assert statements."""
+    """Explicit helpers are also useful in shared, non-test modules."""
     assert_in("snek", "snektest")
 
 

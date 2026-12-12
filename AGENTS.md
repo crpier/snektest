@@ -30,7 +30,7 @@ Python 3.15 under Linux, macOS, and Windows with a 15-minute outer timeout.
 
 ### Guidelines for writing tests
 - Do not use monkeypatching or mocking.
-- Never use bare `assert` in tests; use the `assert_*` helpers from
+- In this repository’s own tests, keep using the `assert_*` helpers from
   `snektest.assertions`. This is enforced by ruff (`S101` is not ignored for
   `tests/*`); a genuinely unavoidable bare assert needs an explicit
   `# noqa: S101`.
@@ -126,7 +126,7 @@ User-facing changes belong in `CHANGELOG.md`; private security reports follow
    worker mode may terminate children without fixture teardown; final interruption
    JSON is not evidence of graceful worker cleanup. The tested SIGINT-only reset
    launcher and signal matrix live in `docs/cli-startup.md`.
-2. **Canonical Collection** (`collect_tests_from_filters`): Resolve one canonical path identity for absolute or relative filters, support package-relative imports through an isolated synthetic namespace, import each module once per run, sort directory candidates by normalized path, preserve source and filter order, finish all imports before execution, reject empty filters/plans unless explicitly allowed, reject invalid or colliding parameter cases, and assign an ordinal to every occurrence. Later in-process runs import modules fresh; failed imports roll back. Imported decorated functions are excluded by module ownership. Captured import output and warnings remain separate collection diagnostics in normalized runs and structured output. Git ignore checks use each symlink's discovery pathname, not its target. Unexpected Git filtering failures inside a worktree are collection errors. Explicit files bypass Git ignore checks; repeated filters remain repeated cases. Bare `@test` raises during collection rather than disappearing.
+2. **Canonical Collection** (`collect_tests_from_filters`): Resolve one canonical path identity for absolute or relative filters, support package-relative imports through an isolated synthetic namespace, import each module once per run, sort directory candidates by normalized path, preserve source and filter order, finish all imports before execution, reject empty filters/plans unless explicitly allowed, reject invalid or colliding parameter cases, and assign an ordinal to every occurrence. Later in-process runs import modules fresh; failed imports roll back. Imported decorated functions are excluded by module ownership. Captured import output and warnings remain separate collection diagnostics in normalized runs and structured output. Git ignore checks use each symlink's discovery pathname, not its target. Unexpected Git filtering failures inside a worktree are collection errors. Explicit files bypass Git ignore checks; repeated filters remain repeated cases. Freeze case declarations before filtering. The registration line is a navigation hint, never a selector or part of worker identity.
 3. **Local Execution**: With workers omitted, pass the complete plan directly to `run_tests`, with no cross-thread callback queue. It executes sequentially in process on one event loop. Fail-fast stops after a failure, error, XPASS, or function teardown failure; SKIP and XFAIL continue.
 4. **Process Execution** (`parallel.py`): Explicit workers use spawn. One persistent
    host owns canonical collection and run fixtures; N persistent execution workers
@@ -150,14 +150,16 @@ User-facing changes belong in `CHANGELOG.md`; private security reports follow
 
 ### Fixture System
 
-Fixtures are generator functions decorated with `@fixture`, annotated
-`Generator[T]` or `AsyncGenerator[T]`. Calling a decorated fixture returns a
-handle (`Fixture[T]` / `AsyncFixture[T]`, defined in `annotations.py`); pass it to
-`load_fixture()`. The handle carries its canonical `Scope` enum value as `scope`,
-a `key` (the decorated function), and a `make` callable, so scope is read
-directly off the decorator — no frame/annotation inspection. The handle is also
-a sync or async context manager, so fixtures double as setup helpers in
-standalone scripts.
+Decorate a generator annotated `Generator[T]` or `AsyncGenerator[T]` with
+`@fixture`. Call the decorated function for a borrowed `T`; await the call for
+an async fixture. The registry owns teardown. Function/session setup path notes come from available
+tracebacks in `diagnostics.py`: keep names and scopes only, without mutating
+exceptions or extending attribution to cross-process run setup, cancellation,
+or teardown. Handles, generator factories and
+publication keys are internal. Outside a managed lifetime raise `FixtureError`;
+never silently switch to standalone mode. For standalone setup extract an
+ordinary context manager and enter it inside the fixture. A transaction that
+depends on the body's exception must wrap the actual work.
 
 Managed async generators use `AsyncFixtureDriver` (`async_fixtures.py`): one
 persistent fixture-owned task advances setup and teardown, with a shared setup
@@ -174,14 +176,14 @@ live between publication requests.
 
 All fixture state and teardown is owned by a `FixtureRegistry` (`fixtures.py`),
 created fresh per run and reached ambiently through a `ContextVar` (set by
-`run_tests` via `use_registry`). `load_fixture` is a free function that reads the
-current registry — tests take no context parameter.
+`run_tests` via `use_registry`). Direct calls use this registry; tests take no
+context parameter.
 
-- **Function fixtures** (`@fixture`): Set up on each `load_fixture()` call,
+- **Function fixtures** (`@fixture`): Set up on each call,
   pushed onto the registry's function stack, torn down after each test in reverse
   (first-in-last-out) order. May take arguments, passed at the call site.
 - **Session fixtures** (`@fixture(scope="session")`): Cached in one execution-process registry
-  keyed by the decorated function, created on first `load_fixture()` call, reused
+  keyed by the decorated function, created on first use, reused
   across tests assigned to that process, torn down when it exits. Concurrent first-awaits of an
   async session fixture share one setup coroutine. Session fixtures must not
   accept parameters (enforced statically via the `@fixture(scope="session")`
@@ -194,12 +196,11 @@ current registry — tests take no context parameter.
   independent decoded copy in every worker before commit; the host retains the
   original for teardown after worker sessions. Local mode enforces the same
   descriptor-copy contract. Run-fixture setup preserves interruption instead of converting it to a publication error. Established dependencies still tear down. Worker mode stops further dispatch, drains active work, tears down worker sessions and host fixtures, then propagates the interruption.
-- **Fixtures depending on fixtures**: a fixture may `load_fixture()` another in
+- **Fixtures depending on fixtures**: a fixture may call another in
   its body (resolved through the ambient registry). The dependency is registered
   for teardown after its own setup attempt finishes, so it lands below the
   depending fixture on the teardown stack and is torn down *after* it — a
-  depending fixture may use its dependency during teardown. This holds for both
-  scopes. Function may depend on function, session, or run; session on session or
+  depending fixture may use its dependency during teardown. This holds across scopes. Function may depend on function, session, or run; session on session or
   run; run on run only. A session fixture depending on a function
   fixture raises `FixtureError` at load time, because the cached session fixture
   would outlive the per-test dependency. An async fixture may depend on sync or
@@ -262,11 +263,11 @@ skip imports or schema generation. Programmatic runners accept `keyword=`.
 `@test(mark=...)` attaches a built-in marker describing the resources a test may
 use: `"fast"` (in-memory, no IO/threads/subprocesses), `"medium"` (local IO or
 threads), or `"slow"` (network IO, subprocesses, or other expensive external
-resources). Marking every test is the recommended public style; filter a run to
+resources). Use marks to select resource groups. Filter a run to
 one group with `--mark fast|medium|slow`. `Marker` (`decorators.py`) is the type
 alias for the three literals; markers are passed as a single literal.
 
-`mutex="name"` on either test decorator declares one exact command-local mutex.
+`mutex="name"` on `@test`, `@cases` or `@test_hypothesis` declares one exact command-local mutex.
 Same-name selected cases do not overlap; blocked ordinals are skipped so unrelated
 cases can run. Mutexes are case-sensitive and do not provide cross-command or OS
 locking.
@@ -275,7 +276,9 @@ locking.
 
 `skip(reason)` and `xfail(reason)` stop a sync or async test dynamically. Reasons
 must be non-empty, already-trimmed strings. `@test(xfail="reason")` marks a known
-Snektest assertion failure as expected; unrelated exceptions remain errors. A
+Snektest assertion failure as expected; `@cases` takes the same option for
+all rows. A group of only Snektest assertion failures counts as one failure.
+Mixed groups and unrelated exceptions remain errors. A
 passing statically expected failure is XPASS and makes the command exit 1. SKIP
 and XFAIL alone exit 0. All are first-class `TestResult` variants with matching
 programmatic counts and JSON statuses. Function fixtures established before a
@@ -297,8 +300,12 @@ uses children. `--pdb` with workers or `--json-output` is a usage error. `-s --j
 `task_scope(owner)` assigns the innermost test or fixture identity through one
 context variable; `cancel_owned_tasks` discovers and reaps only that owner.
 Execution and fixtures retain result attribution and lifetime ordering, without
-separate ownership sets or cross-module task-exclusion checks. Hypothesis retains
-its thread handoffs and uses the same cancellation machinery for active examples.
+separate ownership sets or cross-module task-exclusion checks. `runtime_tasks.py`
+chains the asyncio loop's task factory for the run, retaining owner-tagged native
+pending tasks until completion so garbage collection cannot hide them; direct
+`asyncio.Task(...)` construction or factory replacement can bypass retention.
+Hypothesis retains its thread handoffs and uses the same cancellation machinery
+for active examples.
 Function fixtures tear down before test-owned tasks are classified. Tasks created
 during fixture setup inherit that fixture's owner and remain alive through its
 teardown; session-owned tasks may survive between tests.
@@ -313,14 +320,18 @@ when its test returns counts as abandoned fixture work; cooperative cancellation
 of unfinished cached setup is normal scope shutdown. Resistant
 setup and cancellation/finalizer errors receive fixture-attributed teardown
 diagnostics. Descendants created during forced setup finalization retain their
-fixture owner. Fixture authors should protect background-task setup and the yield
-with `try`/`finally`.
+fixture owner. Keep references to user-created tasks and await them or cancel and
+await them; protect fixture background-task setup and the yield with `try`/`finally`.
 A fixture that returns while its tasks remain pending receives an attributed
 teardown failure. Test-owned leaks are cancelled after function teardown. Owned-task cleanup re-scans cancellation-created descendants under one deadline. Forced finalizers run in their original task context so descendants retain ownership. If tasks survive the final close/reap attempt, the command stops rather than starting another test. Unrelated embedding tasks are left alone. New
 tasks from an unrelated embedding application have no test owner and are left
 alone. Asyncio cancellation waits are bounded; a resistant coroutine is force-closed
 and the owning test or fixture fails. Trio instead fail-stops if owned work
 survives the budget; native shutdown still needs an external deadline. Errors raised while force-closing abandoned tasks are retained as `task_cleanup` background diagnostics for tests, or individual fixture teardown failures. Cleanup continues to other tasks and later tests.
+`task_diagnostics.py` supplies up to eight best-effort asyncio leak notes with
+names and coroutine origins (not scheduling sites), falling back to suspension.
+Standalone asyncio enables origin depth one only if off; preserve embedding
+policy, Trio creation info, and existing error/status attribution.
 
 ### Python-native typing contracts
 
@@ -480,42 +491,51 @@ Interactions:
   remains uninterruptible. Sync property tests are not coroutines, so the timeout
   never applies. Prefer Hypothesis's own `deadline`/`max_examples` for per-example
   bounds; use `--no-timeout` if the complete property run must remain unbounded.
-- **`--pdb`.** `TestTimeoutError` flows through the normal error path, so
-  `_maybe_debug_test_result` will post-mortem on it. The cancellation unwinds the
-  test's own `await` frame before `TestTimeoutError` is raised (with `from None`)
-  inside `_await_test_body`, so `_traceback_for_file` finds no test-file frame and
-  the debugger opens on snektest's internal timeout machinery rather than the hang
-  site. It works (post-mortem runs after the test returns; no deadlock) but is of
-  limited use for locating a timeout.
+- **Timeout tracebacks.** `_await_test_body` attaches the directly awaited
+  body's native cancellation traceback to `TestTimeoutError` only after deadline
+  translation. Use ordinary snapshot/retention policy; no frames are inferred
+  from groups or other tasks. Local `--pdb` prefers the deepest available frame
+  in the test file and may otherwise land in framework code.
 
-### Parameterization
+### Test and case declarations
 
-Use `Param(value=..., name=...)`: one named value per argument. A tuple value
-carries related inputs/expected output to one tuple-annotated argument; separate
-lists supply separate arguments and their Cartesian product, never pairwise zip.
-Missing names (`Param(value="sqlite")` / `Param("sqlite")`) require an explicit
-stable name; multiple values (`Param(1, 2, name="pair")`) require a tuple value.
-Positional construction with both required fields remains supported. Never infer
-IDs from value reprs. Print `--example parametrize`, save it as
-`test_parametrize.py`, and use `--collect-only` to obtain exact rerun selectors;
-quote bracketed/multi-axis selectors in shells. `--agent-docs` is the embedded
-usage guide, not a separate workflow to maintain.
+Use `@test` or `@test(...)` for a function callable with no arguments.
+Use `@cases` with the same optional mark, mutex and xfail configuration for
+a table. Register rows immediately below the declaration using
+`test_name.case("stable-id", value, accepted=True)`. Name flags and outcomes.
+The positional-only ID precedes the original Python parameters; preserve
+positional-only, keyword-only, default and variadic arguments. Bind at
+registration. Type annotations are for the checker, not runtime conversion.
+Register data, not resources. Use loops or `itertools.product` for grids.
 
-For a `Literal`-annotated argument, preserve the union in the axis type, e.g.
-`type Backend = Literal["sqlite", "mariadb"]` and
-`BACKENDS: list[Param[Backend]] = [...]`, or use `Param[Backend](...)` explicitly.
-An unconstrained axis may widen to `Param[str]`, which cannot safely feed that
-narrower argument; casts, `Any`, and checker ignores are not the remedy.
+`declarations.py` owns registration. Require 1–10,000 rows per declaration,
+even with `--allow-empty`. IDs are explicit, unique and exclude `, `, `[` and
+`]`. Reject foreign and late additions. Preserve order and repeated filter
+occurrences. When changing binding, selection or diagnostics, exercise
+`tests/meta/test_case_registration.py` and the installed typing tests. Print
+`--example parametrize`, save as `test_parametrize.py`, use `--collect-only`
+for selectors, then run a shell-quoted selector locally and with workers.
 
-Tests can accept multiple parameter sets via `@test([...], [...], mark=...)`,
-each non-empty list built from `Param(value=..., name=...)`. Static checking
-preserves parameter types through two lists; three or more use the variadic
-`Any` fallback. Case names are
-non-empty, unique, and exclude `, `, `[` and `]` so CLI filters are unambiguous.
-`Param.to_dict()` creates all combinations using `itertools.product`; each
-combination becomes a separate test execution and cardinality is the product of
-axis sizes. One decorated test may produce at most 10,000 cases. Larger products
-raise `BadRequestError` before expansion. The limit is per test, not per suite.
+### Property declarations
+
+`@test_hypothesis` collects one sync or async test, including all generated and
+explicit examples. Use native `@example` for regressions in the same property,
+and `@cases` for individually selectable rows. Accept one or more actual
+Hypothesis `SearchStrategy` objects, all positional or all named. Reserve
+`mark` and `mutex` as options. Bind against the original signature at decoration
+without evaluating annotations: positional strategies fill from the left (and
+can feed `*args`); named strategies include keyword-only and names Python admits
+through `**kwargs`; preserve omitted defaults. Invalid calls fail collection,
+including `--collect-only`.
+
+Preserve native `@example`, `@seed`, and `@settings` in either placement relative
+to the Snektest decorator. Keep native ordering and phase behavior: explicit
+examples run top to bottom before generation if enabled, and explicit-only runs
+need no generated examples. Exercise both decorator orders, explicit-only phases,
+real sync/async properties, and invalid-binding collection when changing this seam.
+Review existing `@example` and `@seed` on upgrade; they previously had no effect.
+Forward successful async example results unchanged, including falsy values,
+so Hypothesis owns the return-value health check as it does for sync examples.
 
 ### GraphQL contract testing
 
@@ -531,7 +551,7 @@ field=...)` matches. Criteria are AND, include/exclude tuples are OR, and exclud
 win. Filters never enable mutations on their own. Kinds work with custom root
 type names; field names are case-sensitive. Empty selections fail collection.
 Subscriptions are excluded. The body is metadata-only; `url` is
-the complete endpoint and may be a literal or sync/async fixture handle.
+the complete endpoint and may be a literal or zero-argument sync/async provider.
 Each case runs Hypothesis in a worker thread, preserving the main event loop for
 fixture-started services. The native server check and adapter response-envelope
 validation reject HTTP 5xx, malformed JSON, non-object responses, and GraphQL
@@ -540,10 +560,11 @@ Failure groups become `AssertionFailure` with the root field, generated query,
 and HTTP status for server errors;
 transport/configuration errors remain errors. Returned field types are not fully
 validated against SDL. Generated values and server messages may be sensitive.
-`headers` accepts literal dictionaries or sync/async fixture handles, resolved
-before the worker thread starts. `auth` registers a native Schemathesis provider
+`headers` accepts literal dictionaries or zero-argument sync/async providers.
+Pass fixtures as functions, not calls. Resolve URL then headers on the test loop
+once per selected case, not per draw. `auth` registers a native Schemathesis provider
 class on the loaded schema; `checks` adds native checks without replacing defaults.
-Provider and check callbacks run in the Hypothesis worker thread. Custom assertion
+Native auth and check callbacks run in the Hypothesis worker thread. Custom assertion
 failures become contract failures; other callback exceptions remain errors.
 Subscriptions and stateful sequences are unsupported. Generated mutations can
 repeat during shrinking; use disposable services. Use ordinary tests for
@@ -564,8 +585,9 @@ The integration always runs `not_a_server_error` and
 supports cached login and token-refresh flows. Schemathesis raises contract
 failures as a `BaseExceptionGroup`, so the adapter translates them to
 `AssertionFailure` without changing core result classification. Network and
-configuration exceptions remain errors. Literal targets and fixture-backed
-`base_url` / `headers` values are resolved before the worker starts. The
+configuration exceptions remain errors. As for GraphQL, resolve literal or provider
+`base_url` then `headers` once before the worker starts, including for a whole
+workflow. Validate values before HTTP work. The
 decorated function is metadata-only and is not called. Preserve original line
 breaks in assertions so reproduction commands remain copyable when redirected.
 
@@ -684,9 +706,10 @@ JUnit adds bounded nested exception summaries to the existing case, respecting
 cause/context suppression without changing case counts or attributes.
 
 Console progress flags function teardown failures even when the body passed.
-Keep structured body and teardown counts independent. Console summary lines keep
-exception details compact: only the first message line is shown and long lines may be ellipsized. Use the full
-failure details or `--json-output` for exact diagnostics.
+Keep structured body and teardown counts independent. Console group summaries show up to two distinct member types and the first
+member's message detail. Detail views number nested members (`2.1`) and give
+shell-quoted `Rerun:` selectors for test failures, errors, and function teardown
+failures; a parameterized `Case:` line remains a navigation hint.
 
 ### Public Interface and Errors
 
@@ -697,16 +720,28 @@ accepted string literals normalize to it. `SnektestError` is the conventional
 schema-generation, and timeout errors. `AssertionFailure` also subclasses
 `AssertionError`. `UnreachableError` remains internal `BaseException` control
 flow so ordinary test-error handlers do not misclassify framework invariants.
-`@test` statically preserves up to two parameter axes and `@test_hypothesis` up
-to five strategies; larger
-arities use documented variadic `Any` fallbacks. Distribution tests validate the
-built wheel rather than only the checkout.
+`@cases` preserves the full signature with `ParamSpec`. `@test_hypothesis`
+checks strategy output types against one to six positional parameters. For seven
+or more positional strategies or any named strategies, it requires nominal
+`SearchStrategy` values but cannot correlate them with parameters. Both forms
+preserve the sync or async zero-argument callable type. Distribution tests
+validate the built wheel rather than only the checkout.
 
 ### Assertions
 
-Custom assertion system with rich error reporting. Use the `assert_*` helpers from
-`snektest.assertions` rather than bare `assert` (bare `assert` is banned in tests;
-see "Guidelines for writing tests"). Assertion helper argument order is
+Prefer Python `assert` in user-facing test modules. For this project's own
+tests use the helpers above and exercise native statements via real consumer
+modules. `assertion_rewrite.py` owns the scoped test source loader and AST
+transform. See `docs/native-assertions.md` before changing source loading,
+operator evaluation or assertion classification. Preserve single evaluation,
+short-circuiting, original locations, lazy messages and bounded previews. Keep
+first-false immediate `and` clause detail within eight combined checks (one per
+comparison link); larger predicates and top-level `or`/`not` stay expression-only.
+Do not catch general AssertionError as a test failure or rewrite application
+imports. Reject optimized collection before test imports. Exercise package
+siblings, embedding, local/worker CLI and installed artifacts.
+
+Assertion helper argument order is
 intentional: pass the observed/computed value first and the expected/reference
 value second, following parameter names like `actual`, `expected`, `member`, and
 `container`. Raises `AssertionFailure` with actual/expected values for better
@@ -840,7 +875,8 @@ expect to fully annotate it and run `uv run ty check`.
 
 The 0.16 to 0.17 notes must cover the Python 3.15 minimum (dropping Python 3.14),
 the canonical `SnektestError` hierarchy and `Scope`, SKIP/XFAIL/XPASS semantics, normalized `RunResult`, JSON schema version
-1, JUnit output, and per-fixture teardown counts. Keep the README and embedded
+1, JUnit output, per-fixture teardown counts, native assertions, typed case
+registration and direct fixture ownership. Keep the README and embedded
 agent guide synchronized when this contract changes.
 
 ## Documentation Surfaces
@@ -878,6 +914,6 @@ normal/forced-lazy validation.
 ### Code Style Notes
 
 - Ruff with extensive rules enabled (see pyproject.toml:22-64)
-- Tests allow magic numbers, assert statements, private access (see per-file-ignores)
+- Tests allow magic numbers and private access (see per-file-ignores)
 - Line length 88, but E501 ignored (long strings for messages okay)
 - Mixed case names allowed in `annotations.py` for validators like `validate_SomeType`

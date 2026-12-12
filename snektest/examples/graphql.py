@@ -3,7 +3,8 @@
 Save your service's SDL as schema.graphql and run against a disposable service.
 Alternatively, replace the schema paths below with introspection.json containing
 a raw __schema object or a successful data-wrapped introspection response.
-The mutation test below can repeat writes during shrinking.
+The mutation test below can repeat writes during shrinking. Pass the headers
+provider as a function; Snektest calls it when a case runs.
 HTTP server-error diagnostics include the status code and generated operation.
 Subscriptions and complete response-type validation are unsupported.
 """
@@ -37,7 +38,7 @@ def require_request_id(_context: Any, response: Any, _case: Any) -> None:
 @test_graphql(
     "schema.graphql",
     url="http://127.0.0.1:8000/graphql",
-    headers=graphql_headers(),
+    headers=graphql_headers,
     checks=[require_request_id],
     request_timeout=5.0,
     mark="slow",
@@ -50,7 +51,7 @@ async def test_graphql_contract() -> None:
 @test_graphql(
     "schema.graphql",
     url="http://127.0.0.1:8000/graphql",
-    headers=graphql_headers(),
+    headers=graphql_headers,
     allow_mutations=True,
     operations=GraphQLFilter(
         include=(GraphQLOperationSelector(kind="mutation", field="createWidget"),),

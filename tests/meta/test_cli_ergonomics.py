@@ -10,13 +10,12 @@ from pathlib import Path
 from textwrap import dedent
 
 from snektest import (
-    Param,
     assert_eq,
     assert_false,
     assert_in,
     assert_isinstance,
     assert_true,
-    load_fixture,
+    cases,
     test,
 )
 from testutils.fixtures import tmp_dir_fixture
@@ -26,7 +25,7 @@ from testutils.helpers import create_test_file
 @test(mark="slow")
 def test_filename_error_identifies_required_prefix() -> None:
     """An invalid filename suggests the prefix that actually permits execution."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
     body_marker = tmp_dir / "filename-body-ran"
     test_file = create_test_file(
         tmp_dir,
@@ -70,26 +69,26 @@ def test_filename_error_identifies_required_prefix() -> None:
 @test(mark="slow")
 def test_collect_only_lists_cases_without_executing_bodies() -> None:
     """Collection prints runnable selectors but never calls a test body."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
     body_marker = tmp_dir / "collect-body-ran"
     test_file = create_test_file(
         tmp_dir,
         dedent(f"""
             from pathlib import Path
 
-            from snektest import Param, test
+            from snektest import cases, test
 
             @test()
             def test_plain() -> None:
                 Path({str(body_marker)!r}).write_text("plain", encoding="utf-8")
 
-            @test([
-                Param(value=1, name="one"),
-                Param(value=2, name="two"),
-            ])
+            @cases
             def test_parameterized(value: int) -> None:
                 _ = value
                 Path({str(body_marker)!r}).write_text("parameter", encoding="utf-8")
+
+            test_parameterized.case("one", 1)
+            test_parameterized.case("two", 2)
         """),
         name="test_collect_only",
     )
@@ -119,7 +118,7 @@ def test_collect_only_lists_cases_without_executing_bodies() -> None:
 @test(mark="slow")
 def test_collect_only_json_uses_versioned_collection_document() -> None:
     """JSON collection keeps import diagnostics in one parseable document."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
     test_file = create_test_file(
         tmp_dir,
         dedent("""
@@ -173,7 +172,7 @@ def test_collect_only_json_uses_versioned_collection_document() -> None:
 @test(mark="slow")
 def test_collect_only_json_error_quarantines_raw_import_output() -> None:
     """A failed structured collection remains one document after raw output."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
     test_file = create_test_file(
         tmp_dir,
         dedent("""
@@ -206,18 +205,12 @@ def test_collect_only_json_error_quarantines_raw_import_output() -> None:
     assert_eq(document["uncaptured_output"], "raw failed collection\n")
 
 
-@test(
-    [
-        Param(value=(), name="local"),
-        Param(value=("--workers", "2"), name="workers"),
-    ],
-    mark="slow",
-)
+@cases(mark="slow")
 def test_fail_fast_stops_before_the_next_test_body(
     worker_args: tuple[str, ...],
 ) -> None:
     """Local and worker fail-fast stop after an actionable result."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
     later_body_marker = tmp_dir / "fail-fast-later-body"
     test_file = create_test_file(
         tmp_dir,
@@ -259,10 +252,14 @@ def test_fail_fast_stops_before_the_next_test_body(
     assert_false("test_must_not_run" in completed.stdout)
 
 
+test_fail_fast_stops_before_the_next_test_body.case("local", ())
+test_fail_fast_stops_before_the_next_test_body.case("workers", ("--workers", "2"))
+
+
 @test(mark="slow")
 def test_fail_fast_json_distinguishes_selected_and_executed_tests() -> None:
     """Structured fail-fast output reports that part of the plan did not run."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
     test_file = create_test_file(
         tmp_dir,
         dedent("""
@@ -304,7 +301,7 @@ def test_fail_fast_json_distinguishes_selected_and_executed_tests() -> None:
 @test(mark="slow")
 def test_fail_fast_continues_after_skip_and_expected_failure() -> None:
     """Intentional non-failures do not stop a fail-fast run."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
     final_body_marker = tmp_dir / "fail-fast-final-body"
     test_file = create_test_file(
         tmp_dir,
@@ -346,7 +343,7 @@ def test_fail_fast_continues_after_skip_and_expected_failure() -> None:
 @test(mark="slow")
 def test_fail_fast_stops_after_function_fixture_teardown_failure() -> None:
     """A failed function teardown prevents the next test body from starting."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
     later_body_marker = tmp_dir / "teardown-fail-fast-later-body"
     test_file = create_test_file(
         tmp_dir,
@@ -354,7 +351,7 @@ def test_fail_fast_stops_after_function_fixture_teardown_failure() -> None:
             from collections.abc import Generator
             from pathlib import Path
 
-            from snektest import fixture, load_fixture, test
+            from snektest import fixture, test
 
             @fixture
             def broken_fixture() -> Generator[None]:
@@ -363,7 +360,7 @@ def test_fail_fast_stops_after_function_fixture_teardown_failure() -> None:
 
             @test()
             def test_teardown_fails() -> None:
-                load_fixture(broken_fixture())
+                broken_fixture()
 
             @test()
             def test_must_not_run() -> None:
@@ -388,7 +385,7 @@ def test_fail_fast_stops_after_function_fixture_teardown_failure() -> None:
 @test(mark="slow")
 def test_durations_lists_the_slowest_direct_selector() -> None:
     """Duration reporting orders completed tests and prints a reusable selector."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
     test_file = create_test_file(
         tmp_dir,
         dedent("""
@@ -434,7 +431,7 @@ def test_durations_lists_the_slowest_direct_selector() -> None:
 @test(mark="slow")
 def test_project_config_supplies_default_test_paths() -> None:
     """No explicit filter uses test paths from the nearest project config."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
     project_dir = tmp_dir / "configured-test-paths"
     specs_dir = project_dir / "specs"
     specs_dir.mkdir(parents=True)
@@ -482,7 +479,7 @@ def test_project_config_supplies_default_test_paths() -> None:
 @test(mark="slow")
 def test_project_config_supplies_async_timeout() -> None:
     """A configured timeout becomes the test-body default."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
     project_dir = tmp_dir / "configured-timeout"
     project_dir.mkdir()
     _ = (project_dir / "pyproject.toml").write_text(
@@ -519,7 +516,7 @@ def test_project_config_supplies_async_timeout() -> None:
 @test(mark="slow")
 def test_project_config_supplies_marker_selection() -> None:
     """Configured marker selection filters the default test plan."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
     project_dir = tmp_dir / "configured-marker"
     project_dir.mkdir()
     _ = (project_dir / "pyproject.toml").write_text(
@@ -559,7 +556,7 @@ def test_project_config_supplies_marker_selection() -> None:
 @test(mark="slow")
 def test_project_config_selects_json_output() -> None:
     """Configured JSON output uses the same versioned run document as the flag."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
     project_dir = tmp_dir / "configured-json-output"
     project_dir.mkdir()
     _ = (project_dir / "pyproject.toml").write_text(
@@ -596,7 +593,7 @@ def test_project_config_selects_json_output() -> None:
 @test(mark="slow")
 def test_configured_json_output_applies_to_usage_errors() -> None:
     """Project-selected structured output includes argument failures."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
     project_dir = tmp_dir / "configured-json-error"
     project_dir.mkdir()
     _ = (project_dir / "pyproject.toml").write_text(
@@ -622,7 +619,7 @@ def test_configured_json_output_applies_to_usage_errors() -> None:
 @test(mark="slow")
 def test_configured_json_output_applies_to_junit_write_errors() -> None:
     """Post-run configuration failures honor project-selected JSON output."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
     project_dir = tmp_dir / "configured-json-junit-error"
     project_dir.mkdir()
     _ = (project_dir / "pyproject.toml").write_text(
@@ -663,7 +660,7 @@ def test_configured_json_output_applies_to_junit_write_errors() -> None:
 @test(mark="slow")
 def test_project_config_disables_output_capture() -> None:
     """Configured capture behavior applies when no output flag overrides it."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
     project_dir = tmp_dir / "configured-capture"
     project_dir.mkdir()
     _ = (project_dir / "pyproject.toml").write_text(
@@ -702,7 +699,7 @@ def test_project_config_disables_output_capture() -> None:
 @test(mark="slow")
 def test_project_config_supplies_junit_output_path() -> None:
     """A configured JUnit path writes the normalized report relative to the project."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
     project_dir = tmp_dir / "configured-junit"
     project_dir.mkdir()
     _ = (project_dir / "pyproject.toml").write_text(
@@ -737,7 +734,7 @@ def test_project_config_supplies_junit_output_path() -> None:
 @test(mark="slow")
 def test_cli_flags_override_every_project_default() -> None:
     """Explicit filters and inverse flags take precedence over project defaults."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
     project_dir = tmp_dir / "configured-overrides"
     selected_dir = project_dir / "selected"
     decoy_dir = project_dir / "decoy"
@@ -810,7 +807,7 @@ def test_cli_flags_override_every_project_default() -> None:
 @test(mark="slow")
 def test_unknown_project_config_key_is_rejected() -> None:
     """A misspelled project default fails instead of being silently ignored."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
     project_dir = tmp_dir / "invalid-project-config"
     project_dir.mkdir()
     _ = (project_dir / "pyproject.toml").write_text(

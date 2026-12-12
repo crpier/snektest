@@ -9,7 +9,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from textwrap import dedent
 
-from snektest import Param, assert_eq, test
+from snektest import assert_eq, cases, test
 
 
 def _python(source: str, *, mode: str = "normal") -> subprocess.CompletedProcess[str]:
@@ -32,7 +32,7 @@ def _python(source: str, *, mode: str = "normal") -> subprocess.CompletedProcess
     )
 
 
-@test([Param("normal", name="normal"), Param("all", name="all")], mark="slow")
+@cases(mark="slow")
 def test_package_import_defers_execution_and_optional_dependencies(mode: str) -> None:
     """Importing the public facade does not initialize test execution tools."""
     completed = _python(
@@ -52,6 +52,10 @@ def test_package_import_defers_execution_and_optional_dependencies(mode: str) ->
     )
     assert_eq(completed.returncode, 0, msg=completed.stderr)
     assert_eq(json.loads(completed.stdout), [])
+
+
+test_package_import_defers_execution_and_optional_dependencies.case("normal", "normal")
+test_package_import_defers_execution_and_optional_dependencies.case("all", "all")
 
 
 @test(mark="slow")
@@ -81,14 +85,7 @@ def test_unused_explicit_lazy_import_fails_during_collection() -> None:
     assert_eq(document["error"]["category"], "collection")
 
 
-@test(
-    [
-        Param("author", name="ordinary-test"),
-        Param("--help", name="help"),
-        Param("--version", name="version"),
-    ],
-    mark="slow",
-)
+@cases(mark="slow")
 def test_lightweight_entry_points_do_not_load_property_or_schema_engines(
     action: str,
 ) -> None:
@@ -122,11 +119,18 @@ def test_lightweight_entry_points_do_not_load_property_or_schema_engines(
     assert_eq(json.loads(completed.stdout), [])
 
 
-@test(
-    [Param("normal", name="normal"), Param("all", name="all")],
-    [Param(None, name="local"), Param(1, name="worker")],
-    mark="slow",
+test_lightweight_entry_points_do_not_load_property_or_schema_engines.case(
+    "ordinary-test", "author"
 )
+test_lightweight_entry_points_do_not_load_property_or_schema_engines.case(
+    "help", "--help"
+)
+test_lightweight_entry_points_do_not_load_property_or_schema_engines.case(
+    "version", "--version"
+)
+
+
+@cases(mark="slow")
 def test_lazy_collection_runs_property_tests_and_run_fixtures(
     mode: str, workers: int | None
 ) -> None:
@@ -149,7 +153,7 @@ def test_lazy_collection_runs_property_tests_and_run_fixtures(
             import sys
             from collections.abc import AsyncGenerator, Generator
             from hypothesis import settings, strategies as st
-            from snektest import assert_eq, fixture, load_fixture, test, test_hypothesis
+            from snektest import assert_eq, fixture, test, test_hypothesis
             lazy from . import support
 
             @fixture(scope='run')
@@ -158,25 +162,25 @@ def test_lazy_collection_runs_property_tests_and_run_fixtures(
 
             @fixture
             async def resource() -> AsyncGenerator[int]:
-                value = load_fixture(descriptor())
+                value = descriptor()
                 yield value['value']
 
             @settings(max_examples=1, database=None, deadline=None)
             @test_hypothesis(st.just(7), mark='fast')
             async def property_case(expected: int) -> None:
                 assert_eq(sys.get_lazy_imports(), __MODE__)
-                assert_eq(await load_fixture(resource()), expected)
+                assert_eq(await resource(), expected)
 
             @settings(max_examples=1, database=None, deadline=None)
             @test_hypothesis(st.just(7), mark='fast')
             def synchronous_property_case(expected: int) -> None:
                 assert_eq(sys.get_lazy_imports(), __MODE__)
-                assert_eq(load_fixture(descriptor())['value'], expected)
+                assert_eq(descriptor()['value'], expected)
 
             @test(mark='fast')
             def ordinary_case() -> None:
                 assert_eq(sys.get_lazy_imports(), __MODE__)
-                assert_eq(load_fixture(descriptor()), {'value': 7})
+                assert_eq(descriptor(), {'value': 7})
         """).replace("__MODE__", repr(mode))
         )
         worker_args = [] if workers is None else ["--workers", str(workers)]
@@ -196,13 +200,17 @@ def test_lazy_collection_runs_property_tests_and_run_fixtures(
     assert_eq([item["warnings"] for item in document["tests"]], [[], [], []])
 
 
-@test(
-    [
-        Param("success", name="success"),
-        Param("collection-error", name="collection-error"),
-    ],
-    mark="slow",
+test_lazy_collection_runs_property_tests_and_run_fixtures.case(
+    "normal-local", "normal", None
 )
+test_lazy_collection_runs_property_tests_and_run_fixtures.case(
+    "normal-worker", "normal", 1
+)
+test_lazy_collection_runs_property_tests_and_run_fixtures.case("all-local", "all", None)
+test_lazy_collection_runs_property_tests_and_run_fixtures.case("all-worker", "all", 1)
+
+
+@cases(mark="slow")
 def test_collection_restores_and_delegates_the_callers_import_filter(
     outcome: str,
 ) -> None:
@@ -263,6 +271,14 @@ def test_collection_restores_and_delegates_the_callers_import_filter(
             "outcome": "collection-error" if broken else 1,
         },
     )
+
+
+test_collection_restores_and_delegates_the_callers_import_filter.case(
+    "success", "success"
+)
+test_collection_restores_and_delegates_the_callers_import_filter.case(
+    "collection-error", "collection-error"
+)
 
 
 @test(mark="medium")

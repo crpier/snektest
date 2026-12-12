@@ -11,20 +11,20 @@ from textwrap import dedent
 from typing import Any
 
 from snektest import (
-    Param,
     assert_eq,
     assert_in,
     assert_not_in,
+    cases,
     skip,
     temporary_directory,
     test,
 )
 from testutils.helpers import create_test_file
 
-_WORKERS: list[Param[tuple[str, ...]]] = [
-    Param(value=(), name="local"),
-    Param(value=("--workers", "1"), name="worker"),
-]
+_WORKERS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("local", ()),
+    ("worker", ("--workers", "1")),
+)
 
 
 def _records(path: Path) -> list[dict[str, Any]]:
@@ -60,7 +60,7 @@ def _wait_for(
     return []
 
 
-@test(_WORKERS, mark="slow")
+@cases(mark="slow")
 def test_progress_identifies_live_import_setup_body_and_teardown(
     workers: tuple[str, ...],
 ) -> None:
@@ -75,7 +75,7 @@ def test_progress_identifies_live_import_setup_body_and_teardown(
         import asyncio, time
         from collections.abc import AsyncGenerator
         from pathlib import Path
-        from snektest import fixture, load_fixture, test
+        from snektest import fixture, test
 
         while not Path({str(gates[0])!r}).exists():
             time.sleep(0.01)
@@ -92,7 +92,7 @@ def test_progress_identifies_live_import_setup_body_and_teardown(
 
         @test(mark='slow')
         async def test_live() -> None:
-            _ = await load_fixture(resource())
+            _ = await resource()
             print('secret captured user output')
             await wait_gate({str(gates[2])!r})
         """),
@@ -177,7 +177,13 @@ def test_progress_identifies_live_import_setup_body_and_teardown(
         assert_in("snektest-fixture-host", {record["worker"] for record in records})
 
 
-@test(_WORKERS, mark="slow")
+for _workers_id, _workers in _WORKERS:
+    test_progress_identifies_live_import_setup_body_and_teardown.case(
+        _workers_id, _workers
+    )
+
+
+@cases(mark="slow")
 def test_progress_reports_session_and_run_fixture_scopes(
     workers: tuple[str, ...],
 ) -> None:
@@ -187,7 +193,7 @@ def test_progress_reports_session_and_run_fixture_scopes(
         directory,
         dedent("""
         from collections.abc import AsyncGenerator
-        from snektest import fixture, load_fixture, test
+        from snektest import fixture, test
 
         @fixture(scope='run')
         async def shared() -> AsyncGenerator[int]:
@@ -195,11 +201,11 @@ def test_progress_reports_session_and_run_fixture_scopes(
 
         @fixture(scope='session')
         async def session() -> AsyncGenerator[int]:
-            yield await load_fixture(shared())
+            yield await shared()
 
         @test(mark='slow')
         async def test_scopes() -> None:
-            _ = await load_fixture(session())
+            _ = await session()
         """),
     )
     completed = subprocess.run(
@@ -233,18 +239,11 @@ def test_progress_reports_session_and_run_fixture_scopes(
     assert_eq(records[-1]["event"], "run_finished")
 
 
-@test(
-    [
-        Param(value=("pass", 0, "completed"), name="success"),
-        Param(value=("assert_eq(1, 2)", 1, "failed"), name="failure"),
-        Param(
-            value=("raise RuntimeError('private failure text')", 1, "failed"),
-            name="error",
-        ),
-    ],
-    _WORKERS,
-    mark="slow",
-)
+for _workers_id, _workers in _WORKERS:
+    test_progress_reports_session_and_run_fixture_scopes.case(_workers_id, _workers)
+
+
+@cases(mark="slow")
 def test_progress_completion_retains_result_status(
     outcome: tuple[str, int, str], workers: tuple[str, ...]
 ) -> None:
@@ -280,15 +279,18 @@ def test_progress_completion_retains_result_status(
     assert_not_in("private failure text", events.read_text())
 
 
-@test(
-    _WORKERS,
-    [
-        Param(value="body", name="body"),
-        Param(value="fixture_setup", name="setup"),
-        Param(value="fixture_teardown", name="teardown"),
-    ],
-    mark="slow",
-)
+for _outcome_id, _outcome in (
+    ("success", ("pass", 0, "completed")),
+    ("failure", ("assert_eq(1, 2)", 1, "failed")),
+    ("error", ("raise RuntimeError('private failure text')", 1, "failed")),
+):
+    for _workers_id, _workers in _WORKERS:
+        test_progress_completion_retains_result_status.case(
+            f"{_outcome_id}-{_workers_id}", _outcome, _workers
+        )
+
+
+@cases(mark="slow")
 def test_progress_interruption_and_hard_kill_are_distinguishable(
     workers: tuple[str, ...],
     phase: str,
@@ -301,7 +303,7 @@ def test_progress_interruption_and_hard_kill_are_distinguishable(
         dedent(f"""
         import asyncio
         from collections.abc import AsyncGenerator
-        from snektest import fixture, load_fixture, test
+        from snektest import fixture, test
         @fixture
         async def resource() -> AsyncGenerator[None]:
             if {phase!r} == 'fixture_setup':
@@ -311,7 +313,7 @@ def test_progress_interruption_and_hard_kill_are_distinguishable(
                 await asyncio.Event().wait()
         @test(mark='slow')
         async def test_wait() -> None:
-            _ = await load_fixture(resource())
+            _ = await resource()
             if {phase!r} == 'body':
                 await asyncio.Event().wait()
         """),
@@ -358,6 +360,17 @@ def test_progress_interruption_and_hard_kill_are_distinguishable(
             assert_eq(json.loads(stdout)["error"]["category"], "interrupted")
             assert_eq(records[-1]["event"], "run_finished")
             assert_eq(records[-1]["status"], "interrupted")
+
+
+for _workers_id, _workers in _WORKERS:
+    for _phase_id, _phase in (
+        ("body", "body"),
+        ("setup", "fixture_setup"),
+        ("teardown", "fixture_teardown"),
+    ):
+        test_progress_interruption_and_hard_kill_are_distinguishable.case(
+            f"{_workers_id}-{_phase_id}", _workers, _phase
+        )
 
 
 @test(mark="slow")
@@ -433,7 +446,7 @@ def test_progress_collect_only_collection_failure_and_existing_file() -> None:
     assert_not_in("private import failure", events.read_text())
 
 
-@test(_WORKERS, mark="slow")
+@cases(mark="slow")
 def test_progress_does_not_capture_descriptor_output_and_observes_replacement(
     workers: tuple[str, ...],
 ) -> None:
@@ -504,17 +517,13 @@ def test_progress_does_not_capture_descriptor_output_and_observes_replacement(
     )
 
 
-@test(
-    [
-        Param(value=("--progress-interval", "nan"), name="nan"),
-        Param(value=("--progress-interval", "inf"), name="infinity"),
-        Param(value=("--progress-interval", "0"), name="zero"),
-        Param(value=("--progress-interval", "text"), name="not-seconds"),
-        Param(value=("--progress-output", "-"), name="stdout"),
-        Param(value=("--progress-output",), name="missing-path"),
-    ],
-    mark="slow",
-)
+for _workers_id, _workers in _WORKERS:
+    test_progress_does_not_capture_descriptor_output_and_observes_replacement.case(
+        _workers_id, _workers
+    )
+
+
+@cases(mark="slow")
 def test_progress_rejects_invalid_options(arguments: tuple[str, ...]) -> None:
     completed = subprocess.run(
         [sys.executable, "-m", "snektest", "--json-output", *arguments],
@@ -527,7 +536,17 @@ def test_progress_rejects_invalid_options(arguments: tuple[str, ...]) -> None:
     assert_eq(json.loads(completed.stdout)["error"]["category"], "usage")
 
 
-@test(_WORKERS, mark="slow")
+test_progress_rejects_invalid_options.case("nan", ("--progress-interval", "nan"))
+test_progress_rejects_invalid_options.case("infinity", ("--progress-interval", "inf"))
+test_progress_rejects_invalid_options.case("zero", ("--progress-interval", "0"))
+test_progress_rejects_invalid_options.case(
+    "not-seconds", ("--progress-interval", "text")
+)
+test_progress_rejects_invalid_options.case("stdout", ("--progress-output", "-"))
+test_progress_rejects_invalid_options.case("missing-path", ("--progress-output",))
+
+
+@cases(mark="slow")
 def test_progress_nested_runners_do_not_reuse_command_occurrence_identities(
     workers: tuple[str, ...],
 ) -> None:
@@ -577,7 +596,13 @@ def test_progress_nested_runners_do_not_reuse_command_occurrence_identities(
     assert_eq([record["selector"] for record in starts], [f"{outer}::test_outer"] * 2)
 
 
-@test(_WORKERS, mark="slow")
+for _workers_id, _workers in _WORKERS:
+    test_progress_nested_runners_do_not_reuse_command_occurrence_identities.case(
+        _workers_id, _workers
+    )
+
+
+@cases(mark="slow")
 def test_progress_accepts_large_finite_intervals_without_observer_failure(
     workers: tuple[str, ...],
 ) -> None:
@@ -609,6 +634,12 @@ def test_progress_accepts_large_finite_intervals_without_observer_failure(
     assert_eq(completed.stderr, "")
     assert_eq(json.loads(completed.stdout)["passed"], 1)
     assert_eq(_records(events)[-1]["event"], "run_finished")
+
+
+for _workers_id, _workers in _WORKERS:
+    test_progress_accepts_large_finite_intervals_without_observer_failure.case(
+        _workers_id, _workers
+    )
 
 
 @test(mark="slow")
@@ -660,11 +691,14 @@ def test_progress_output_is_bounded_and_explicitly_marks_truncation() -> None:
     path = create_test_file(
         directory,
         dedent("""
-        from snektest import Param, test
-        CASES = [Param(value=i, name='long-' + 'x' * 1024 + str(i)) for i in range(5000)]
-        @test(CASES, mark='fast')
+        from snektest import cases
+
+        @cases(mark="fast")
         def test_many(value: int) -> None:
             pass
+
+        for value in range(5000):
+            test_many.case("long-" + "x" * 1024 + str(value), value)
         """),
     )
     completed = subprocess.run(

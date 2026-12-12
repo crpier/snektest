@@ -1,5 +1,4 @@
 lazy from rich.console import Console
-lazy from rich.markup import escape
 lazy from rich.syntax import Syntax
 lazy from rich.text import Text
 
@@ -39,7 +38,7 @@ def _render_single_traceback(
 
     if show_exception_line:
         console.print(
-            f"[red bold]{exception.type_name}[/red bold]: {escape(exception.message)}"
+            Text.assemble((exception.type_name, "red bold"), ": ", exception.message)
         )
         render_exception_notes(console, exception)
 
@@ -57,15 +56,25 @@ def render_traceback(
     show_exception_line: bool = True,
 ) -> None:
     """Render immutable exception chains and groups with captured source."""
+    _render_traceback(console, exception, show_exception_line=show_exception_line)
+
+
+def _render_traceback(
+    console: Console,
+    exception: ExceptionDiagnostic,
+    *,
+    show_exception_line: bool = True,
+    member_path: str = "",
+) -> None:
     if exception.cause is not None:
-        render_traceback(console, exception.cause)
+        _render_traceback(console, exception.cause, member_path=member_path)
         console.print()
         console.print(
             "[dim]The above exception was the direct cause of the following exception:[/dim]"
         )
         console.print()
     elif exception.context is not None and not exception.suppress_context:
-        render_traceback(console, exception.context)
+        _render_traceback(console, exception.context, member_path=member_path)
         console.print()
         console.print(
             "[dim]During handling of the above exception, another exception occurred:[/dim]"
@@ -78,9 +87,7 @@ def render_traceback(
         show_exception_line=show_exception_line,
     )
     for index, grouped_exception in enumerate(exception.exceptions, start=1):
+        path = f"{member_path}.{index}" if member_path else str(index)
         console.print()
-        console.rule(
-            f"Exception group member {index}",
-            style="dim red",
-        )
-        render_traceback(console, grouped_exception)
+        console.rule(f"Exception group member {path}", style="dim red")
+        _render_traceback(console, grouped_exception, member_path=path)

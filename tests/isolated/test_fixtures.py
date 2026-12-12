@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import AsyncGenerator, Generator
+from contextlib import contextmanager
 
 from snektest import (
     Scope,
@@ -13,7 +14,6 @@ from snektest import (
     assert_isinstance,
     assert_raises,
     fixture,
-    load_fixture,
     test,
 )
 from snektest.fixtures import FixtureRegistry, use_registry
@@ -21,6 +21,14 @@ from snektest.models import FixtureError
 
 _run_fixture_events: list[str] = []
 _run_fixture_originals: list[dict[str, str]] = []
+
+
+@contextmanager
+def _active_test_registry(registry: FixtureRegistry) -> Generator[FixtureRegistry]:
+    """Open the same fixture lifetime the runner opens before each case."""
+    with use_registry(registry):
+        registry.start_test()
+        yield registry
 
 
 @fixture(scope=Scope.RUN)
@@ -44,12 +52,12 @@ async def _async_run_descriptor() -> AsyncGenerator[dict[str, str]]:
 
 @fixture(scope="run")
 def _run_cycle_a() -> Generator[str]:
-    yield load_fixture(_run_cycle_b())
+    yield _run_cycle_b()
 
 
 @fixture(scope="run")
 def _run_cycle_b() -> Generator[str]:
-    yield load_fixture(_run_cycle_a())
+    yield _run_cycle_a()
 
 
 @test()
@@ -60,11 +68,7 @@ def test_session_fixture_is_cached_within_a_run() -> None:
     def thing() -> Generator[object]:
         yield object()
 
-    with use_registry(FixtureRegistry()):
-        first = load_fixture(thing())
-        second = load_fixture(thing())
-
-    assert_is(first, second)
+    assert_is(thing(), thing())
 
 
 @test()
@@ -75,12 +79,7 @@ def test_public_session_scope_enum_uses_session_lifecycle() -> None:
     def thing() -> Generator[object]:
         yield object()
 
-    assert_is(thing().scope, Scope.SESSION)
-    with use_registry(FixtureRegistry()):
-        first = load_fixture(thing())
-        second = load_fixture(thing())
-
-    assert_is(first, second)
+    assert_is(thing(), thing())
 
 
 @test()
@@ -91,11 +90,7 @@ def test_function_fixture_is_fresh_for_each_load() -> None:
     def thing() -> Generator[object]:
         yield object()
 
-    with use_registry(FixtureRegistry()):
-        first = load_fixture(thing())
-        second = load_fixture(thing())
-
-    assert_is_not(first, second)
+    assert_is_not(thing(), thing())
 
 
 @test()
@@ -106,25 +101,20 @@ def test_public_function_scope_enum_uses_function_lifecycle() -> None:
     def thing() -> Generator[object]:
         yield object()
 
-    assert_is(thing().scope, Scope.FUNCTION)
-    with use_registry(FixtureRegistry()):
-        first = load_fixture(thing())
-        second = load_fixture(thing())
-
-    assert_is_not(first, second)
+    assert_is_not(thing(), thing())
 
 
 @test()
 async def test_run_fixture_is_lazy_cached_copied_and_torn_down() -> None:
-    """Local runs enforce the same descriptor-copy contract as process runs."""
+    """Scope.RUN uses the same descriptor-copy contract as process runs."""
     _run_fixture_events.clear()
     _run_fixture_originals.clear()
     registry = FixtureRegistry()
 
-    with use_registry(registry):
+    with _active_test_registry(registry):
         assert_eq(_run_fixture_events, [])
-        first = load_fixture(_run_descriptor())
-        second = load_fixture(_run_descriptor())
+        first = _run_descriptor()
+        second = _run_descriptor()
         failures = await registry.teardown_run_fixtures()
 
     assert_is(first, second)
@@ -137,8 +127,8 @@ async def test_run_fixture_is_lazy_cached_copied_and_torn_down() -> None:
 @test()
 async def test_async_run_fixture_publishes_descriptor_copy() -> None:
     registry = FixtureRegistry()
-    with use_registry(registry):
-        descriptor = await load_fixture(_async_run_descriptor())
+    with _active_test_registry(registry):
+        descriptor = await _async_run_descriptor()
         failures = await registry.teardown_run_fixtures()
 
     assert_eq(descriptor, {"status": "async-ready"})
@@ -148,10 +138,10 @@ async def test_async_run_fixture_publishes_descriptor_copy() -> None:
 @test()
 async def test_concurrent_async_run_fixture_loads_share_worker_copy() -> None:
     registry = FixtureRegistry()
-    with use_registry(registry):
+    with _active_test_registry(registry):
         first, second = await asyncio.gather(
-            load_fixture(_async_run_descriptor()),
-            load_fixture(_async_run_descriptor()),
+            _async_run_descriptor(),
+            _async_run_descriptor(),
         )
         _ = await registry.teardown_run_fixtures()
 
@@ -161,9 +151,9 @@ async def test_concurrent_async_run_fixture_loads_share_worker_copy() -> None:
 @test()
 async def test_run_fixture_rejects_unpickleable_descriptor() -> None:
     registry = FixtureRegistry()
-    with use_registry(registry):
-        with assert_raises(FixtureError):
-            _ = load_fixture(_unpickleable_run_descriptor())
+    with _active_test_registry(registry):
+        with assert_raises(FixtureError, match="publication failed"):
+            _ = _unpickleable_run_descriptor()
         failures = await registry.teardown_run_fixtures()
 
     assert_eq(failures, [])
@@ -184,19 +174,37 @@ def test_run_fixture_rejects_local_and_parameterized_definitions() -> None:
             yield value
 
 
-@test()
-def test_public_run_scope_enum_creates_run_fixture() -> None:
-    handle = _run_descriptor()
+@test(mark="fast")
+async def test_async_fixture_call_cannot_cross_test_lifetimes() -> None:
+    """A later test cannot acquire a resource using an earlier test's coroutine."""
+    setups: list[str] = []
 
-    assert_is(handle.scope, Scope.RUN)
+    @fixture
+    async def resource() -> AsyncGenerator[str]:
+        setups.append("setup")
+        yield "value"
+
+    registry = FixtureRegistry()
+    with _active_test_registry(registry):
+        earlier_call = resource()
+        assert_eq(await registry.teardown_function_fixtures(), [])
+
+        registry.start_test()
+        with assert_raises(FixtureError, match="test lifetime"):
+            _ = await earlier_call
+
+        assert_eq(setups, [])
+        assert_eq(await resource(), "value")
+        assert_eq(setups, ["setup"])
+        assert_eq(await registry.teardown_function_fixtures(), [])
 
 
 @test()
 async def test_run_fixture_dependency_cycle_fails_clearly() -> None:
     registry = FixtureRegistry()
-    with use_registry(registry):
+    with _active_test_registry(registry):
         with assert_raises(FixtureError) as raised:
-            _ = load_fixture(_run_cycle_a())
+            _ = _run_cycle_a()
         _ = await registry.teardown_run_fixtures()
 
     assert_in("_run_cycle_a -> _run_cycle_b -> _run_cycle_a", str(raised.exception))
@@ -214,11 +222,11 @@ async def test_fixture_teardown_cannot_reopen_dependency_graph() -> None:
     @fixture
     def owner() -> Generator[str]:
         yield "owner"
-        _ = load_fixture(dependency())
+        _ = dependency()
 
     registry = FixtureRegistry()
-    with use_registry(registry):
-        _ = load_fixture(owner())
+    with _active_test_registry(registry):
+        _ = owner()
         failures = await registry.teardown_function_fixtures()
 
     assert_eq(dependency_setups, [])
@@ -235,9 +243,8 @@ def test_function_fixture_forwards_arguments() -> None:
     def make_user(name: str) -> Generator[dict[str, str]]:
         yield {"name": name}
 
-    with use_registry(FixtureRegistry()):
-        ada = load_fixture(make_user("Ada"))
-        bob = load_fixture(make_user("Bob"))
+    ada = make_user("Ada")
+    bob = make_user("Bob")
 
     assert_eq(ada["name"], "Ada")
     assert_eq(bob["name"], "Bob")
@@ -259,9 +266,9 @@ async def test_function_fixtures_tear_down_in_reverse_order() -> None:
         order.append("second")
 
     registry = FixtureRegistry()
-    with use_registry(registry):
-        _ = load_fixture(first())
-        _ = load_fixture(second())
+    with _active_test_registry(registry):
+        _ = first()
+        _ = second()
         failures = await registry.teardown_function_fixtures()
 
     assert_eq(failures, [])
@@ -276,9 +283,9 @@ async def test_async_session_fixture_is_cached_within_a_run() -> None:
     async def thing() -> AsyncGenerator[object]:
         yield object()
 
-    with use_registry(FixtureRegistry()) as registry:
-        first = await load_fixture(thing())
-        second = await load_fixture(thing())
+    with _active_test_registry(FixtureRegistry()) as registry:
+        first = await thing()
+        second = await thing()
         _ = await registry.teardown_session_fixtures()
 
     assert_is(first, second)
@@ -300,10 +307,10 @@ async def test_concurrent_async_session_loads_share_setup() -> None:
         yield object()
 
     registry = FixtureRegistry()
-    with use_registry(registry):
-        first_waiter = asyncio.ensure_future(load_fixture(thing()))
+    with _active_test_registry(registry):
+        first_waiter = asyncio.ensure_future(thing())
         await setup_started.wait()
-        second_waiter = asyncio.ensure_future(load_fixture(thing()))
+        second_waiter = asyncio.ensure_future(thing())
         release_setup.set()
         first, second = await asyncio.gather(first_waiter, second_waiter)
         failures = await registry.teardown_session_fixtures()
@@ -326,16 +333,16 @@ async def test_cancelled_waiter_does_not_cancel_shared_session_setup() -> None:
         yield object()
 
     registry = FixtureRegistry()
-    with use_registry(registry):
-        cancelled_waiter = asyncio.ensure_future(load_fixture(thing()))
+    with _active_test_registry(registry):
+        cancelled_waiter = asyncio.ensure_future(thing())
         await setup_started.wait()
-        surviving_waiter = asyncio.ensure_future(load_fixture(thing()))
+        surviving_waiter = asyncio.ensure_future(thing())
         _ = cancelled_waiter.cancel()
         with assert_raises(asyncio.CancelledError):
             await cancelled_waiter
         release_setup.set()
         loaded = await surviving_waiter
-        cached = await load_fixture(thing())
+        cached = await thing()
         failures = await registry.teardown_session_fixtures()
 
     assert_is(loaded, cached)
@@ -357,10 +364,10 @@ async def test_failed_async_session_setup_can_be_retried() -> None:
         yield "ready"
 
     registry = FixtureRegistry()
-    with use_registry(registry):
+    with _active_test_registry(registry):
         with assert_raises(RuntimeError):
-            _ = await load_fixture(thing())
-        loaded = await load_fixture(thing())
+            _ = await thing()
+        loaded = await thing()
         failures = await registry.teardown_session_fixtures()
 
     assert_eq(loaded, "ready")
@@ -382,10 +389,10 @@ async def test_cancelled_async_session_setup_can_be_retried() -> None:
         yield "ready"
 
     registry = FixtureRegistry()
-    with use_registry(registry):
+    with _active_test_registry(registry):
         with assert_raises(asyncio.CancelledError):
-            _ = await load_fixture(thing())
-        loaded = await load_fixture(thing())
+            _ = await thing()
+        loaded = await thing()
         failures = await registry.teardown_session_fixtures()
 
     assert_eq(loaded, "ready")
@@ -410,8 +417,8 @@ async def test_session_teardown_cancels_pending_async_setup() -> None:
             setup_cancelled.set()
 
     registry = FixtureRegistry()
-    with use_registry(registry):
-        waiter = asyncio.ensure_future(load_fixture(thing()))
+    with _active_test_registry(registry):
+        waiter = asyncio.ensure_future(thing())
         await setup_started.wait()
         failures = await registry.teardown_session_fixtures()
         with assert_raises(asyncio.CancelledError):
@@ -440,11 +447,11 @@ async def test_session_setup_scope_is_task_local() -> None:
     registry = FixtureRegistry()
     function_error: FixtureError | None = None
     function_value: str | None = None
-    with use_registry(registry):
-        session_waiter = asyncio.ensure_future(load_fixture(session_fixture()))
+    with _active_test_registry(registry):
+        session_waiter = asyncio.ensure_future(session_fixture())
         await setup_started.wait()
         try:
-            function_value = load_fixture(function_fixture())
+            function_value = function_fixture()
         except FixtureError as exc:
             function_error = exc
         release_setup.set()
@@ -481,14 +488,14 @@ async def test_interleaved_session_setup_still_rejects_function_dependency() -> 
     async def second_session() -> AsyncGenerator[str]:
         second_started.set()
         await first_finished.wait()
-        yield load_fixture(function_dependency())
+        yield function_dependency()
 
     registry = FixtureRegistry()
     dependency_error: FixtureError | None = None
-    with use_registry(registry):
-        first_waiter = asyncio.ensure_future(load_fixture(first_session()))
+    with _active_test_registry(registry):
+        first_waiter = asyncio.ensure_future(first_session())
         await first_started.wait()
-        second_waiter = asyncio.ensure_future(load_fixture(second_session()))
+        second_waiter = asyncio.ensure_future(second_session())
         await second_started.wait()
         release_first.set()
         _ = await first_waiter
@@ -522,13 +529,13 @@ async def test_async_session_dependency_tears_down_after_dependent() -> None:
     @fixture(scope="session")
     async def outer() -> AsyncGenerator[str]:
         order.append("outer setup")
-        dependency = await load_fixture(inner())
+        dependency = await inner()
         yield f"outer-around-{dependency}"
         order.append("outer teardown")
 
     registry = FixtureRegistry()
-    with use_registry(registry):
-        loaded = await load_fixture(outer())
+    with _active_test_registry(registry):
+        loaded = await outer()
         failures = await registry.teardown_session_fixtures()
 
     assert_eq(loaded, "outer-around-inner-value")
@@ -553,13 +560,13 @@ async def test_function_fixture_depending_on_function_fixture() -> None:
     @fixture
     def outer() -> Generator[str]:
         order.append("outer setup")
-        dependency = load_fixture(inner())
+        dependency = inner()
         yield f"outer-around-{dependency}"
         order.append("outer teardown")
 
     registry = FixtureRegistry()
-    with use_registry(registry):
-        value = load_fixture(outer())
+    with _active_test_registry(registry):
+        value = outer()
         failures = await registry.teardown_function_fixtures()
 
     assert_eq(value, "outer-around-inner-value")
@@ -586,13 +593,13 @@ async def test_async_function_fixture_depending_on_function_fixture() -> None:
     @fixture
     async def outer() -> AsyncGenerator[str]:
         order.append("outer setup")
-        dependency = await load_fixture(inner())
+        dependency = await inner()
         yield f"outer-around-{dependency}"
         order.append("outer teardown")
 
     registry = FixtureRegistry()
-    with use_registry(registry):
-        value = await load_fixture(outer())
+    with _active_test_registry(registry):
+        value = await outer()
         failures = await registry.teardown_function_fixtures()
 
     assert_eq(value, "outer-around-inner-value")
@@ -617,13 +624,13 @@ async def test_session_fixture_depending_on_session_fixture() -> None:
     @fixture(scope="session")
     def outer() -> Generator[str]:
         order.append("outer setup")
-        dependency = load_fixture(inner())
+        dependency = inner()
         yield f"outer-around-{dependency}"
         order.append("outer teardown")
 
     registry = FixtureRegistry()
-    with use_registry(registry):
-        value = load_fixture(outer())
+    with _active_test_registry(registry):
+        value = outer()
         failures = await registry.teardown_session_fixtures()
 
     assert_eq(value, "outer-around-inner-value")
@@ -647,13 +654,9 @@ def test_function_fixture_reuses_cached_session_dependency() -> None:
 
     @fixture
     def consumer() -> Generator[object]:
-        yield load_fixture(shared())
+        yield shared()
 
-    with use_registry(FixtureRegistry()):
-        first = load_fixture(consumer())
-        second = load_fixture(consumer())
-
-    assert_is(first, second)
+    assert_is(consumer(), consumer())
     assert_eq(setups, 1)
 
 
@@ -667,13 +670,13 @@ def test_session_fixture_cannot_depend_on_function_fixture() -> None:
 
     @fixture(scope="session")
     def session_fixture() -> Generator[str]:
-        yield load_fixture(function_dependency())
+        yield function_dependency()
 
     with (
-        use_registry(FixtureRegistry()),
+        _active_test_registry(FixtureRegistry()),
         assert_raises(FixtureError) as exc_info,
     ):
-        _ = load_fixture(session_fixture())
+        _ = session_fixture()
 
     assert_eq(
         "cannot depend on function fixture function_dependency"
@@ -692,13 +695,13 @@ async def test_async_session_fixture_cannot_depend_on_function_fixture() -> None
 
     @fixture(scope="session")
     async def session_fixture() -> AsyncGenerator[str]:
-        yield load_fixture(function_dependency())
+        yield function_dependency()
 
     with (
-        use_registry(FixtureRegistry()),
+        _active_test_registry(FixtureRegistry()),
         assert_raises(FixtureError) as exc_info,
     ):
-        _ = await load_fixture(session_fixture())
+        _ = await session_fixture()
 
     assert_eq(
         "cannot depend on function fixture function_dependency"
@@ -736,10 +739,10 @@ async def test_failed_session_attempt_retains_its_tasks_after_retry() -> None:
         yield "ready"
 
     registry = FixtureRegistry()
-    with use_registry(registry):
+    with _active_test_registry(registry):
         with assert_raises(FixtureError):
-            _ = await load_fixture(resource())
-        _ = await load_fixture(resource())
+            _ = await resource()
+        _ = await resource()
         failures = await registry.teardown_session_fixtures()
 
     assert_eq(finalized, [2, 1])
@@ -764,7 +767,7 @@ async def test_failed_fixture_tasks_finish_before_dependency_teardown() -> None:
 
     @fixture
     async def resource() -> AsyncGenerator[None]:
-        state = load_fixture(dependency())
+        state = dependency()
         started = asyncio.Event()
 
         async def background() -> None:
@@ -781,9 +784,9 @@ async def test_failed_fixture_tasks_finish_before_dependency_teardown() -> None:
         yield
 
     registry = FixtureRegistry()
-    with use_registry(registry):
+    with _active_test_registry(registry):
         with assert_raises(FixtureError):
-            _ = await load_fixture(resource())
+            _ = await resource()
         failures = await registry.teardown_function_fixtures()
 
     assert_eq(finalized, ["dependency alive", "dependency ended"])
@@ -810,8 +813,8 @@ async def test_pending_setup_finalizer_descendants_keep_fixture_ownership() -> N
         yield
 
     registry = FixtureRegistry()
-    with use_registry(registry):
-        waiter = asyncio.ensure_future(load_fixture(resource()))
+    with _active_test_registry(registry):
+        waiter = asyncio.ensure_future(resource())
         await started.wait()
         _ = waiter.cancel()
         with assert_raises(asyncio.CancelledError):

@@ -16,7 +16,6 @@ from snektest import (
     assert_raises,
     assert_true,
     fixture,
-    load_fixture,
     test,
 )
 from snektest.benchmark import BenchmarkContext, collect_benchmarks
@@ -97,7 +96,7 @@ def test_benchmark_excludes_fixture_setup_before_context() -> None:
         setup_calls.append(None)
         yield 1
 
-    resource_value = load_fixture(resource())
+    resource_value = resource()
 
     with assert_benchmark(median_below=1, rounds=3, warmup=1) as timing:
         for _ in timing.rounds:

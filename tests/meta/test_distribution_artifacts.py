@@ -12,7 +12,7 @@ import tarfile
 import zipfile
 from pathlib import Path
 
-from snektest import assert_eq, assert_in, assert_ne, assert_true, load_fixture, test
+from snektest import assert_eq, assert_in, assert_ne, assert_true, test
 from testutils.fixtures import tmp_dir_fixture
 
 _VERSION = "0.17.0.dev0"
@@ -132,8 +132,11 @@ def _assert_install_smoke(artifact: Path, *, target: Path, cwd: Path) -> None:
     test_path.write_text(
         "import asyncio, logging\n"
         "from collections.abc import Generator\n"
-        "from hypothesis import event, note, settings, strategies as st, target\n"
-        "from snektest import assert_eq, capture_logs, fixture, load_fixture, test_hypothesis\n"
+        "from hypothesis import Phase, event, example, note, settings, strategies as st, target\n"
+        "from snektest import assert_eq, capture_logs, cases, fixture, test, test_hypothesis\n"
+        "@test(xfail='installed assertion rewriting')\n"
+        "def test_statement() -> None:\n"
+        "    assert {'id': 42} == {'id': 7}, 'installed comparison'\n"
         "@fixture(scope='run')\n"
         "def descriptor() -> Generator[int]:\n"
         "    yield 7\n"
@@ -145,10 +148,21 @@ def _assert_install_smoke(artifact: Path, *, target: Path, cwd: Path) -> None:
         "    event('installed example')\n"
         "    target(float(expected))\n"
         "    note('installed async context')\n"
-        "    assert_eq(load_fixture(descriptor()), expected)\n"
+        "    assert_eq(descriptor(), expected)\n"
         "    with capture_logs('installed.artifact') as logs:\n"
         "        logging.getLogger('installed.artifact').info('artifact capture')\n"
         "    assert_eq(logs.messages, ('artifact capture',))\n"
+        "@example(suffix='!', raw='snek')\n"
+        "@test_hypothesis(suffix=st.just('?'), raw=st.just('generated'), mark='medium')\n"
+        "@settings(phases=[Phase.explicit], database=None, deadline=None)\n"
+        "async def named_property(*, raw: str, suffix: str) -> None:\n"
+        "    await asyncio.sleep(0)\n"
+        "    assert_eq(raw + suffix, 'snek!')\n"
+        "    print('installed explicit example')\n"
+        "@cases\n"
+        "def named_case(expected: int) -> None:\n"
+        "    assert_eq(descriptor(), expected)\n"
+        "named_case.case('seven', 7)\n"
     )
     property_script = (
         "import runpy, sys; "
@@ -166,7 +180,20 @@ def _assert_install_smoke(artifact: Path, *, target: Path, cwd: Path) -> None:
         assert_eq(invoked.stdout, f"snektest {_VERSION}\n")
         executed = _run([*arguments, property_script], cwd=cwd)
         assert_eq(executed.returncode, 0, msg=executed.stdout + executed.stderr)
-        assert_eq(json.loads(executed.stdout)["passed"], 1)
+        result = json.loads(executed.stdout)
+        assert_eq(result["passed"], 3)
+        assert_eq(result["expected_failures"], 1)
+        assert_eq(
+            [
+                entry["captured_output"]
+                for entry in result["tests"]
+                if entry["name"].endswith("::named_property")
+            ],
+            ["installed explicit example\n"],
+        )
+        assert_in("::named_case[seven]", executed.stdout)
+        assert_in("installed comparison", executed.stdout)
+        assert_in("42 != 7", executed.stdout)
 
 
 def _assert_standalone_cli_startup(artifact: Path, *, target: Path, cwd: Path) -> None:
@@ -347,7 +374,7 @@ def _assert_optional_anyio(
         "import snektest\n"
         "from collections.abc import AsyncGenerator\n"
         "from anyio.to_thread import run_sync\n"
-        "from snektest import assert_eq, assert_in, assert_is, fixture, load_fixture, test\n"
+        "from snektest import assert_eq, assert_in, assert_is, fixture, test\n"
         "assert_in('site-packages', snektest.__file__ or '')\n"
         "@fixture\n"
         "async def resource() -> AsyncGenerator[int]:\n"
@@ -361,7 +388,7 @@ def _assert_optional_anyio(
         "            group.cancel_scope.cancel()\n"
         "@test(mark='medium')\n"
         "async def offload() -> None:\n"
-        "    assert_eq(await load_fixture(resource()), 42)\n"
+        "    assert_eq(await resource(), 42)\n"
     )
     for mode in ("normal", "all"):
         for arguments in ([], ["--workers", "1"]):
@@ -404,7 +431,7 @@ def _assert_optional_trio(
         f"_ = Path({str(imported)!r}).write_text('imported')\n"
         "import asyncio, trio\n"
         "from collections.abc import AsyncGenerator\n"
-        "from snektest import assert_eq, assert_raises, fixture, load_fixture, test\n"
+        "from snektest import assert_eq, assert_raises, fixture, test\n"
         "@fixture(scope='run')\n"
         "async def resource() -> AsyncGenerator[int]:\n"
         "    owner = trio.lowlevel.current_task()\n"
@@ -413,7 +440,7 @@ def _assert_optional_trio(
         "        assert_eq(trio.lowlevel.current_task(), owner)\n"
         "@test(mark='medium')\n"
         "async def native() -> None:\n"
-        "    assert_eq(await load_fixture(resource()), 42)\n"
+        "    assert_eq(await resource(), 42)\n"
         "    with assert_raises(RuntimeError):\n"
         "        _ = asyncio.get_running_loop()\n"
         "    await trio.sleep(0)\n"
@@ -603,7 +630,7 @@ def _assert_sdist_manifest(sdist: Path, expected_package_files: set[str]) -> Non
 
 @test(mark="slow")
 def test_wheel_and_sdist_are_intentional_and_independently_installable() -> None:
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
     source = Path.cwd()
     project = tmp_dir / "project"
     project.mkdir()

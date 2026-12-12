@@ -10,17 +10,16 @@ from snektest import (
     BadRequestError,
     GraphQLFilter,
     GraphQLOperationSelector,
-    Param,
     assert_eq,
     assert_in,
     assert_not_in,
     assert_raises,
-    load_fixture,
+    cases,
+    temporary_directory,
     test,
     test_graphql,
 )
 from snektest.utils import get_test_function_params
-from testutils.fixtures import tmp_dir_fixture
 
 
 async def _write_schema(directory: Path) -> Path:
@@ -35,95 +34,16 @@ async def _write_schema(directory: Path) -> Path:
     return schema_path
 
 
-@test(
-    [
-        Param(value=(None, False, ["Read.shared", "Read.health"]), name="default"),
-        Param(
-            value=(
-                None,
-                True,
-                ["Read.shared", "Read.health", "Write.shared", "Write.erase"],
-            ),
-            name="mutation-opt-in",
-        ),
-        Param(
-            value=(GraphQLFilter(), False, ["Read.shared", "Read.health"]),
-            name="empty-filter",
-        ),
-        Param(
-            value=(
-                GraphQLFilter(include=(GraphQLOperationSelector(field="shared"),)),
-                True,
-                ["Read.shared", "Write.shared"],
-            ),
-            name="field-across-kinds",
-        ),
-        Param(
-            value=(
-                GraphQLFilter(
-                    include=(GraphQLOperationSelector(field="shared", kind="mutation"),)
-                ),
-                True,
-                ["Write.shared"],
-            ),
-            name="kind-field-and",
-        ),
-        Param(
-            value=(
-                GraphQLFilter(include=(GraphQLOperationSelector(kind="mutation"),)),
-                True,
-                ["Write.shared", "Write.erase"],
-            ),
-            name="mutation-only",
-        ),
-        Param(
-            value=(
-                GraphQLFilter(
-                    include=(
-                        GraphQLOperationSelector(field="erase"),
-                        GraphQLOperationSelector(field="health"),
-                    )
-                ),
-                True,
-                ["Read.health", "Write.erase"],
-            ),
-            name="include-or-schema-order",
-        ),
-        Param(
-            value=(
-                GraphQLFilter(
-                    include=(
-                        GraphQLOperationSelector(field="shared"),
-                        GraphQLOperationSelector(kind="query"),
-                    ),
-                    exclude=(
-                        GraphQLOperationSelector(kind="mutation"),
-                        GraphQLOperationSelector(field="health"),
-                    ),
-                ),
-                True,
-                ["Read.shared"],
-            ),
-            name="excludes-win",
-        ),
-        Param(
-            value=(
-                GraphQLFilter(include=(GraphQLOperationSelector(field="shared"),)),
-                False,
-                ["Read.shared"],
-            ),
-            name="filter-does-not-enable-mutations",
-        ),
-    ],
-    mark="medium",
-)
+@cases(mark="medium")
 async def test_graphql_selection(
-    selection: tuple[GraphQLFilter | None, bool, list[str]],
+    operation_filter: GraphQLFilter | None,
+    *,
+    allow_mutations: bool,
+    expected_names: list[str],
 ) -> None:
     """Filters use semantic kinds even when root type names are customized."""
-    directory = load_fixture(tmp_dir_fixture())
+    directory = temporary_directory()
     schema_path = await _write_schema(directory)
-    operation_filter, allow_mutations, expected_names = selection
 
     decorate = await asyncio.to_thread(
         test_graphql,
@@ -140,32 +60,82 @@ async def test_graphql_selection(
     assert_eq(list(get_test_function_params(contract)), expected_names)
 
 
-@test(
-    [
-        Param(
-            value=GraphQLFilter(include=(GraphQLOperationSelector(kind="mutation"),)),
-            name="mutation-needs-opt-in",
-        ),
-        Param(
-            value=GraphQLFilter(include=(GraphQLOperationSelector(field="missing"),)),
-            name="unknown-field",
-        ),
-        Param(
-            value=GraphQLFilter(include=(GraphQLOperationSelector(field="Health"),)),
-            name="case-sensitive",
-        ),
-        Param(
-            value=GraphQLFilter(exclude=(GraphQLOperationSelector(kind="query"),)),
-            name="exclude-all",
-        ),
-    ],
-    mark="medium",
+test_graphql_selection.case(
+    "default",
+    None,
+    allow_mutations=False,
+    expected_names=["Read.shared", "Read.health"],
 )
+test_graphql_selection.case(
+    "mutation-opt-in",
+    None,
+    allow_mutations=True,
+    expected_names=["Read.shared", "Read.health", "Write.shared", "Write.erase"],
+)
+test_graphql_selection.case(
+    "empty-filter",
+    GraphQLFilter(),
+    allow_mutations=False,
+    expected_names=["Read.shared", "Read.health"],
+)
+test_graphql_selection.case(
+    "field-across-kinds",
+    GraphQLFilter(include=(GraphQLOperationSelector(field="shared"),)),
+    allow_mutations=True,
+    expected_names=["Read.shared", "Write.shared"],
+)
+test_graphql_selection.case(
+    "kind-field-and",
+    GraphQLFilter(include=(GraphQLOperationSelector(field="shared", kind="mutation"),)),
+    allow_mutations=True,
+    expected_names=["Write.shared"],
+)
+test_graphql_selection.case(
+    "mutation-only",
+    GraphQLFilter(include=(GraphQLOperationSelector(kind="mutation"),)),
+    allow_mutations=True,
+    expected_names=["Write.shared", "Write.erase"],
+)
+test_graphql_selection.case(
+    "include-or-schema-order",
+    GraphQLFilter(
+        include=(
+            GraphQLOperationSelector(field="erase"),
+            GraphQLOperationSelector(field="health"),
+        )
+    ),
+    allow_mutations=True,
+    expected_names=["Read.health", "Write.erase"],
+)
+test_graphql_selection.case(
+    "excludes-win",
+    GraphQLFilter(
+        include=(
+            GraphQLOperationSelector(field="shared"),
+            GraphQLOperationSelector(kind="query"),
+        ),
+        exclude=(
+            GraphQLOperationSelector(kind="mutation"),
+            GraphQLOperationSelector(field="health"),
+        ),
+    ),
+    allow_mutations=True,
+    expected_names=["Read.shared"],
+)
+test_graphql_selection.case(
+    "filter-does-not-enable-mutations",
+    GraphQLFilter(include=(GraphQLOperationSelector(field="shared"),)),
+    allow_mutations=False,
+    expected_names=["Read.shared"],
+)
+
+
+@cases(mark="medium")
 async def test_graphql_empty_selection_rejected(
     operation_filter: GraphQLFilter,
 ) -> None:
     """A filter that selects nothing fails before a test body can execute."""
-    directory = load_fixture(tmp_dir_fixture())
+    directory = temporary_directory()
     schema_path = await _write_schema(directory)
 
     with assert_raises(BadRequestError) as raised:
@@ -180,6 +150,21 @@ async def test_graphql_empty_selection_rejected(
     assert_in("allow_mutations", str(raised.exception))
 
 
+test_graphql_empty_selection_rejected.case(
+    "mutation-needs-opt-in",
+    GraphQLFilter(include=(GraphQLOperationSelector(kind="mutation"),)),
+)
+test_graphql_empty_selection_rejected.case(
+    "unknown-field", GraphQLFilter(include=(GraphQLOperationSelector(field="missing"),))
+)
+test_graphql_empty_selection_rejected.case(
+    "case-sensitive", GraphQLFilter(include=(GraphQLOperationSelector(field="Health"),))
+)
+test_graphql_empty_selection_rejected.case(
+    "exclude-all", GraphQLFilter(exclude=(GraphQLOperationSelector(kind="query"),))
+)
+
+
 @test(mark="fast")
 def test_graphql_selector_requires_criterion() -> None:
     """An empty selector is probably a configuration mistake."""
@@ -187,19 +172,15 @@ def test_graphql_selector_requires_criterion() -> None:
         _ = GraphQLOperationSelector()
 
 
-@test(
-    [
-        Param(value=field, name=str(index))
-        for index, field in enumerate(
-            ("", " user", "Query.user", "user*", "1user", "usér")
-        )
-    ],
-    mark="fast",
-)
+@cases(mark="fast")
 def test_graphql_selector_rejects_invalid_field(field: str) -> None:
     """Fields are exact GraphQL names, not labels, patterns, or dotted paths."""
     with assert_raises(BadRequestError):
         _ = GraphQLOperationSelector(field=field)
+
+
+for _index, _field in enumerate(("", " user", "Query.user", "user*", "1user", "usér")):
+    test_graphql_selector_rejects_invalid_field.case(str(_index), _field)
 
 
 @test(mark="fast")
@@ -222,18 +203,10 @@ def test_graphql_mutation_opt_in_rejects_truthy_strings() -> None:
     assert_in("allow_mutations must be a bool", str(raised.exception))
 
 
-@test(
-    [Param(value=False, name="raw"), Param(value=True, name="wrapped")],
-    [
-        Param(value=".json", name="json"),
-        Param(value=".graphql", name="graphql"),
-        Param(value="", name="no-suffix"),
-    ],
-    mark="medium",
-)
-async def test_graphql_introspection_collection(wrapped: bool, suffix: str) -> None:  # noqa: FBT001
+@cases(mark="medium")
+async def test_graphql_introspection_collection(suffix: str, *, wrapped: bool) -> None:
     """Saved introspection preserves custom roots, filters, and mutation opt-in."""
-    directory = load_fixture(tmp_dir_fixture())
+    directory = temporary_directory()
     sdl_path = await _write_schema(directory)
     sdl = await asyncio.to_thread(sdl_path.read_text)
     introspection = introspection_from_schema(build_schema(sdl))
@@ -262,27 +235,21 @@ async def test_graphql_introspection_collection(wrapped: bool, suffix: str) -> N
     assert_eq(list(get_test_function_params(contract)), ["Read.shared", "Write.shared"])
 
 
-@test(
-    [
-        Param(value="{broken", name="invalid-json"),
-        Param(value="[]", name="array"),
-        Param(value="null", name="null"),
-        Param(value='{"data": null}', name="null-data"),
-        Param(value='{"data": {}}', name="missing-schema"),
-        Param(value='{"__schema": []}', name="invalid-schema"),
-        Param(
-            value='{"errors": [{"message": "export-secret"}]}', name="error-response"
-        ),
-        Param(
-            value='{"data": {"__schema": {}}, "errors": [{"message": "export-secret"}]}',
-            name="partial-data",
-        ),
-    ],
-    mark="medium",
-)
+for _wrapper_id, _wrapped in (("raw", False), ("wrapped", True)):
+    for _suffix_id, _suffix in (
+        ("json", ".json"),
+        ("graphql", ".graphql"),
+        ("no-suffix", ""),
+    ):
+        test_graphql_introspection_collection.case(
+            f"{_wrapper_id}-{_suffix_id}", _suffix, wrapped=_wrapped
+        )
+
+
+@cases(mark="medium")
 async def test_graphql_invalid_introspection_rejected(document: str) -> None:
     """Malformed exports fail locally without echoing potentially sensitive content."""
-    directory = load_fixture(tmp_dir_fixture())
+    directory = temporary_directory()
     schema_path = directory / "introspection.json"
     _ = await asyncio.to_thread(schema_path.write_text, document)
 
@@ -295,10 +262,25 @@ async def test_graphql_invalid_introspection_rejected(document: str) -> None:
     assert_not_in("export-secret", str(raised.exception))
 
 
+test_graphql_invalid_introspection_rejected.case("invalid-json", "{broken")
+test_graphql_invalid_introspection_rejected.case("array", "[]")
+test_graphql_invalid_introspection_rejected.case("null", "null")
+test_graphql_invalid_introspection_rejected.case("null-data", '{"data": null}')
+test_graphql_invalid_introspection_rejected.case("missing-schema", '{"data": {}}')
+test_graphql_invalid_introspection_rejected.case("invalid-schema", '{"__schema": []}')
+test_graphql_invalid_introspection_rejected.case(
+    "error-response", '{"errors": [{"message": "export-secret"}]}'
+)
+test_graphql_invalid_introspection_rejected.case(
+    "partial-data",
+    '{"data": {"__schema": {}}, "errors": [{"message": "export-secret"}]}',
+)
+
+
 @test(mark="medium")
 async def test_graphql_introspection_errors_reject_valid_data() -> None:
     """A usable schema must not hide errors in its saved introspection response."""
-    directory = load_fixture(tmp_dir_fixture())
+    directory = temporary_directory()
     schema_path = directory / "partial-introspection.json"
     introspection = introspection_from_schema(
         build_schema("type Query { hello: String }")

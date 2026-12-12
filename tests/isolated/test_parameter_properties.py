@@ -9,9 +9,9 @@ from string import ascii_letters, digits
 from hypothesis import settings
 from hypothesis import strategies as st
 
-from snektest import Param, assert_eq, assert_isinstance, assert_raises, test
+from snektest import assert_eq, assert_isinstance, assert_raises, test
 from snektest.decorators import test_hypothesis
-from snektest.models import BadRequestError, FilterItem
+from snektest.models import BadRequestError, FilterItem, Param
 
 _axis_sizes = st.lists(st.integers(min_value=1, max_value=5), min_size=1, max_size=4)
 _safe_case_names = st.text(

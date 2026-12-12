@@ -6,24 +6,18 @@ import signal
 import subprocess
 import sys
 import time
+from itertools import product
 from pathlib import Path
 from textwrap import dedent
 
-from snektest import Param, assert_eq, assert_in, load_fixture, skip, test
+from snektest import assert_eq, assert_in, cases, skip, test
 from testutils.fixtures import tmp_dir_fixture
 from testutils.helpers import create_test_file
 
 
-@test(
-    [
-        Param(value="snektest", name="module"),
-        Param(value="installed", name="executable"),
-        Param(value="snektest.cli", name="legacy-module"),
-    ],
-    mark="slow",
-)
+@cases(mark="slow")
 def test_cli_enables_context_aware_warnings_before_collection(entry: str) -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     path = create_test_file(
         directory,
         dedent("""
@@ -62,22 +56,31 @@ def test_cli_enables_context_aware_warnings_before_collection(entry: str) -> Non
     assert_eq(json.loads(completed.stdout)["passed"], 1)
 
 
-_POLICIES: list[Param[tuple[tuple[str, ...], str, int]]] = [
-    Param(value=((), "0", 0), name="environment-opt-out"),
-    Param(value=((), "1", 1), name="environment-enabled"),
-    Param(value=(("-X", "context_aware_warnings=0"), "1", 0), name="explicit-off-wins"),
-    Param(value=(("-X", "context_aware_warnings=1"), "0", 1), name="explicit-on-wins"),
-    Param(value=(("-E",), "0", 1), name="ignored-environment"),
-    Param(value=(("-I",), "0", 1), name="isolated"),
-]
+test_cli_enables_context_aware_warnings_before_collection.case("module", "snektest")
+test_cli_enables_context_aware_warnings_before_collection.case(
+    "executable", "installed"
+)
+test_cli_enables_context_aware_warnings_before_collection.case(
+    "legacy-module", "snektest.cli"
+)
 
 
-@test(_POLICIES, mark="slow")
+_POLICIES: tuple[tuple[str, tuple[tuple[str, ...], str, int]], ...] = (
+    ("environment-opt-out", ((), "0", 0)),
+    ("environment-enabled", ((), "1", 1)),
+    ("explicit-off-wins", (("-X", "context_aware_warnings=0"), "1", 0)),
+    ("explicit-on-wins", (("-X", "context_aware_warnings=1"), "0", 1)),
+    ("ignored-environment", (("-E",), "0", 1)),
+    ("isolated", (("-I",), "0", 1)),
+)
+
+
+@cases(mark="slow")
 def test_cli_honors_python_startup_precedence(
     policy: tuple[tuple[str, ...], str, int],
 ) -> None:
     arguments, environment_value, expected = policy
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     path = create_test_file(
         directory,
         dedent(f"""
@@ -106,9 +109,13 @@ def test_cli_honors_python_startup_precedence(
     assert_eq(json.loads(completed.stdout)["passed"], 1)
 
 
+for case_id, policy in _POLICIES:
+    test_cli_honors_python_startup_precedence.case(case_id, policy)
+
+
 @test(mark="slow")
 def test_library_import_and_programmatic_run_leave_host_policy_unchanged() -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     path = create_test_file(
         directory,
         dedent("""
@@ -162,7 +169,7 @@ def test_library_import_and_programmatic_run_leave_host_policy_unchanged() -> No
 def test_cli_preserves_interpreter_arguments_cwd_streams_and_repeated_selectors() -> (
     None
 ):
-    directory = load_fixture(tmp_dir_fixture()) / "startup space 雪"
+    directory = tmp_dir_fixture() / "startup space 雪"
     directory.mkdir(exist_ok=True)
     imported = directory / "imports.txt"
     _ = imported.write_text("")
@@ -171,17 +178,17 @@ def test_cli_preserves_interpreter_arguments_cwd_streams_and_repeated_selectors(
         dedent(f"""
         import os, sys
         from pathlib import Path
-        from snektest import Param, assert_eq, assert_in, test
+        from snektest import assert_eq, assert_in, cases
 
         with Path({str(imported)!r}).open('a') as stream:
             _ = stream.write('imported\\n')
 
-        @test([Param('value', 'left case')], [Param(2, 'right case')], mark='fast')
+        @cases(mark='fast')
         def test_arguments(value: str, count: int) -> None:
             assert_eq(value, 'value')
             assert_eq(count, 2)
             assert_eq(sys.flags.context_aware_warnings, 1)
-            assert_eq(sys.flags.optimize, 1)
+            assert_eq(sys.flags.optimize, 0)
             assert_eq(sys.flags.dont_write_bytecode, 1)
             assert_eq(sys.flags.utf8_mode, 0)
             assert_eq(sys.flags.int_max_str_digits, 6000)
@@ -192,16 +199,17 @@ def test_cli_preserves_interpreter_arguments_cwd_streams_and_repeated_selectors(
             assert_eq(sys.stdin.readline().strip(), 'input [with spaces]')
             _ = os.write(1, b'descriptor stdout\\n')
             _ = os.write(2, b'descriptor stderr\\n')
+
+        test_arguments.case('left case-right case', 'value', 2)
         """),
         name="test_argument_boundaries",
     )
-    selector = f"{path}::test_arguments[left case, right case]"
+    selector = f"{path}::test_arguments[left case-right case]"
     environment = dict(os.environ)
     environment.pop("PYTHON_CONTEXT_AWARE_WARNINGS", None)
     completed = subprocess.run(
         [
             sys.executable,
-            "-O",
             "-B",
             "-X",
             "utf8=0",
@@ -244,7 +252,7 @@ def test_cli_preserves_interpreter_arguments_cwd_streams_and_repeated_selectors(
 
 @test(mark="slow")
 def test_explicitly_enabled_cli_does_not_repeat_startup_code() -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     marker = directory / "startup-count.txt"
     _ = marker.write_text("")
     script = directory / "invoke_cli.py"
@@ -270,11 +278,11 @@ def test_explicitly_enabled_cli_does_not_repeat_startup_code() -> None:
     assert_eq(marker.read_text(), "startup\n")
 
 
-@test([Param(value=1, name="default"), Param(value=0, name="opt-out")], mark="slow")
+@cases(mark="slow")
 def test_cli_workers_and_replacements_keep_selected_warning_policy(
     expected: int,
 ) -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     pid_file = directory / f"original-worker-{expected}.txt"
     path = create_test_file(
         directory,
@@ -282,7 +290,7 @@ def test_cli_workers_and_replacements_keep_selected_warning_policy(
         import asyncio, os, sys, warnings
         from collections.abc import Generator
         from pathlib import Path
-        from snektest import assert_eq, assert_ne, fixture, load_fixture, test
+        from snektest import assert_eq, assert_ne, fixture, test
 
         assert_eq(sys.flags.context_aware_warnings, {expected})
 
@@ -296,8 +304,8 @@ def test_cli_workers_and_replacements_keep_selected_warning_policy(
 
         async def verify_policy() -> None:
             assert_eq(sys.flags.context_aware_warnings, {expected})
-            assert_eq(load_fixture(run_policy()), {expected})
-            assert_eq(load_fixture(session_policy()), {expected})
+            assert_eq(run_policy(), {expected})
+            assert_eq(session_policy(), {expected})
             if {expected} == 0:
                 return
             async def emit(label: str, ready: asyncio.Event, other: asyncio.Event) -> list[str]:
@@ -363,9 +371,13 @@ def test_cli_workers_and_replacements_keep_selected_warning_policy(
     assert_eq(completed.stderr, "")
 
 
+test_cli_workers_and_replacements_keep_selected_warning_policy.case("default", 1)
+test_cli_workers_and_replacements_keep_selected_warning_policy.case("opt-out", 0)
+
+
 @test(mark="slow")
 def test_cli_preserves_buffered_output_written_before_entry() -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     marker = directory / "printed-before-entry"
     marker.unlink(missing_ok=True)
     source = dedent(f"""
@@ -392,19 +404,12 @@ def test_cli_preserves_buffered_output_written_before_entry() -> None:
     assert_in("before CLI: snektest ", completed.stdout)
 
 
-@test(
-    [
-        Param(value=("body", 1), name="assertion-failure"),
-        Param(value=("collection", 2), name="collection-error"),
-        Param(value=("interrupt", 2), name="interrupted"),
-    ],
-    mark="slow",
-)
+@cases(mark="slow")
 def test_cli_preserves_unsuccessful_exit_codes_and_one_json_document(
     outcome: tuple[str, int],
 ) -> None:
     actor, expected = outcome
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     source = (
         "import missing_startup_test_dependency\n"
         if actor == "collection"
@@ -436,10 +441,18 @@ def test_cli_preserves_unsuccessful_exit_codes_and_one_json_document(
         assert_eq(document["error"]["category"], "interrupted")
 
 
-@test(
-    [Param(value=(), name="local"), Param(value=("--workers", "1"), name="worker")],
-    mark="slow",
+test_cli_preserves_unsuccessful_exit_codes_and_one_json_document.case(
+    "assertion-failure", ("body", 1)
 )
+test_cli_preserves_unsuccessful_exit_codes_and_one_json_document.case(
+    "collection-error", ("collection", 2)
+)
+test_cli_preserves_unsuccessful_exit_codes_and_one_json_document.case(
+    "interrupted", ("interrupt", 2)
+)
+
+
+@cases(mark="slow")
 def test_posix_cli_keeps_pid_and_handles_external_interrupt_after_startup(
     workers: tuple[str, ...],
 ) -> None:
@@ -447,7 +460,7 @@ def test_posix_cli_keeps_pid_and_handles_external_interrupt_after_startup(
         skip(
             "External POSIX signal delivery; portable SIGINT exit coverage is separate"
         )
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     ready, cleaned = directory / "signal-ready", directory / "signal-cleaned"
     ready.unlink(missing_ok=True)
     cleaned.unlink(missing_ok=True)
@@ -457,7 +470,7 @@ def test_posix_cli_keeps_pid_and_handles_external_interrupt_after_startup(
         import asyncio, os
         from collections.abc import Generator
         from pathlib import Path
-        from snektest import fixture, load_fixture, test
+        from snektest import fixture, test
 
         @fixture
         def resource() -> Generator[None]:
@@ -466,7 +479,7 @@ def test_posix_cli_keeps_pid_and_handles_external_interrupt_after_startup(
 
         @test(mark='slow')
         async def test_waits() -> None:
-            _ = load_fixture(resource())
+            _ = resource()
             _ = Path({str(ready)!r}).write_text(str(os.getpid()))
             await asyncio.Event().wait()
         """),
@@ -510,16 +523,19 @@ def test_posix_cli_keeps_pid_and_handles_external_interrupt_after_startup(
         assert_eq(cleaned.read_text(), "cleaned")
 
 
-@test(
-    [Param(value=(), name="local"), Param(value=("--workers", "1"), name="worker")],
-    mark="slow",
+test_posix_cli_keeps_pid_and_handles_external_interrupt_after_startup.case("local", ())
+test_posix_cli_keeps_pid_and_handles_external_interrupt_after_startup.case(
+    "worker", ("--workers", "1")
 )
+
+
+@cases(mark="slow")
 def test_posix_cli_preserves_inherited_ignored_signals(
     workers: tuple[str, ...],
 ) -> None:
     if os.name == "nt":
         skip("POSIX inherited signal dispositions")
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     selected = directory / "selected-signal-dispositions"
     selected.unlink(missing_ok=True)
     path = create_test_file(
@@ -573,21 +589,18 @@ def test_posix_cli_preserves_inherited_ignored_signals(
     assert_eq(json.loads(completed.stdout)["passed"], 1)
 
 
-@test(
-    [Param(value=(), name="local"), Param(value=("--workers", "1"), name="worker")],
-    [
-        Param(value=False, name="shell-background"),
-        Param(value=True, name="explicit-reset"),
-    ],
-    mark="slow",
-)
+test_posix_cli_preserves_inherited_ignored_signals.case("local", ())
+test_posix_cli_preserves_inherited_ignored_signals.case("worker", ("--workers", "1"))
+
+
+@cases(mark="slow")
 def test_posix_background_shell_signal_policy(
     workers: tuple[str, ...],
     reset: bool,  # noqa: FBT001 -- parameterized policy
 ) -> None:
     if os.name == "nt":
         skip("POSIX noninteractive shell background jobs")
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     path = create_test_file(
         directory,
         dedent(f"""
@@ -645,14 +658,20 @@ def test_posix_background_shell_signal_policy(
     assert_eq(completed.stderr, "")
 
 
-@test(
-    [Param(value=False, name="no-relaunch"), Param(value=True, name="relaunch")],
-    mark="slow",
-)
+for (workers_id, workers), (reset_id, reset) in product(
+    (("local", ()), ("worker", ("--workers", "1"))),
+    (("shell-background", False), ("explicit-reset", True)),
+):
+    test_posix_background_shell_signal_policy.case(
+        f"{workers_id}-{reset_id}", workers, reset
+    )
+
+
+@cases(mark="slow")
 def test_posix_custom_sigint_follows_python_exec_semantics(relaunch: bool) -> None:  # noqa: FBT001 -- parameterized policy
     if os.name == "nt":
         skip("POSIX exec signal semantics")
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     marker = directory / "custom-handler-installed"
     marker.unlink(missing_ok=True)
     path = create_test_file(
@@ -694,3 +713,7 @@ def test_posix_custom_sigint_follows_python_exec_semantics(relaunch: bool) -> No
     )
     assert_eq(completed.returncode, 0, msg=completed.stdout + completed.stderr)
     assert_eq(json.loads(completed.stdout)["passed"], 1)
+
+
+test_posix_custom_sigint_follows_python_exec_semantics.case("no-relaunch", False)
+test_posix_custom_sigint_follows_python_exec_semantics.case("relaunch", True)

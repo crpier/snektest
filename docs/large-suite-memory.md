@@ -6,11 +6,10 @@ async queue or schedule one cross-thread callback per case.
 
 ## Parameter cardinality
 
-Multiple `@test` parameter axes form a Cartesian product. A test with axis sizes
-`a`, `b`, and `c` has `a * b * c` cases. Snektest accepts at most 10,000 cases
-from one decorated test and raises `BadRequestError` before expansion when the
-product is larger. Split larger matrices into focused tests or use
-`@test_hypothesis` when examples should be sampled rather than enumerated.
+Each `@cases` registration adds one planned case. An explicit Cartesian product
+of axes with sizes `a`, `b`, and `c` registers `a * b * c` cases. Snektest
+rejects registrations beyond 10,000 rows per test. Split larger matrices into
+focused tests or use `@test_hypothesis` to sample rather than enumerate.
 
 The limit applies per decorated test. A suite may collect more than 10,000 cases
 across separate tests and files.

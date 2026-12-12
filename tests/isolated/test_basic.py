@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from snektest import Param, test
+from snektest import test
 from snektest.assertions import (
     assert_eq,
     assert_false,
@@ -24,7 +24,7 @@ from snektest.assertions import (
     assert_true,
     fail,
 )
-from snektest.models import AssertionFailure, BadRequestError, TestName
+from snektest.models import AssertionFailure, BadRequestError, Param, TestName
 from snektest.utils import (
     get_test_function_params,
     is_test_function,

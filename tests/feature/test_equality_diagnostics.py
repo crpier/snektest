@@ -4,13 +4,13 @@ from typing import override
 
 from snektest import (
     AssertionFailure,
-    Param,
     assert_eq,
     assert_in,
     assert_is,
     assert_lt,
     assert_not_in,
     assert_raises,
+    cases,
     test,
 )
 
@@ -195,16 +195,7 @@ def test_unknown_dictionary_keys_do_not_run_more_user_code() -> None:
     )
 
 
-@test(
-    [
-        Param("long-string", name="long-string"),
-        Param("multiline", name="multiline"),
-        Param("deep", name="deep"),
-        Param("wide", name="wide"),
-        Param("mapping", name="mapping"),
-    ],
-    mark="fast",
-)
+@cases(mark="fast")
 def test_explanation_limits_are_explicit_and_bounded(kind: str) -> None:
     actual: object
     expected: object
@@ -233,6 +224,13 @@ def test_explanation_limits_are_explicit_and_bounded(kind: str) -> None:
 
     assert_in("truncated", str(caught.exception))
     assert_lt(len(str(caught.exception)), 8001)
+
+
+test_explanation_limits_are_explicit_and_bounded.case("long-string", "long-string")
+test_explanation_limits_are_explicit_and_bounded.case("multiline", "multiline")
+test_explanation_limits_are_explicit_and_bounded.case("deep", "deep")
+test_explanation_limits_are_explicit_and_bounded.case("wide", "wide")
+test_explanation_limits_are_explicit_and_bounded.case("mapping", "mapping")
 
 
 @test(mark="fast")
@@ -287,10 +285,7 @@ def test_passing_comparisons_do_not_inspect_values_and_custom_messages_stay_exac
     assert_eq(str(empty_message.exception), "1 != 2")
 
 
-@test(
-    [Param(ValueError, name="error"), Param(KeyboardInterrupt, name="interrupt")],
-    mark="fast",
-)
+@cases(mark="fast")
 def test_original_comparison_errors_and_interruptions_propagate(
     error_type: type[BaseException],
 ) -> None:
@@ -305,3 +300,9 @@ def test_original_comparison_errors_and_interruptions_propagate(
     with assert_raises(error_type) as caught:
         assert_eq(BrokenComparison(), None)
     assert_is(caught.exception, error)
+
+
+test_original_comparison_errors_and_interruptions_propagate.case("error", ValueError)
+test_original_comparison_errors_and_interruptions_propagate.case(
+    "interrupt", KeyboardInterrupt
+)

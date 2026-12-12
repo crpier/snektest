@@ -203,12 +203,13 @@ def test_collect_tests_from_file_filters_function_and_params() -> None:
         test_file = Path(tmp) / "test_collection_generated_params.py"
         _ = test_file.write_text(
             """
-from snektest import test
-from snektest.models import Param
+from snektest import cases, test
 
-@test([Param(1, 'one')])
+@cases
 def test_param(x: int) -> None:
     _ = x
+
+test_param.case("one", 1)
 
 @test()
 def test_other() -> None:

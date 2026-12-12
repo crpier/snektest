@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 from textwrap import dedent
 from typing import Any
 
-from snektest import Param, assert_eq, assert_false, assert_raises, test
+from snektest import assert_eq, assert_false, assert_raises, cases, test
 from snektest.execution import run_tests
 from snektest.models import TestCase, TestName
 from snektest.reporting import NullRunReporter
@@ -20,7 +20,7 @@ def _run_descendants(owner: str, depth: int, workers: str) -> dict[str, Any]:
             dedent(f"""\
             import asyncio
             from collections.abc import AsyncGenerator
-            from snektest import assert_true, fixture, load_fixture, test
+            from snektest import assert_true, fixture, test
 
             children: list[asyncio.Task[object]] = []
 
@@ -40,7 +40,7 @@ def _run_descendants(owner: str, depth: int, workers: str) -> dict[str, Any]:
             @test(mark="fast")
             async def test_original() -> None:
                 if {owner!r} == "fixture":
-                    _ = await load_fixture(resource())
+                    _ = await resource()
                 else:
                     children.append(asyncio.create_task(child({depth})))
                     await asyncio.sleep(0)
@@ -57,15 +57,7 @@ def _run_descendants(owner: str, depth: int, workers: str) -> dict[str, Any]:
         )
 
 
-@test(
-    [Param("test", "test"), Param("fixture", "fixture")],
-    [
-        Param((depth, workers), f"{depth}-{workers or 'local'}")
-        for depth in (1, 4, -1)
-        for workers in ("", "1")
-    ],
-    mark="slow",
-)
+@cases(mark="slow")
 async def test_cleanup_reaps_owned_descendants(
     owner: str, case: tuple[int, str]
 ) -> None:
@@ -79,6 +71,14 @@ async def test_cleanup_reaps_owned_descendants(
     else:
         assert_eq(result["tests"][0]["status"], "failed")
     assert_eq(result["stderr"], "")
+
+
+for _owner in ("test", "fixture"):
+    for _depth in (1, 4, -1):
+        for _workers in ("", "1"):
+            test_cleanup_reaps_owned_descendants.case(
+                f"{_owner}-{_depth}-{_workers or 'local'}", _owner, (_depth, _workers)
+            )
 
 
 @test(mark="fast")

@@ -5,7 +5,7 @@ import re
 import subprocess
 from textwrap import dedent
 
-from snektest import load_fixture, test
+from snektest import test
 from snektest.assertions import assert_eq, assert_in
 from testutils.fixtures import tmp_dir_fixture
 from testutils.helpers import create_test_file
@@ -23,7 +23,7 @@ def test_breakpoint_works_without_s_flag() -> None:
     proxy detects the read and automatically disables output capture,
     allowing pdb to function properly.
     """
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
 
     test_file = create_test_file(
         tmp_dir,
@@ -77,7 +77,7 @@ def test_breakpoint_can_inspect_variables() -> None:
 
     This verifies that pdb is actually working and we can see variable values.
     """
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
 
     test_file = create_test_file(
         tmp_dir,

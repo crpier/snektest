@@ -3,26 +3,23 @@
 lazy import json
 lazy import subprocess
 lazy import sys
+lazy from itertools import product
 lazy from textwrap import dedent
 lazy from typing import Literal
 
 lazy from snektest import (
-    Param,
     assert_eq,
     assert_in,
+    cases,
     temporary_directory,
-    test,
 )
 lazy from testutils.helpers import create_test_file
 
-_BACKENDS: list[Param[Literal["asyncio", "trio"]]] = [
-    Param(value="asyncio", name="asyncio"),
-    Param(value="trio", name="trio"),
-]
-_WORKERS = [Param(value=None, name="local"), Param(value=2, name="workers")]
+_BACKENDS: tuple[Literal["asyncio", "trio"], ...] = ("asyncio", "trio")
+_WORKERS: tuple[tuple[str, int | None], ...] = (("local", None), ("workers", 2))
 
 
-@test(_BACKENDS, _WORKERS, mark="slow")
+@cases(mark="slow")
 def test_async_controls_and_shrunk_failure_notes(
     backend: Literal["asyncio", "trio"], workers: int | None
 ) -> None:
@@ -99,7 +96,13 @@ def test_async_controls_and_shrunk_failure_notes(
     assert_in("data=data(...)", console.stdout)
 
 
-@test(_BACKENDS, mark="slow")
+for backend, (workers_id, workers) in product(_BACKENDS, _WORKERS):
+    test_async_controls_and_shrunk_failure_notes.case(
+        f"{backend}-{workers_id}", backend, workers
+    )
+
+
+@cases(mark="slow")
 def test_hypothesis_context_is_absent_from_unrelated_embedding_tasks(
     backend: Literal["asyncio", "trio"],
 ) -> None:
@@ -162,7 +165,13 @@ def test_hypothesis_context_is_absent_from_unrelated_embedding_tasks(
     assert_eq(completed.stdout, "")
 
 
-@test(_BACKENDS, mark="slow")
+for backend in _BACKENDS:
+    test_hypothesis_context_is_absent_from_unrelated_embedding_tasks.case(
+        backend, backend
+    )
+
+
+@cases(mark="slow")
 def test_cancelled_examples_keep_context_through_finalizers_and_restore_it(
     backend: Literal["asyncio", "trio"],
 ) -> None:
@@ -229,7 +238,13 @@ def test_cancelled_examples_keep_context_through_finalizers_and_restore_it(
     assert_eq((directory / "worker-cleanup").exists(), True)
 
 
-@test(_BACKENDS, mark="slow")
+for backend in _BACKENDS:
+    test_cancelled_examples_keep_context_through_finalizers_and_restore_it.case(
+        backend, backend
+    )
+
+
+@cases(mark="slow")
 def test_context_bridge_preserves_native_tasks_scopes_and_thrown_exceptions(
     backend: Literal["asyncio", "trio"],
 ) -> None:
@@ -243,7 +258,7 @@ def test_context_bridge_preserves_native_tasks_scopes_and_thrown_exceptions(
         from hypothesis import currently_in_test_context, note, settings, strategies as st
         from hypothesis.control import cleanup
         from hypothesis.reporting import report, with_reporter
-        from snektest import assert_eq, assert_false, assert_true, fixture, load_fixture, test_hypothesis
+        from snektest import assert_eq, assert_false, assert_true, fixture, test_hypothesis
         context: ContextVar[int] = ContextVar("body", default=0)
         started: list[int] = []
         cleaned: list[int] = []
@@ -265,7 +280,7 @@ def test_context_bridge_preserves_native_tasks_scopes_and_thrown_exceptions(
         async def test_native(value: int) -> None:
             token = context.set(23)
             try:
-                assert_eq(await load_fixture(resource()), 42)
+                assert_eq(await resource(), 42)
                 started.append(value)
                 cleanup(lambda: cleaned.append(value))
                 with anyio.CancelScope():
@@ -306,3 +321,9 @@ def test_context_bridge_preserves_native_tasks_scopes_and_thrown_exceptions(
     assert_eq(completed.returncode, 0, msg=completed.stdout + completed.stderr)
     assert_eq(completed.stderr, "")
     assert_eq(json.loads(completed.stdout)["passed"], 1)
+
+
+for backend in _BACKENDS:
+    test_context_bridge_preserves_native_tasks_scopes_and_thrown_exceptions.case(
+        backend, backend
+    )

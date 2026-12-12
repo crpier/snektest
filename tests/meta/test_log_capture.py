@@ -3,16 +3,12 @@
 import json
 from textwrap import dedent
 
-from snektest import Param, assert_eq, assert_not_in, load_fixture, test
+from snektest import assert_eq, assert_not_in, cases
 from testutils.fixtures import tmp_dir_fixture
 from testutils.helpers import create_test_file, run_test_subprocess
 
 
-@test(
-    [Param(None, name="local"), Param(1, name="worker")],
-    [Param("sync", name="sync-fixture"), Param("async", name="async-fixture")],
-    mark="slow",
-)
+@cases(mark="slow")
 def test_capture_spans_async_body_and_fixture_teardown_without_result_attachment(
     workers: int | None,
     fixture_kind: str,
@@ -20,14 +16,14 @@ def test_capture_spans_async_body_and_fixture_teardown_without_result_attachment
     prefix = "async " if fixture_kind == "async" else ""
     generator = "AsyncGenerator" if fixture_kind == "async" else "Generator"
     await_load = "await " if fixture_kind == "async" else ""
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     path = create_test_file(
         directory,
         dedent(f"""
         import asyncio
         import logging
         from collections.abc import {generator}
-        from snektest import LogCapture, assert_eq, capture_logs, fixture, load_fixture, test
+        from snektest import LogCapture, assert_eq, capture_logs, fixture, test
 
         logger = logging.getLogger("capture_integration")
 
@@ -43,7 +39,7 @@ def test_capture_spans_async_body_and_fixture_teardown_without_result_attachment
 
         @test(mark="medium")
         async def body() -> None:
-            logs = {await_load}load_fixture(captured())
+            logs = {await_load}captured()
             await asyncio.to_thread(logger.info, "captured only locally")
             assert_eq(logs.messages, ("captured only locally",))
         """),
@@ -56,11 +52,25 @@ def test_capture_spans_async_body_and_fixture_teardown_without_result_attachment
     assert_not_in("captured only locally", json.dumps(result))
 
 
-@test([Param(None, name="local"), Param(1, name="worker")], mark="slow")
+test_capture_spans_async_body_and_fixture_teardown_without_result_attachment.case(
+    "local-sync-fixture", None, "sync"
+)
+test_capture_spans_async_body_and_fixture_teardown_without_result_attachment.case(
+    "local-async-fixture", None, "async"
+)
+test_capture_spans_async_body_and_fixture_teardown_without_result_attachment.case(
+    "worker-sync-fixture", 1, "sync"
+)
+test_capture_spans_async_body_and_fixture_teardown_without_result_attachment.case(
+    "worker-async-fixture", 1, "async"
+)
+
+
+@cases(mark="slow")
 def test_async_body_timeout_restores_logging_before_the_next_test(
     workers: int | None,
 ) -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     path = create_test_file(
         directory,
         dedent("""
@@ -91,3 +101,7 @@ def test_async_body_timeout_restores_logging_before_the_next_test(
     assert_eq(result["errors"], 1)
     assert_eq(result["passed"], 1)
     assert_eq(result["tests"][0]["exception"]["type"], "TestTimeoutError")
+
+
+test_async_body_timeout_restores_logging_before_the_next_test.case("local", None)
+test_async_body_timeout_restores_logging_before_the_next_test.case("worker", 1)

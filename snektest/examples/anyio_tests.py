@@ -21,7 +21,7 @@ lazy import anyio.lowlevel
 lazy from anyio.abc import ObjectReceiveStream, ObjectSendStream
 lazy from anyio.to_thread import run_sync
 
-lazy from snektest import assert_eq, fixture, load_fixture, test
+lazy from snektest import assert_eq, fixture, test
 
 
 @fixture
@@ -47,7 +47,7 @@ async def uppercase_service() -> AsyncGenerator[
 
 @test(mark="medium")
 async def test_anyio_fixture_operations() -> None:
-    requests, replies = await load_fixture(uppercase_service())
+    requests, replies = await uppercase_service()
     await requests.send("ready")
     assert_eq(await replies.receive(), "READY")
 

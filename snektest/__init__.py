@@ -1,11 +1,7 @@
 """Supported top-level interface for authoring and integrating snektest tests."""
 
 lazy from snektest._version import __version__ as __version__
-lazy from snektest.annotations import (
-    AsyncFixture,
-    Fixture,
-    Scope,
-)
+lazy from snektest.annotations import Scope
 lazy from snektest.assertions import (
     assert_eq,
     assert_false,
@@ -29,21 +25,13 @@ lazy from snektest.assertions import (
     fail,
 )
 lazy from snektest.benchmark import assert_benchmark
-lazy from snektest.decorators import (
-    Marker,
-    fixture,
-    load_fixture,
-    skip,
-    test,
-    test_hypothesis,
-    xfail,
-)
+lazy from snektest.declarations import cases, test
+lazy from snektest.decorators import Marker, fixture, skip, test_hypothesis, xfail
 lazy from snektest.log_capture import LogCapture, capture_logs
 lazy from snektest.models import AssertionFailure as AssertionFailure
 lazy from snektest.models import BadRequestError as BadRequestError
 lazy from snektest.models import CollectionError as CollectionError
 lazy from snektest.models import FixtureError as FixtureError
-lazy from snektest.models import Param as Param
 lazy from snektest.models import SnektestError as SnektestError
 lazy from snektest.models import TestTimeoutError as TestTimeoutError
 lazy from snektest.schema import (
@@ -63,16 +51,13 @@ lazy from snektest.type_contracts import assert_type_error, test_typing
 
 __all__ = [
     "AssertionFailure",
-    "AsyncFixture",
     "BadRequestError",
     "CollectionError",
-    "Fixture",
     "FixtureError",
     "GraphQLFilter",
     "GraphQLOperationSelector",
     "LogCapture",
     "Marker",
-    "Param",
     "SchemaAuthProvider",
     "SchemaCheck",
     "SchemaFilter",
@@ -104,9 +89,9 @@ __all__ = [
     "assert_true",
     "assert_type_error",
     "capture_logs",
+    "cases",
     "fail",
     "fixture",
-    "load_fixture",
     "skip",
     "temporary_directory",
     "test",

@@ -1,9 +1,10 @@
 """Meta tests for running Hypothesis-based tests via snektest."""
 
 import asyncio
+from itertools import product
 from textwrap import dedent
 
-from snektest import Param, assert_in, load_fixture, test
+from snektest import assert_in, cases, test
 from snektest.assertions import assert_eq
 from testutils.fixtures import tmp_dir_fixture
 from testutils.helpers import create_test_file, run_test_subprocess
@@ -11,7 +12,7 @@ from testutils.helpers import create_test_file, run_test_subprocess
 
 @test()
 async def test_hypothesis_sync_test_passes() -> None:
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
 
     test_file = create_test_file(
         tmp_dir,
@@ -41,7 +42,7 @@ async def test_hypothesis_sync_test_passes() -> None:
 
 @test()
 async def test_hypothesis_async_test_passes() -> None:
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
 
     test_file = create_test_file(
         tmp_dir,
@@ -72,7 +73,7 @@ async def test_hypothesis_async_test_passes() -> None:
 @test()
 async def test_async_hypothesis_timeout_exits_promptly() -> None:
     """A timed-out async example cannot leave its worker thread blocked."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
 
     test_file = create_test_file(
         tmp_dir,
@@ -112,7 +113,7 @@ async def test_async_hypothesis_timeout_exits_promptly() -> None:
 @test()
 async def test_async_hypothesis_cancellation_exits_promptly() -> None:
     """Cancellation reaches the worker instead of blocking its handoff."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
 
     test_file = create_test_file(
         tmp_dir,
@@ -147,7 +148,7 @@ async def test_async_hypothesis_cancellation_exits_promptly() -> None:
 @test()
 async def test_async_hypothesis_framework_error_exits_promptly() -> None:
     """Catchable framework errors still release the Hypothesis worker."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
 
     test_file = create_test_file(
         tmp_dir,
@@ -177,7 +178,7 @@ async def test_async_hypothesis_framework_error_exits_promptly() -> None:
 
 @test()
 async def test_hypothesis_failure_counts_as_failed() -> None:
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
 
     test_file = create_test_file(
         tmp_dir,
@@ -207,7 +208,7 @@ async def test_hypothesis_failure_counts_as_failed() -> None:
 
 @test()
 async def test_hypothesis_marked_test_filters_with_cli_mark() -> None:
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
 
     test_file = create_test_file(
         tmp_dir,
@@ -243,16 +244,12 @@ async def test_hypothesis_marked_test_filters_with_cli_mark() -> None:
     assert_eq(payload["returncode"], 0)
 
 
-@test(
-    [Param(mode, mode) for mode in ("once", "forever", "finalizer")],
-    [Param((), "local"), Param(("--workers", "1"), "worker")],
-    mark="slow",
-)
+@cases(mark="slow")
 async def test_resistant_hypothesis_example_cleanup_is_bounded(
     mode: str, arguments: tuple[str, ...]
 ) -> None:
     """Suspended resistant examples cannot leave the executor handoff blocked."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
     test_file = await asyncio.to_thread(
         create_test_file,
         tmp_dir,
@@ -261,7 +258,7 @@ async def test_resistant_hypothesis_example_cleanup_is_bounded(
             from collections.abc import Generator
             from hypothesis import settings
             from hypothesis.strategies import just
-            from snektest import FixtureError, fixture, load_fixture, test, test_hypothesis
+            from snektest import FixtureError, fixture, test, test_hypothesis
 
             @fixture
             def resource() -> Generator[None]:
@@ -271,7 +268,7 @@ async def test_resistant_hypothesis_example_cleanup_is_bounded(
             @settings(max_examples=1, deadline=None, database=None)
             @test_hypothesis(just(1), mark="fast")
             async def test_property(value: int) -> None:
-                _ = load_fixture(resource())
+                _ = resource()
                 try:
                     try:
                         await asyncio.Event().wait()
@@ -312,3 +309,11 @@ async def test_resistant_hypothesis_example_cleanup_is_bounded(
         background = result["tests"][0]["background_failures"][0]
         assert_eq(background["origin"], "task_cleanup")
         assert_in("example finalizer failed", background["exception"]["message"])
+
+
+for mode, (arguments_id, arguments) in product(
+    ("once", "forever", "finalizer"), (("local", ()), ("worker", ("--workers", "1")))
+):
+    test_resistant_hypothesis_example_cleanup_is_bounded.case(
+        f"{mode}-{arguments_id}", mode, arguments
+    )

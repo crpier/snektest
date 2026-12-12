@@ -9,7 +9,6 @@ lazy from snektest import (
     assert_eq,
     capture_logs,
     fixture,
-    load_fixture,
     test,
 )
 
@@ -37,7 +36,7 @@ async def captured_lifecycle() -> AsyncGenerator[LogCapture]:
 
 @test(mark="fast")
 async def test_async_fixture_logging() -> None:
-    logs = await load_fixture(captured_lifecycle())
+    logs = await captured_lifecycle()
     await asyncio.sleep(0)
     logging.getLogger("example.lifecycle").info("async body")
     assert_eq(logs.messages, ("async body",))

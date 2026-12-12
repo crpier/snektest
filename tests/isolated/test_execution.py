@@ -12,7 +12,6 @@ from snektest import (
     assert_raises,
     fail,
     fixture,
-    load_fixture,
     test,
 )
 from snektest.execution import execute_test, run_tests
@@ -188,7 +187,7 @@ async def test_debug_fixture_teardown_branch() -> None:
         raise RuntimeError(msg)
 
     def test_body() -> None:
-        _ = load_fixture(fix())
+        _ = fix()
 
     name = TestName(file_path=Path("x.py"), func_name="t", params_part="")
 
@@ -212,7 +211,7 @@ async def test_debug_session_teardown_branch_and_output() -> None:
         raise RuntimeError(msg)
 
     def test_body() -> None:
-        _ = load_fixture(sess())
+        _ = sess()
 
     name = TestName(file_path=Path("x.py"), func_name="t", params_part="")
 
@@ -332,7 +331,7 @@ async def test_timed_out_test_still_runs_function_teardown() -> None:
         torn_down.append(True)
 
     async def hangs() -> None:
-        _ = load_fixture(resource())
+        _ = resource()
         await asyncio.sleep(10)
 
     name = TestName(file_path=Path("x.py"), func_name="hangs", params_part="")

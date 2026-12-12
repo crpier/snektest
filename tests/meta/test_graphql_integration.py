@@ -9,16 +9,15 @@ from typing import Literal
 from graphql import build_schema, introspection_from_schema
 
 from snektest import (
-    Param,
     assert_eq,
     assert_in,
     assert_not_in,
-    load_fixture,
+    cases,
+    temporary_directory,
     test,
     test_graphql,
 )
 from snektest.utils import get_test_function_params
-from testutils.fixtures import tmp_dir_fixture
 from testutils.helpers import create_test_file, run_test_subprocess
 
 
@@ -112,7 +111,7 @@ def _write_contract(  # noqa: PLR0913
             {support_code.replace(chr(10), chr(10) + "            ")}
 
             @settings(max_examples=3, phases=[Phase.generate, Phase.shrink], database=None, deadline=None)
-            @test_graphql({str(schema_path)!r}, url=endpoint(), {decorator_arguments} mark="slow")
+            @test_graphql({str(schema_path)!r}, url=endpoint, {decorator_arguments} mark="slow")
             async def test_contract() -> None:
                 raise RuntimeError("metadata-only body must not execute")
             """
@@ -121,20 +120,18 @@ def _write_contract(  # noqa: PLR0913
     )
 
 
-@test(
-    [Param(value=(), name="local"), Param(value=("--workers", "1"), name="worker")],
-    [
-        Param[Literal["sdl", "raw", "wrapped"]](value="sdl", name="sdl"),
-        Param[Literal["sdl", "raw", "wrapped"]](value="raw", name="raw"),
-        Param[Literal["sdl", "raw", "wrapped"]](value="wrapped", name="wrapped"),
-    ],
-    mark="slow",
+_EXECUTION_MODES: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("local", ()),
+    ("worker", ("--workers", "1")),
 )
+
+
+@cases(mark="slow")
 async def test_graphql_query_passes(
     worker_args: tuple[str, ...], schema_format: Literal["sdl", "raw", "wrapped"]
 ) -> None:
     """Generated queries use the fixture endpoint without running mutations."""
-    directory = load_fixture(tmp_dir_fixture())
+    directory = temporary_directory()
     test_file = await asyncio.to_thread(
         _write_contract, directory, fails=False, schema_format=schema_format
     )
@@ -148,10 +145,16 @@ async def test_graphql_query_passes(
     assert_eq(result["tests"][0]["name"], f"{test_file}::test_contract[Query.greeting]")
 
 
+for _mode, _worker_args in _EXECUTION_MODES:
+    test_graphql_query_passes.case(f"{_mode}-sdl", _worker_args, "sdl")
+    test_graphql_query_passes.case(f"{_mode}-raw", _worker_args, "raw")
+    test_graphql_query_passes.case(f"{_mode}-wrapped", _worker_args, "wrapped")
+
+
 @test(mark="slow")
 async def test_graphql_error_is_attributed() -> None:
     """HTTP 200 resolver failures retain the root field and minimized query."""
-    directory = load_fixture(tmp_dir_fixture())
+    directory = temporary_directory()
     test_file = await asyncio.to_thread(_write_contract, directory, fails=True)
 
     result = await asyncio.to_thread(run_test_subprocess, test_file, timeout=15)
@@ -164,21 +167,10 @@ async def test_graphql_error_is_attributed() -> None:
     assert_in('greeting(name: "")', message)
 
 
-@test(
-    [
-        Param(
-            value='{"data": {"greeting": null}, "errors": [{"message": "partial failure", "path": ["greeting"]}]}',
-            name="partial-data",
-        ),
-        Param(value='{"errors": [{"message": "invalid query"}]}', name="request-error"),
-        Param(value="[]", name="non-object"),
-        Param(value="not json", name="malformed-json"),
-    ],
-    mark="slow",
-)
+@cases(mark="slow")
 async def test_graphql_bad_response_fails(response_body: str) -> None:
     """HTTP 200 does not hide GraphQL errors or malformed response documents."""
-    directory = load_fixture(tmp_dir_fixture())
+    directory = temporary_directory()
     test_file = await asyncio.to_thread(
         _write_contract, directory, fails=False, response_body=response_body
     )
@@ -189,10 +181,21 @@ async def test_graphql_bad_response_fails(response_body: str) -> None:
     assert_eq(result["errors"], 0)
 
 
+test_graphql_bad_response_fails.case(
+    "partial-data",
+    '{"data": {"greeting": null}, "errors": [{"message": "partial failure", "path": ["greeting"]}]}',
+)
+test_graphql_bad_response_fails.case(
+    "request-error", '{"errors": [{"message": "invalid query"}]}'
+)
+test_graphql_bad_response_fails.case("non-object", "[]")
+test_graphql_bad_response_fails.case("malformed-json", "not json")
+
+
 @test(mark="medium")
 async def test_graphql_collects_custom_query_root() -> None:
     """Every custom query root field is selected, but writes and streams are not."""
-    directory = load_fixture(tmp_dir_fixture())
+    directory = temporary_directory()
     schema_path = directory / "custom.graphql"
     _ = await asyncio.to_thread(
         schema_path.write_text,
@@ -213,24 +216,12 @@ async def test_graphql_collects_custom_query_root() -> None:
     assert_eq(list(get_test_function_params(contract)), ["Read.first", "Read.second"])
 
 
-@test(
-    [
-        Param(
-            value='headers={"Authorization": "Bearer graphql-test-secret"},',
-            name="literal",
-        ),
-        Param(value="headers=sync_headers(),", name="sync-fixture"),
-        Param(value="headers=async_headers(),", name="async-fixture"),
-        Param(value="auth=TokenAuth,", name="native-auth"),
-    ],
-    [Param(value=(), name="local"), Param(value=("--workers", "1"), name="worker")],
-    mark="slow",
-)
+@cases(mark="slow")
 async def test_graphql_authenticated_request(
     decorator_arguments: str, worker_args: tuple[str, ...]
 ) -> None:
     """Authentication reaches the HTTP server through each supported mechanism."""
-    directory = load_fixture(tmp_dir_fixture())
+    directory = temporary_directory()
     test_file = await asyncio.to_thread(
         _write_contract,
         directory,
@@ -265,19 +256,24 @@ async def test_graphql_authenticated_request(
     assert_eq(result["errors"], 0)
 
 
-@test(
-    [
-        Param(
-            value='headers={"Authorization": "Bearer graphql-test-secret"},',
-            name="headers",
-        ),
-        Param(value="auth=TokenAuth,", name="native-auth"),
-    ],
-    mark="slow",
-)
+_LITERAL_HEADERS = 'headers={"Authorization": "Bearer graphql-test-secret"},'
+
+for _auth_name, _auth in (
+    ("literal", _LITERAL_HEADERS),
+    ("sync-fixture", "headers=sync_headers,"),
+    ("async-fixture", "headers=async_headers,"),
+    ("native-auth", "auth=TokenAuth,"),
+):
+    for _mode, _worker_args in _EXECUTION_MODES:
+        test_graphql_authenticated_request.case(
+            f"{_auth_name}-{_mode}", _auth, _worker_args
+        )
+
+
+@cases(mark="slow")
 async def test_graphql_custom_check_failure(authentication: str) -> None:
     """Native checks become attributed failures without reproducing auth headers."""
-    directory = load_fixture(tmp_dir_fixture())
+    directory = temporary_directory()
     test_file = await asyncio.to_thread(
         _write_contract,
         directory,
@@ -308,10 +304,14 @@ async def test_graphql_custom_check_failure(authentication: str) -> None:
     assert_not_in("graphql-test-secret", str(result["tests"][0]["exception"]))
 
 
+test_graphql_custom_check_failure.case("headers", _LITERAL_HEADERS)
+test_graphql_custom_check_failure.case("native-auth", "auth=TokenAuth,")
+
+
 @test(mark="slow")
 async def test_graphql_custom_check_preserves_defaults() -> None:
     """A passing custom check cannot mask GraphQL resolver errors."""
-    directory = load_fixture(tmp_dir_fixture())
+    directory = temporary_directory()
     test_file = await asyncio.to_thread(
         _write_contract,
         directory,
@@ -333,7 +333,7 @@ async def test_graphql_custom_check_preserves_defaults() -> None:
 @test(mark="slow")
 async def test_graphql_custom_check_exception_is_error() -> None:
     """Programming errors in a check are not mislabeled contract failures."""
-    directory = load_fixture(tmp_dir_fixture())
+    directory = temporary_directory()
     test_file = await asyncio.to_thread(
         _write_contract,
         directory,
@@ -352,13 +352,10 @@ async def test_graphql_custom_check_exception_is_error() -> None:
     assert_in("broken check configuration", result["tests"][0]["exception"]["message"])
 
 
-@test(
-    [Param(value=(), name="local"), Param(value=("--workers", "1"), name="worker")],
-    mark="slow",
-)
+@cases(mark="slow")
 async def test_graphql_mutation_executes(worker_args: tuple[str, ...]) -> None:
     """An opted-in mutation runs over HTTP and supports its exact CLI selector."""
-    directory = load_fixture(tmp_dir_fixture())
+    directory = temporary_directory()
     test_file = await asyncio.to_thread(
         _write_contract,
         directory,
@@ -379,19 +376,14 @@ async def test_graphql_mutation_executes(worker_args: tuple[str, ...]) -> None:
     assert_eq(result["tests"][0]["name"], selector)
 
 
-@test(
-    [
-        Param(value="/", name="root"),
-        Param(
-            value="/api%20gateway/graphql?tenant=blue&tenant=green",
-            name="encoded-path-query",
-        ),
-    ],
-    mark="slow",
-)
+for _mode, _worker_args in _EXECUTION_MODES:
+    test_graphql_mutation_executes.case(_mode, _worker_args)
+
+
+@cases(mark="slow")
 async def test_graphql_preserves_endpoint(endpoint_path: str) -> None:
     """The complete endpoint includes escaped path segments and repeated query keys."""
-    directory = load_fixture(tmp_dir_fixture())
+    directory = temporary_directory()
     test_file = await asyncio.to_thread(
         _write_contract, directory, fails=False, endpoint_path=endpoint_path
     )
@@ -402,16 +394,16 @@ async def test_graphql_preserves_endpoint(endpoint_path: str) -> None:
     assert_eq(result["errors"], 0)
 
 
-@test(
-    [
-        Param(value="disconnect", name="disconnect"),
-        Param(value="timeout", name="request-timeout"),
-    ],
-    mark="slow",
+test_graphql_preserves_endpoint.case("root", "/")
+test_graphql_preserves_endpoint.case(
+    "encoded-path-query", "/api%20gateway/graphql?tenant=blue&tenant=green"
 )
+
+
+@cases(mark="slow")
 async def test_graphql_transport_failure_is_error(response_mode: str) -> None:
     """A disconnected or silent server is an error, not a contract violation."""
-    directory = load_fixture(tmp_dir_fixture())
+    directory = temporary_directory()
     test_file = await asyncio.to_thread(
         _write_contract,
         directory,
@@ -430,10 +422,14 @@ async def test_graphql_transport_failure_is_error(response_mode: str) -> None:
     )
 
 
+test_graphql_transport_failure_is_error.case("disconnect", "disconnect")
+test_graphql_transport_failure_is_error.case("request-timeout", "timeout")
+
+
 @test(mark="slow")
 async def test_graphql_http_server_error_fails() -> None:
     """A GraphQL data object cannot hide an HTTP 500 response."""
-    directory = load_fixture(tmp_dir_fixture())
+    directory = temporary_directory()
     test_file = await asyncio.to_thread(
         _write_contract, directory, fails=False, response_mode="server-error"
     )

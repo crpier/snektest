@@ -3,11 +3,12 @@
 import asyncio
 import subprocess
 import sys
+from itertools import product
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from textwrap import dedent
 
-from snektest import Param, assert_eq, test
+from snektest import assert_eq, cases
 
 
 def _run_cancelled_cleanup(
@@ -20,7 +21,7 @@ def _run_cancelled_cleanup(
             import asyncio
             from collections.abc import AsyncGenerator, Generator
             from pathlib import Path
-            from snektest import assert_eq, assert_raises, fixture, load_fixture, test
+            from snektest import assert_eq, assert_raises, fixture, test
             from snektest.execution import run_tests
             from snektest.models import TestCase, TestName
             from snektest.reporting import NullRunReporter
@@ -64,9 +65,9 @@ def _run_cancelled_cleanup(
 
             @test(mark="fast")
             async def body() -> None:
-                _ = load_fixture(root())
-                _ = load_fixture(older())
-                _ = await load_fixture(newer())
+                _ = root()
+                _ = older()
+                _ = await newer()
                 children.append(asyncio.create_task(child()))
                 await asyncio.sleep(0)
 
@@ -101,17 +102,14 @@ def _run_cancelled_cleanup(
         )
 
 
-@test(
-    [
-        Param("function", "function"),
-        Param("session", "session"),
-        Param("run", "run"),
-        Param("tasks", "tasks"),
-    ],
-    [Param(1, "once"), Param(2, "repeated")],
-    mark="slow",
-)
+@cases(mark="slow")
 async def test_cancellation_during_cleanup(scope: str, requests: int) -> None:
     """All established fixtures and owned tasks finish before cancellation escapes."""
     completed = await asyncio.to_thread(_run_cancelled_cleanup, scope, requests)
     assert_eq((completed.returncode, completed.stdout, completed.stderr), (0, "", ""))
+
+
+for scope, (requests_id, requests) in product(
+    ("function", "session", "run", "tasks"), (("once", 1), ("repeated", 2))
+):
+    test_cancellation_during_cleanup.case(f"{scope}-{requests_id}", scope, requests)

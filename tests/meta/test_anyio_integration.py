@@ -5,16 +5,16 @@ import subprocess
 import sys
 from textwrap import dedent
 
-from snektest import Param, assert_eq, assert_in, load_fixture, test
+from snektest import assert_eq, assert_in, cases, test
 from testutils.fixtures import tmp_dir_fixture
 from testutils.helpers import create_test_file, run_test_subprocess
 
 
-@test([Param(value=None, name="local"), Param(value=1, name="worker")], mark="slow")
+@cases(mark="slow")
 def test_completed_anyio_offload_does_not_leak_its_idle_pool_worker(
     workers: int | None,
 ) -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     path = create_test_file(
         directory,
         dedent("""
@@ -35,11 +35,15 @@ def test_completed_anyio_offload_does_not_leak_its_idle_pool_worker(
     assert_eq(result["tests"][0].get("background_failures", []), [])
 
 
-@test([Param(value=None, name="local"), Param(value=1, name="worker")], mark="slow")
+test_completed_anyio_offload_does_not_leak_its_idle_pool_worker.case("local", None)
+test_completed_anyio_offload_does_not_leak_its_idle_pool_worker.case("worker", 1)
+
+
+@cases(mark="slow")
 def test_an_idle_anyio_worker_is_recognized_even_after_renaming(
     workers: int | None,
 ) -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     path = create_test_file(
         directory,
         dedent("""
@@ -61,9 +65,13 @@ def test_an_idle_anyio_worker_is_recognized_even_after_renaming(
     assert_eq(result["returncode"], 0, msg=result["stdout"] + result["stderr"])
 
 
-@test([Param(value=None, name="local"), Param(value=1, name="worker")], mark="slow")
+test_an_idle_anyio_worker_is_recognized_even_after_renaming.case("local", None)
+test_an_idle_anyio_worker_is_recognized_even_after_renaming.case("worker", 1)
+
+
+@cases(mark="slow")
 def test_a_raw_thread_named_like_anyio_is_still_a_leak(workers: int | None) -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     path = create_test_file(
         directory,
         dedent("""
@@ -99,9 +107,13 @@ def test_a_raw_thread_named_like_anyio_is_still_a_leak(workers: int | None) -> N
     assert_eq(background[0]["label"], "AnyIO worker thread")
 
 
-@test([Param(value=None, name="local"), Param(value=1, name="worker")], mark="slow")
+test_a_raw_thread_named_like_anyio_is_still_a_leak.case("local", None)
+test_a_raw_thread_named_like_anyio_is_still_a_leak.case("worker", 1)
+
+
+@cases(mark="slow")
 def test_new_busy_abandoned_anyio_work_is_not_exempted(workers: int | None) -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     path = create_test_file(
         directory,
         dedent("""
@@ -146,17 +158,21 @@ def test_new_busy_abandoned_anyio_work_is_not_exempted(workers: int | None) -> N
     assert_eq(background[0]["origin"], "thread_leak")
 
 
-@test([Param(value=None, name="local"), Param(value=1, name="worker")], mark="slow")
+test_new_busy_abandoned_anyio_work_is_not_exempted.case("local", None)
+test_new_busy_abandoned_anyio_work_is_not_exempted.case("worker", 1)
+
+
+@cases(mark="slow")
 def test_anyio_tasks_and_offloads_work_in_tests_and_fixture_phases(
     workers: int | None,
 ) -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     path = create_test_file(
         directory,
         dedent("""
         import anyio
         from collections.abc import AsyncGenerator
-        from snektest import assert_eq, assert_not_in, assert_raises, fixture, load_fixture, test
+        from snektest import assert_eq, assert_not_in, assert_raises, fixture, test
 
         events: list[str] = []
 
@@ -186,8 +202,8 @@ def test_anyio_tasks_and_offloads_work_in_tests_and_fixture_phases(
 
         @test(mark="medium")
         async def test_operations() -> None:
-            assert_eq(await load_fixture(session()), "session")
-            assert_eq(await load_fixture(resource()), "function")
+            assert_eq(await session(), "session")
+            assert_eq(await resource(), "function")
             async with anyio.create_task_group() as group:
                 group.start_soon(append, "one")
                 group.start_soon(append, "two")
@@ -214,9 +230,13 @@ def test_anyio_tasks_and_offloads_work_in_tests_and_fixture_phases(
     assert_eq(result["session_teardown_output"], "session closed\n")
 
 
-@test([Param(value=None, name="local"), Param(value=1, name="worker")], mark="slow")
+test_anyio_tasks_and_offloads_work_in_tests_and_fixture_phases.case("local", None)
+test_anyio_tasks_and_offloads_work_in_tests_and_fixture_phases.case("worker", 1)
+
+
+@cases(mark="slow")
 def test_core_execution_does_not_import_anyio(workers: int | None) -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     path = create_test_file(
         directory,
         dedent("""
@@ -240,17 +260,21 @@ def test_core_execution_does_not_import_anyio(workers: int | None) -> None:
     assert_eq(result["passed"], 2)
 
 
-@test([Param(value=None, name="local"), Param(value=1, name="worker")], mark="slow")
+test_core_execution_does_not_import_anyio.case("local", None)
+test_core_execution_does_not_import_anyio.case("worker", 1)
+
+
+@cases(mark="slow")
 def test_task_local_anyio_scope_can_span_async_fixture_yield(
     workers: int | None,
 ) -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     path = create_test_file(
         directory,
         dedent("""
         import anyio
         from collections.abc import AsyncGenerator
-        from snektest import fixture, load_fixture, test
+        from snektest import fixture, test
 
         @fixture
         async def scoped() -> AsyncGenerator[None]:
@@ -259,7 +283,7 @@ def test_task_local_anyio_scope_can_span_async_fixture_yield(
 
         @test(mark="fast")
         async def test_supported_scope() -> None:
-            await load_fixture(scoped())
+            await scoped()
         """),
         name="test_task_local_anyio_fixture_scope",
     )
@@ -270,18 +294,25 @@ def test_task_local_anyio_scope_can_span_async_fixture_yield(
     assert_eq(result["passed"], 1)
 
 
-@test([Param(value=None, name="local"), Param(value=2, name="workers")], mark="slow")
+test_task_local_anyio_scope_can_span_async_fixture_yield.case("local", None)
+test_task_local_anyio_scope_can_span_async_fixture_yield.case("worker", 1)
+
+
+@cases(mark="slow")
 def test_anyio_console_run_succeeds(workers: int | None) -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     path = create_test_file(
         directory,
         dedent("""
         import anyio
-        from snektest import Param, assert_eq, test
+        from snektest import assert_eq, cases
 
-        @test([Param(value=i, name=str(i)) for i in range(4)], mark="medium")
+        @cases(mark="medium")
         async def test_offload(value: int) -> None:
             assert_eq(await anyio.to_thread.run_sync(lambda: value), value)
+
+        for value in range(4):
+            test_offload.case(str(value), value)
         """),
         name="test_anyio_console",
     )
@@ -297,9 +328,13 @@ def test_anyio_console_run_succeeds(workers: int | None) -> None:
     assert_in("4 passed", completed.stdout)
 
 
+test_anyio_console_run_succeeds.case("local", None)
+test_anyio_console_run_succeeds.case("workers", 2)
+
+
 @test(mark="slow")
 def test_programmatic_run_leaves_its_anyio_host_pool_usable() -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     path = create_test_file(
         directory,
         dedent("""
@@ -345,11 +380,11 @@ def test_programmatic_run_leaves_its_anyio_host_pool_usable() -> None:
     assert_eq(completed.stdout, "host pool remains usable\n")
 
 
-@test([Param(value=None, name="local"), Param(value=1, name="worker")], mark="slow")
+@cases(mark="slow")
 def test_anyio_group_errors_remain_normal_structured_errors(
     workers: int | None,
 ) -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     path = create_test_file(
         directory,
         dedent("""
@@ -375,3 +410,7 @@ def test_anyio_group_errors_remain_normal_structured_errors(
     assert_eq(error["exceptions"][0]["type"], "ValueError")
     assert_eq(error["exceptions"][0]["message"], "application failure")
     assert_eq(result["tests"][0].get("background_failures", []), [])
+
+
+test_anyio_group_errors_remain_normal_structured_errors.case("local", None)
+test_anyio_group_errors_remain_normal_structured_errors.case("worker", 1)

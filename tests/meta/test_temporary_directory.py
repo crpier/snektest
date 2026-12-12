@@ -6,23 +6,22 @@ from pathlib import Path
 from textwrap import dedent
 
 from snektest import (
-    Param,
     assert_eq,
     assert_in,
     assert_not_in,
     assert_true,
-    load_fixture,
+    cases,
     test,
 )
 from testutils.fixtures import tmp_dir_fixture
 from testutils.helpers import create_test_file, run_test_subprocess
 
 
-@test([Param(None, name="local"), Param(1, name="worker")], mark="slow")
+@cases(mark="slow")
 def test_owned_directories_are_unique_and_removed_after_success(
     workers: int | None,
 ) -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     base = directory / f"base-success-{workers}"
     base.mkdir()
     untouched = base / "caller-owned.txt"
@@ -51,9 +50,13 @@ def test_owned_directories_are_unique_and_removed_after_success(
     assert_eq(untouched.read_text(), "keep me")
 
 
-@test([Param(None, name="local"), Param(1, name="worker")], mark="slow")
+test_owned_directories_are_unique_and_removed_after_success.case("local", None)
+test_owned_directories_are_unique_and_removed_after_success.case("worker", 1)
+
+
+@cases(mark="slow")
 def test_failed_test_can_retain_and_report_owned_evidence(workers: int | None) -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     base = directory / f"base-retained-{workers}"
     base.mkdir()
     path = create_test_file(
@@ -88,11 +91,15 @@ def test_failed_test_can_retain_and_report_owned_evidence(workers: int | None) -
     )
 
 
-@test([Param(None, name="local"), Param(1, name="worker")], mark="slow")
+test_failed_test_can_retain_and_report_owned_evidence.case("local", None)
+test_failed_test_can_retain_and_report_owned_evidence.case("worker", 1)
+
+
+@cases(mark="slow")
 def test_console_reports_retained_paths_but_never_reads_their_contents(
     workers: int | None,
 ) -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     base = directory / f"base-console-{workers}"
     base.mkdir()
     path = create_test_file(
@@ -123,9 +130,13 @@ def test_console_reports_retained_paths_but_never_reads_their_contents(
     assert_not_in("sensitive-content-do-not-print", completed.stdout + completed.stderr)
 
 
-@test([Param(None, name="local"), Param(1, name="worker")], mark="slow")
+test_console_reports_retained_paths_but_never_reads_their_contents.case("local", None)
+test_console_reports_retained_paths_but_never_reads_their_contents.case("worker", 1)
+
+
+@cases(mark="slow")
 def test_console_reports_retained_paths_after_the_failure(workers: int | None) -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     base = directory / f"base-report-order-{workers}"
     base.mkdir()
     path = create_test_file(
@@ -162,16 +173,16 @@ def test_console_reports_retained_paths_after_the_failure(workers: int | None) -
         assert_not_in(str(root), before)
 
 
-@test(
-    [Param(None, name="local"), Param(1, name="worker")],
-    [Param(False, name="success"), Param(True, name="teardown-failure")],
-    mark="slow",
-)
+test_console_reports_retained_paths_after_the_failure.case("local", None)
+test_console_reports_retained_paths_after_the_failure.case("worker", 1)
+
+
+@cases(mark="slow")
 def test_session_directory_outlives_cases_and_tracks_session_teardown(
     workers: int | None,
     teardown_failure: bool,  # noqa: FBT001
 ) -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     base = directory / f"base-session-{workers}-{teardown_failure}"
     base.mkdir()
     final_statement = 'fail("server shutdown failed")' if teardown_failure else "pass"
@@ -180,7 +191,7 @@ def test_session_directory_outlives_cases_and_tracks_session_teardown(
         dedent(f"""
         from collections.abc import Generator
         from pathlib import Path
-        from snektest import assert_true, fail, fixture, load_fixture, temporary_directory, test
+        from snektest import assert_true, fail, fixture, temporary_directory, test
 
         @fixture(scope="session")
         def server() -> Generator[Path]:
@@ -192,12 +203,12 @@ def test_session_directory_outlives_cases_and_tracks_session_teardown(
 
         @test(mark="medium")
         def first() -> None:
-            root = load_fixture(server())
+            root = server()
             (root / "first").write_text("live")
 
         @test(mark="medium")
         def second() -> None:
-            root = load_fixture(server())
+            root = server()
             assert_true((root / "first").exists())
         """),
         name=f"test_session_directory_{teardown_failure}",
@@ -221,9 +232,23 @@ def test_session_directory_outlives_cases_and_tracks_session_teardown(
         assert_eq(list(base.iterdir()), [])
 
 
+test_session_directory_outlives_cases_and_tracks_session_teardown.case(
+    "local-success", None, False
+)
+test_session_directory_outlives_cases_and_tracks_session_teardown.case(
+    "local-teardown-failure", None, True
+)
+test_session_directory_outlives_cases_and_tracks_session_teardown.case(
+    "worker-success", 1, False
+)
+test_session_directory_outlives_cases_and_tracks_session_teardown.case(
+    "worker-teardown-failure", 1, True
+)
+
+
 @test(mark="slow")
 def test_invalid_policy_is_rejected_without_allocating_a_directory() -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     base = directory / "base-invalid-policy"
     base.mkdir()
     path = create_test_file(
@@ -243,30 +268,13 @@ def test_invalid_policy_is_rejected_without_allocating_a_directory() -> None:
     assert_eq(list(base.iterdir()), [])
 
 
-@test(
-    [Param(None, name="local"), Param(1, name="worker")],
-    [
-        Param(("never", "failure", "failed", False), name="cleanup-failure-default"),
-        Param(
-            ("on-failure", "expected", "passed", False), name="caught-expected-error"
-        ),
-        Param(("on-failure", "skip", "skipped", False), name="skip"),
-        Param(("on-failure", "xfail", "expected_failure", False), name="xfail"),
-        Param(("on-failure", "xpass", "unexpected_pass", True), name="xpass"),
-        Param(("on-failure", "error", "error", True), name="error"),
-        Param(("on-failure", "setup", "error", True), name="setup-error"),
-        Param(("on-failure", "teardown", "passed", True), name="teardown-error"),
-        Param(("on-failure", "leak", "failed", True), name="test-task-leak"),
-        Param(("on-failure", "thread", "error", True), name="thread-error"),
-    ],
-    mark="slow",
-)
+@cases(mark="slow")
 def test_retention_uses_final_outcomes_instead_of_consumed_exceptions(
     workers: int | None,
     scenario: tuple[str, str, str, bool],
 ) -> None:
     retention, outcome, expected_status, keep = scenario
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     base = directory / f"base-outcomes-{workers}-{outcome}"
     base.mkdir()
     body = {
@@ -278,13 +286,14 @@ def test_retention_uses_final_outcomes_instead_of_consumed_exceptions(
         "error": 'raise ValueError("application error")',
         "setup": "pass",
         "teardown": "pass",
-        "leak": "_ = asyncio.create_task(asyncio.Event().wait())",
+        "leak": "asyncio.create_task(asyncio.Event().wait())\nawait asyncio.sleep(0)",
         "thread": "worker = threading.Thread(target=broken_thread)\nworker.start()\nworker.join()",
     }[outcome]
     setup = 'raise ValueError("installation failed")' if outcome == "setup" else "pass"
-    teardown = (
-        'raise ValueError("shutdown failed")' if outcome == "teardown" else "pass"
-    )
+    teardown = {
+        "teardown": 'raise ValueError("shutdown failed")',
+        "leak": "gc.collect()",
+    }.get(outcome, "pass")
     decorator = (
         '@test(mark="medium", xfail="known issue")'
         if outcome == "xpass"
@@ -292,10 +301,11 @@ def test_retention_uses_final_outcomes_instead_of_consumed_exceptions(
     )
     source = dedent(f"""
         import asyncio
+        import gc
         import threading
         from collections.abc import Generator
         from pathlib import Path
-        from snektest import assert_raises, assert_true, fail, fixture, load_fixture, skip, temporary_directory, test, xfail
+        from snektest import assert_raises, assert_true, fail, fixture, skip, temporary_directory, test, xfail
 
         @fixture
         def resource() -> Generator[Path]:
@@ -313,7 +323,7 @@ def test_retention_uses_final_outcomes_instead_of_consumed_exceptions(
 
         {decorator}
         async def outcome() -> None:
-            _ = load_fixture(resource())
+            _ = resource()
         """)
     source += "    " + body.replace("\n", "\n    ") + "\n"
     path = create_test_file(directory, source, name=f"test_outcome_{outcome}")
@@ -333,13 +343,37 @@ def test_retention_uses_final_outcomes_instead_of_consumed_exceptions(
     assert_eq(len(list(base.iterdir())), int(keep))
     if keep:
         assert_eq(len(result["tests"][0]["retained_directories"]), 1)
+    if outcome == "leak":
+        assert_eq(
+            result["tests"][0]["exception"]["message"],
+            "async test leaked 1 pending task",
+        )
+        assert_not_in("Task was destroyed", result["stdout"] + result["stderr"])
 
 
-@test([Param(None, name="local"), Param(1, name="worker")], mark="slow")
+for _workers_id, _workers in (("local", None), ("worker", 1)):
+    for _scenario_id, _scenario in (
+        ("cleanup-failure-default", ("never", "failure", "failed", False)),
+        ("caught-expected-error", ("on-failure", "expected", "passed", False)),
+        ("skip", ("on-failure", "skip", "skipped", False)),
+        ("xfail", ("on-failure", "xfail", "expected_failure", False)),
+        ("xpass", ("on-failure", "xpass", "unexpected_pass", True)),
+        ("error", ("on-failure", "error", "error", True)),
+        ("setup-error", ("on-failure", "setup", "error", True)),
+        ("teardown-error", ("on-failure", "teardown", "passed", True)),
+        ("test-task-leak", ("on-failure", "leak", "failed", True)),
+        ("thread-error", ("on-failure", "thread", "error", True)),
+    ):
+        test_retention_uses_final_outcomes_instead_of_consumed_exceptions.case(
+            f"{_workers_id}-{_scenario_id}", _workers, _scenario
+        )
+
+
+@cases(mark="slow")
 def test_cleanup_refuses_replaced_roots_and_preserves_the_original_failure(
     workers: int | None,
 ) -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     base = directory / f"base-replacement-{workers}"
     base.mkdir()
     path = create_test_file(
@@ -373,9 +407,15 @@ def test_cleanup_refuses_replaced_roots_and_preserves_the_original_failure(
     assert_eq(len(list(base.iterdir())), 2)
 
 
+test_cleanup_refuses_replaced_roots_and_preserves_the_original_failure.case(
+    "local", None
+)
+test_cleanup_refuses_replaced_roots_and_preserves_the_original_failure.case("worker", 1)
+
+
 @test(mark="slow")
 def test_worker_session_retention_does_not_inherit_other_workers_failures() -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     base = directory / "base-worker-isolation"
     base.mkdir()
     signals = directory / "worker-signals"
@@ -386,14 +426,14 @@ def test_worker_session_retention_does_not_inherit_other_workers_failures() -> N
         import asyncio
         from collections.abc import Generator
         from pathlib import Path
-        from snektest import fail, fixture, load_fixture, temporary_directory, test
+        from snektest import fail, fixture, temporary_directory, test
 
         @fixture(scope="session")
         def server() -> Generator[Path]:
             yield temporary_directory(base={str(base)!r}, retention="on-failure")
 
         async def meet(peer: str, mine: str) -> Path:
-            root = load_fixture(server())
+            root = server()
             (root / "owner").write_text(mine)
             signals = Path({str(signals)!r})
             (signals / mine).touch()
@@ -424,7 +464,7 @@ def test_worker_session_retention_does_not_inherit_other_workers_failures() -> N
 
 @test(mark="slow")
 def test_body_interruption_finishes_resource_teardown_before_directory_policy() -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     base = directory / "base-interruption"
     base.mkdir()
     path = create_test_file(
@@ -432,7 +472,7 @@ def test_body_interruption_finishes_resource_teardown_before_directory_policy() 
         dedent(f"""
         from collections.abc import AsyncGenerator
         from pathlib import Path
-        from snektest import fixture, load_fixture, temporary_directory, test
+        from snektest import fixture, temporary_directory, test
 
         @fixture
         async def service() -> AsyncGenerator[Path]:
@@ -444,7 +484,7 @@ def test_body_interruption_finishes_resource_teardown_before_directory_policy() 
 
         @test(mark="medium")
         async def interrupted() -> None:
-            _ = await load_fixture(service())
+            _ = await service()
             raise SystemExit(37)
         """),
         name="test_directory_interruption",
@@ -458,7 +498,7 @@ def test_body_interruption_finishes_resource_teardown_before_directory_policy() 
 
 @test(mark="slow")
 def test_recursive_cleanup_allows_an_embedding_event_loop_to_progress() -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     base = directory / "base-offloop"
     base.mkdir()
     location = directory / "cleanup-location.txt"
@@ -518,13 +558,11 @@ def test_recursive_cleanup_allows_an_embedding_event_loop_to_progress() -> None:
     assert_eq(list(base.iterdir()), [])
 
 
-@test(
-    [Param("function", name="function"), Param("session", name="session")], mark="slow"
-)
+@cases(mark="slow")
 def test_repeated_cancellation_waits_for_resources_and_applies_directory_policy(
     scope: str,
 ) -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     base = directory / f"base-cancel-{scope}"
     base.mkdir()
     started, closing = directory / f"started-{scope}", directory / f"closing-{scope}"
@@ -534,7 +572,7 @@ def test_repeated_cancellation_waits_for_resources_and_applies_directory_policy(
         import asyncio
         from collections.abc import AsyncGenerator
         from pathlib import Path
-        from snektest import fixture, load_fixture, temporary_directory, test
+        from snektest import fixture, temporary_directory, test
 
         @fixture(scope={scope!r})
         async def service() -> AsyncGenerator[Path]:
@@ -549,7 +587,7 @@ def test_repeated_cancellation_waits_for_resources_and_applies_directory_policy(
 
         @test(mark="medium")
         async def waiting() -> None:
-            _ = await load_fixture(service())
+            _ = await service()
             Path({str(started)!r}).touch()
             await asyncio.Event().wait()
         """),
@@ -590,6 +628,14 @@ def test_repeated_cancellation_waits_for_resources_and_applies_directory_policy(
     assert_eq((roots[0] / "stopped").read_text(), "all resource cleanup finished")
 
 
+test_repeated_cancellation_waits_for_resources_and_applies_directory_policy.case(
+    "function", "function"
+)
+test_repeated_cancellation_waits_for_resources_and_applies_directory_policy.case(
+    "session", "session"
+)
+
+
 @test(mark="slow")
 def test_runner_ownership_is_required_and_run_fixture_scope_is_rejected() -> None:
     standalone = subprocess.run(
@@ -598,7 +644,7 @@ def test_runner_ownership_is_required_and_run_fixture_scope_is_rejected() -> Non
             "-c",
             (
                 "from snektest import FixtureError, assert_raises, temporary_directory; "
-                "\nwith assert_raises(FixtureError, match='active snektest run'):\n    temporary_directory()"
+                "\nwith assert_raises(FixtureError, match='requires an active Snektest'):\n    temporary_directory()"
             ),
         ],
         check=False,
@@ -607,13 +653,13 @@ def test_runner_ownership_is_required_and_run_fixture_scope_is_rejected() -> Non
         timeout=10,
     )
     assert_eq(standalone.returncode, 0, msg=standalone.stdout + standalone.stderr)
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     path = create_test_file(
         directory,
         dedent("""
         from collections.abc import Generator
         from pathlib import Path
-        from snektest import FixtureError, assert_raises, fixture, load_fixture, temporary_directory, test
+        from snektest import FixtureError, assert_raises, fixture, temporary_directory, test
 
         @fixture(scope="run")
         def unsupported() -> Generator[Path]:
@@ -622,7 +668,7 @@ def test_runner_ownership_is_required_and_run_fixture_scope_is_rejected() -> Non
         @test(mark="medium")
         def rejects_host_ownership() -> None:
             with assert_raises(FixtureError, match="not run fixtures"):
-                _ = load_fixture(unsupported())
+                _ = unsupported()
         """),
         name="test_rejected_run_directory",
     )
@@ -632,7 +678,7 @@ def test_runner_ownership_is_required_and_run_fixture_scope_is_rejected() -> Non
 
 @test(mark="slow")
 def test_invalid_bytes_base_is_rejected_without_allocating() -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     base = directory / "base-invalid-bytes"
     base.mkdir()
     path = create_test_file(

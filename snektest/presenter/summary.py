@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+lazy from collections.abc import Iterator
+lazy from itertools import islice
+
 lazy from rich.console import Console
 lazy from rich.text import Text
 
@@ -57,17 +60,33 @@ def _print_named_summary_entry(
     console.print(line, markup=False, soft_wrap=True)
 
 
-def _summarize_exception(exception: ExceptionDiagnostic) -> str:
-    """Render exception values as single-line summary details.
+_MAX_SUMMARY_LEAVES = 1_000
+_MAX_SUMMARY_TYPES = 2
 
-    Full multi-line exception messages are already shown in the failure details.
-    The summary keeps only the first line so repeated diagnostics do not swamp
-    the final count line.
-    """
+
+def _group_leaves(exception: ExceptionDiagnostic) -> Iterator[ExceptionDiagnostic]:
+    if not exception.exceptions:
+        yield exception
+    for member in exception.exceptions:
+        yield from _group_leaves(member)
+
+
+def _summarize_exception(exception: ExceptionDiagnostic) -> str:
+    """Use one message line, preferring member types to group boilerplate."""
+    if exception.exceptions:
+        leaves: dict[str, ExceptionDiagnostic] = {}
+        # Causes and contexts explain a member but are not themselves members.
+        for leaf in islice(_group_leaves(exception), _MAX_SUMMARY_LEAVES):
+            leaves.setdefault(leaf.qualified_type_name, leaf)
+            if len(leaves) == _MAX_SUMMARY_TYPES:
+                break
+        types = ", ".join(leaf.type_name for leaf in leaves.values())
+        first = next(iter(leaves.values()))
+        message = first.message.splitlines()[0] if first.message else ""
+        return f"{types}: {message}" if message else types
+
     first_line = exception.message.splitlines()[0] if exception.message else ""
-    if not first_line:
-        return ""
-    return f"{exception.type_name}: {first_line}"
+    return f"{exception.type_name}: {first_line}" if first_line else ""
 
 
 def _print_warnings(console: Console, run_result: RunResult) -> None:

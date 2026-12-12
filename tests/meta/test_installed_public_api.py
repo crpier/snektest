@@ -11,14 +11,7 @@ import zipfile
 from pathlib import Path
 from textwrap import dedent
 
-from snektest import (
-    assert_eq,
-    assert_false,
-    assert_in,
-    assert_true,
-    load_fixture,
-    test,
-)
+from snektest import assert_eq, assert_in, assert_true, test
 from testutils.fixtures import tmp_dir_fixture
 
 _TIMEOUT_SECONDS = 60
@@ -52,7 +45,7 @@ def _wheel_members(wheel: Path) -> list[str]:
 @test(mark="slow")
 def test_built_wheel_exposes_runtime_and_static_public_interface() -> None:
     """A consumer can import and type-check the supported wheel interface."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
     repository = Path.cwd()
     distribution_dir = tmp_dir / "dist"
     target_dir = tmp_dir / "installed"
@@ -84,10 +77,17 @@ def test_built_wheel_exposes_runtime_and_static_public_interface() -> None:
     )
     assert_eq(installed.returncode, 0, msg=installed.stderr)
 
-    consumer = tmp_dir / "test_consumer.py"
+    installed_project = tmp_dir / "installed-project"
+    installed_tests = installed_project / "checks"
+    installed_tests.mkdir(parents=True)
+    _ = (installed_project / "pyproject.toml").write_text(
+        '[tool.snektest]\ntest_paths = ["checks"]\n',
+        encoding="utf-8",
+    )
+    consumer = installed_tests / "test_consumer.py"
     consumer.write_text(
         dedent("""
-            from collections.abc import Generator
+            from collections.abc import AsyncGenerator, Generator
             import json
             import logging
             import re
@@ -98,17 +98,22 @@ def test_built_wheel_exposes_runtime_and_static_public_interface() -> None:
 
             import snektest
             from snektest import (
+                FixtureError,
                 LogCapture,
-                Param,
-                capture_logs,
                 Scope,
                 SnektestError,
+                assert_eq,
                 assert_raises,
+                capture_logs,
+                cases,
                 fixture,
                 skip,
-                test,
-                test_hypothesis,
                 temporary_directory,
+                test,
+                test_graphql,
+                test_hypothesis,
+                test_schema,
+                test_schema_workflow,
                 xfail,
             )
             from snektest.cli import run_tests_programmatic
@@ -126,17 +131,48 @@ def test_built_wheel_exposes_runtime_and_static_public_interface() -> None:
             def value() -> Generator[int]:
                 yield 1
 
-            @test(
-                [Param(value=1, name="one")],
-                [Param(value="two", name="two")],
-            )
-            def parameter_types(first: int, second: str) -> None:
-                pass
+            @fixture
+            async def label(prefix: str, *, suffix: str) -> AsyncGenerator[str]:
+                yield prefix + suffix
 
-            @test()
-            def owned_path() -> None:
+            @cases(mark="fast", mutex="parameter-types")
+            def parameter_types(
+                first: int, second: str, third: bool, /, *, name: str, repeat: int = 1,
+            ) -> None:
+                assert_eq((first, second, third, name, repeat), (1, "two", True, "row", 1))
+
+            parameter_types.case("one-two", 1, "two", True, name="row")
+            # This row would fail if exact selection accidentally executed it.
+            parameter_types.case("collect-only", 2, "three", False, name="another", repeat=3)
+
+            @test
+            async def owned_path() -> None:
                 root = temporary_directory(base=Path.cwd(), retention="never")
                 assert_type(root, Path)
+                assert_eq(root.is_dir(), True)
+                assert_type(value(), int)
+                assert_eq(value(), 1)
+                name = await label("installed-", suffix="fixture")
+                assert_type(name, str)
+                assert_eq(name, "installed-fixture")
+
+            @fixture
+            def api_url() -> Generator[str]:
+                yield "http://127.0.0.1:8000"
+
+            @fixture
+            async def api_headers() -> AsyncGenerator[dict[str, str]]:
+                yield {"x-consumer": "installed"}
+
+            async def workflow_url() -> str:
+                return "http://127.0.0.1:8000"
+
+            def schema_provider_types() -> None:
+                # Analyze the declarations without loading schemas or making HTTP requests.
+                _ = test_schema("openapi.json", base_url=api_url, headers=api_headers)
+                _ = test_schema_workflow("openapi.json", base_url=workflow_url)
+                _ = test_graphql("schema.graphql", url="http://127.0.0.1:8000/graphql",
+                                 headers=api_headers)
 
             @test(xfail="known defect")
             def expected_outcome() -> None:
@@ -152,15 +188,30 @@ def test_built_wheel_exposes_runtime_and_static_public_interface() -> None:
                 st.booleans(),
                 st.binary(),
                 st.floats(),
+                st.none(),
             )
-            def strategy_types(
+            async def strategy_types(
                 first: int,
                 second: str,
                 third: bool,
                 fourth: bytes,
                 fifth: float,
+                sixth: None,
             ) -> None:
                 pass
+
+            @test_hypothesis(st.none(), st.none(), st.none(), st.none(), st.none(), st.none(), st.none())
+            def seven_strategy_types(*values: None) -> None:
+                pass
+
+            @test_hypothesis(suffix=st.text(), raw=st.text(), mark="fast", mutex="property-types")
+            async def named_strategy_types(*, raw: str, suffix: str) -> None:
+                pass
+
+            async def property_callable_types() -> None:
+                assert_type(await strategy_types(), None)
+                assert_type(seven_strategy_types(), None)
+                assert_type(await named_strategy_types(), None)
 
             with capture_logs("installed.consumer", level=logging.INFO) as captured:
                 assert_type(captured, LogCapture)
@@ -180,10 +231,18 @@ def test_built_wheel_exposes_runtime_and_static_public_interface() -> None:
                 raise TypeError("message")
             assert_type(multiple.exception, ValueError | TypeError)
 
-            scope: Scope = value().scope
-            public_error: type[SnektestError] = snektest.FixtureError
+            with assert_raises(FixtureError):
+                _ = value()
+
+            scope: Scope = Scope.SESSION
+            public_error: type[SnektestError] = FixtureError
+            retired = ("Param", "Fixture", "AsyncFixture", "load_fixture", "UnreachableError")
             print(json.dumps({
                 "all": snektest.__all__,
+                "retired": [
+                    name for name in retired
+                    if hasattr(snektest, name) or name in snektest.__all__
+                ],
                 "error": public_error.__name__,
                 "scope": scope.value,
                 "exception_code": code,
@@ -212,27 +271,20 @@ def test_built_wheel_exposes_runtime_and_static_public_interface() -> None:
         >= {
             "LogCapture",
             "capture_logs",
+            "cases",
             "temporary_directory",
             "SnektestError",
             "skip",
             "xfail",
         }
     )
-    assert_false("UnreachableError" in payload["all"])
-
-    installed_project = tmp_dir / "installed-project"
-    installed_tests = installed_project / "checks"
-    installed_tests.mkdir(parents=True)
-    _ = (installed_project / "pyproject.toml").write_text(
-        '[tool.snektest]\ntest_paths = ["checks"]\n',
-        encoding="utf-8",
-    )
+    assert_eq(payload["retired"], [])
     installed_test = installed_tests / "test_installed_collection.py"
     installed_test.write_text(
         dedent("""
             from snektest import test
 
-            @test()
+            @test
             def test_installed_case() -> None:
                 raise RuntimeError("collect-only executed the body")
         """),
@@ -258,9 +310,51 @@ def test_built_wheel_exposes_runtime_and_static_public_interface() -> None:
         f"{Path('checks') / 'test_installed_collection.py'}::test_installed_case"
     )
     assert_in(installed_selector, collect_only.stdout)
+    relative_consumer = consumer.relative_to(installed_project)
+    assert_in(f"{relative_consumer}::parameter_types[one-two]", collect_only.stdout)
+    assert_in(
+        f"{relative_consumer}::parameter_types[collect-only]", collect_only.stdout
+    )
 
     type_checker = Path(sys.executable).with_name("ty")
-    checked = _run(
+    checked = _check_types(type_checker, target_dir, consumer)
+    assert_eq(checked.returncode, 0, msg=checked.stdout + checked.stderr)
+
+    filters = [f"{consumer}::parameter_types[one-two]", f"{consumer}::owned_path"]
+    executed_selected_tests = _run(
+        [
+            sys.executable,
+            "-I",
+            "-c",
+            (
+                "import asyncio, sys; "
+                f"sys.path.insert(0, {str(target_dir)!r}); "
+                "from snektest import assert_eq; "
+                "from snektest.cli import run_tests_programmatic; "
+                "from snektest.junit import build_junit_xml; "
+                "from snektest.models import FilterItem; "
+                f"result = asyncio.run(run_tests_programmatic([FilterItem(raw) for raw in {filters!r}])); "
+                "assert_eq(result.passed, 2, msg=build_junit_xml(result)); "
+                "sys.exit(result.exit_code)"
+            ),
+        ],
+        cwd=tmp_dir,
+    )
+    assert_eq(
+        executed_selected_tests.returncode,
+        0,
+        msg=executed_selected_tests.stdout + executed_selected_tests.stderr,
+    )
+
+    _check_invalid_authoring_types(type_checker, target_dir, tmp_dir)
+    _check_invalid_match_types(type_checker, target_dir, tmp_dir)
+    _check_installed_typing_contract(type_checker, target_dir, tmp_dir)
+
+
+def _check_types(
+    type_checker: Path, target_dir: Path, source: Path, *, output_format: str = "full"
+) -> subprocess.CompletedProcess[str]:
+    return _run(
         [
             str(type_checker),
             "check",
@@ -268,37 +362,36 @@ def test_built_wheel_exposes_runtime_and_static_public_interface() -> None:
             sys.executable,
             "--extra-search-path",
             str(target_dir),
-            str(consumer),
+            "--error",
+            "all",
+            "--config",
+            "analysis.strict-equality-semantics=true",
+            "--config",
+            "analysis.strict-generic-narrowing=true",
+            "--output-format",
+            output_format,
+            str(source),
         ],
-        cwd=tmp_dir,
-    )
-    assert_eq(checked.returncode, 0, msg=checked.stdout + checked.stderr)
-
-    executed_owned_test = _run(
-        [
-            sys.executable,
-            "-I",
-            "-c",
-            (
-                "import asyncio, runpy, sys; "
-                f"sys.path.insert(0, {str(target_dir)!r}); "
-                f"namespace = runpy.run_path({str(consumer)!r}); "
-                "from snektest.cli import run_tests_programmatic; "
-                "from snektest.models import FilterItem; "
-                f"result = asyncio.run(run_tests_programmatic([FilterItem({str(consumer) + '::owned_path'!r})])); "
-                "sys.exit(result.exit_code)"
-            ),
-        ],
-        cwd=tmp_dir,
-    )
-    assert_eq(
-        executed_owned_test.returncode,
-        0,
-        msg=executed_owned_test.stdout + executed_owned_test.stderr,
+        cwd=source.parent,
     )
 
-    _check_invalid_authoring_types(type_checker, target_dir, tmp_dir)
-    _check_invalid_match_types(type_checker, target_dir, tmp_dir)
+
+def _check_rejected_types(type_checker: Path, target_dir: Path, source: Path) -> None:
+    rejected = _check_types(type_checker, target_dir, source, output_format="gitlab")
+    diagnostics = rejected.stdout + rejected.stderr
+    assert_eq(rejected.returncode, 1, msg=diagnostics)
+    expected = [
+        (line_number, rule)
+        for line_number, line in enumerate(
+            source.read_text(encoding="utf-8").splitlines(), 1
+        )
+        for rule in line.partition("# expect: ")[2].split()
+    ]
+    observed = [
+        (diagnostic["location"]["positions"]["begin"]["line"], diagnostic["check_name"])
+        for diagnostic in json.loads(rejected.stdout)
+    ]
+    assert_eq(sorted(observed), sorted(expected), msg=diagnostics)
 
 
 def _check_invalid_authoring_types(
@@ -308,51 +401,98 @@ def _check_invalid_authoring_types(
     invalid_consumer = tmp_dir / "invalid_consumer.py"
     invalid_consumer.write_text(
         dedent("""
-            from collections.abc import Generator
+            from collections.abc import AsyncGenerator, Generator
 
             from hypothesis import strategies as st
 
-            from snektest import Param, capture_logs, fixture, temporary_directory, test, test_hypothesis
+            from snektest import AsyncFixture  # expect: missing-module-member
+            from snektest import Fixture  # expect: missing-module-member
+            from snektest import Param as RetiredParam  # expect: missing-module-member
+            from snektest import load_fixture  # expect: missing-module-member
+            from snektest import (
+                capture_logs, cases, fixture, temporary_directory, test,
+                test_graphql, test_hypothesis, test_schema, test_schema_workflow,
+            )
+            from snektest.models import Param
 
-            capture_logs(42)
-            capture_logs("consumer", level="DEBUG")
-            temporary_directory(base=42)
-            temporary_directory(retention="typo")
+            capture_logs(42)  # expect: invalid-argument-type
+            capture_logs("consumer", level="DEBUG")  # expect: invalid-argument-type
+            temporary_directory(base=42)  # expect: invalid-argument-type
+            temporary_directory(retention="typo")  # expect: invalid-argument-type
 
-            @fixture(scope="invalid")
-            def invalid_scope() -> Generator[int]:
-                yield 1
+            _ = fixture(scope="invalid")  # expect: no-matching-overload
 
-            @test([Param(value=1, name="one")])
-            def invalid_parameter(value: str) -> None:
+            @fixture(scope="session")  # expect: no-matching-overload
+            def invalid_session(value: int) -> Generator[int]:
+                yield value
+
+            @fixture(scope="run")  # expect: no-matching-overload
+            async def invalid_run(value: int) -> AsyncGenerator[int]:
+                yield value
+
+            @fixture
+            async def resource(*, value: int) -> AsyncGenerator[int]:
+                yield value
+
+            missing_await: int = resource(value=1)  # expect: invalid-assignment
+            _ = resource(value="1")  # expect: invalid-argument-type
+
+            _ = test([Param(value=1, name="one")])  # expect: invalid-argument-type
+
+            def needs_input(value: int) -> None:
                 pass
 
-            @test_hypothesis(st.integers())
+            _ = test(needs_input)  # expect: invalid-argument-type
+
+            @cases
+            def rows(first: int, second: str, third: bool, /, *, name: str) -> None:
+                pass
+
+            rows.case("bad-third", 1, "two", "wrong", name="row")  # expect: invalid-argument-type
+            rows.case("missing-name", 1, "two", True)  # expect: missing-argument
+            rows.case("unknown-keyword", 1, "two", True, name="row", typo=1)  # expect: unknown-argument
+
+            async def async_url() -> str:
+                return "http://127.0.0.1:8000"
+
+            def url_needs_input(port: int) -> str:
+                return f"http://127.0.0.1:{port}"
+
+            def invalid_headers() -> dict[str, int]:
+                return {"x-consumer": 1}
+
+            _ = test_schema("openapi.json", base_url=async_url())  # expect: invalid-argument-type
+            _ = test_schema_workflow("openapi.json", base_url=url_needs_input)  # expect: invalid-argument-type
+            _ = test_graphql("schema.graphql", url=async_url, headers=invalid_headers)  # expect: invalid-argument-type
+
+            @test_hypothesis(st.integers())  # expect: invalid-argument-type
             def invalid_strategy(value: str) -> None:
                 pass
-        """),
-    )
-    rejected = _run(
-        [
-            str(type_checker),
-            "check",
-            "--python",
-            sys.executable,
-            "--extra-search-path",
-            str(target_dir),
-            str(invalid_consumer),
-        ],
-        cwd=tmp_dir,
-    )
-    diagnostics = rejected.stdout + rejected.stderr
-    assert_eq(rejected.returncode, 1, msg=diagnostics)
-    assert_in("no-matching-overload", diagnostics)
-    assert_in("invalid-argument-type", diagnostics)
-    assert_in("capture_logs", diagnostics)
-    assert_in("temporary_directory", diagnostics)
 
-    _check_invalid_match_types(type_checker, target_dir, tmp_dir)
-    _check_installed_typing_contract(type_checker, target_dir, tmp_dir)
+            nothing = st.none()
+
+            @test_hypothesis(nothing, nothing, nothing, nothing, nothing, st.integers())  # expect: invalid-argument-type
+            def invalid_sixth_strategy(a: None, b: None, c: None, d: None, e: None, f: str) -> None:
+                pass
+
+            class FakeStrategy:
+                def example(self) -> str:
+                    return "not a strategy"
+
+            _ = test_hypothesis(FakeStrategy())  # expect: invalid-argument-type
+            _ = test_hypothesis(raw=42)  # expect: invalid-argument-type
+            _ = test_hypothesis(st.text(), suffix=st.text())  # expect: no-matching-overload
+            _ = test_hypothesis(nothing, nothing, nothing, nothing, nothing, nothing, nothing, 42)  # expect: invalid-argument-type
+
+            @test_hypothesis(nothing, nothing, nothing, nothing, nothing, nothing, nothing)
+            def property_without_arguments(*values: None) -> None:
+                pass
+
+            property_without_arguments(None)  # expect: too-many-positional-arguments
+        """),
+        encoding="utf-8",
+    )
+    _check_rejected_types(type_checker, target_dir, invalid_consumer)
 
 
 def _check_invalid_match_types(
@@ -368,27 +508,13 @@ def _check_invalid_match_types(
 
             from snektest import assert_raises
 
-            _ = assert_raises(ValueError, match=b"bytes")
-            _ = assert_raises(ValueError, match=re.compile(b"bytes"))
-            _ = assert_raises(ValueError, match=42)
+            _ = assert_raises(ValueError, match=b"bytes")  # expect: invalid-argument-type
+            _ = assert_raises(ValueError, match=re.compile(b"bytes"))  # expect: invalid-argument-type
+            _ = assert_raises(ValueError, match=42)  # expect: invalid-argument-type
         """),
         encoding="utf-8",
     )
-    rejected_match = _run(
-        [
-            str(type_checker),
-            "check",
-            "--python",
-            sys.executable,
-            "--extra-search-path",
-            str(target_dir),
-            str(invalid_match_consumer),
-        ],
-        cwd=tmp_dir,
-    )
-    match_diagnostics = rejected_match.stdout + rejected_match.stderr
-    assert_eq(rejected_match.returncode, 1, msg=match_diagnostics)
-    assert_eq(match_diagnostics.count("error[invalid-argument-type]"), 3)
+    _check_rejected_types(type_checker, target_dir, invalid_match_consumer)
 
 
 def _check_installed_typing_contract(
@@ -413,18 +539,7 @@ def _check_installed_typing_contract(
         """),
         encoding="utf-8",
     )
-    normal = _run(
-        [
-            str(type_checker),
-            "check",
-            "--python",
-            sys.executable,
-            "--extra-search-path",
-            str(target_dir),
-            str(source),
-        ],
-        cwd=tmp_dir,
-    )
+    normal = _check_types(type_checker, target_dir, source)
     assert_eq(normal.returncode, 0, msg=normal.stdout + normal.stderr)
     # This is a non-standard --target installation, not an interpreter site.
     # Match the ordinary ty invocation's explicit dependency root rather than

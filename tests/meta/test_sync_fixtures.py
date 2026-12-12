@@ -2,7 +2,7 @@
 
 from textwrap import dedent
 
-from snektest import load_fixture, test
+from snektest import test
 from snektest.assertions import assert_eq
 from testutils.fixtures import tmp_dir_fixture
 from testutils.helpers import create_test_file, run_test_subprocess
@@ -11,14 +11,14 @@ from testutils.helpers import create_test_file, run_test_subprocess
 @test()
 def test_sync_session_fixture() -> None:
     """Test sync session fixture works and is reused across tests."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
 
     test_file = create_test_file(
         tmp_dir,
         dedent("""
             from collections.abc import Generator
 
-            from snektest import fixture, load_fixture, test, assert_eq
+            from snektest import fixture, test, assert_eq
 
             @fixture(scope="session")
             def fixture_for_session() -> Generator[int]:
@@ -28,12 +28,12 @@ def test_sync_session_fixture() -> None:
 
             @test()
             async def test_with_session_fixture() -> None:
-                session_fixture_result = load_fixture(fixture_for_session())
+                session_fixture_result = fixture_for_session()
                 assert_eq(session_fixture_result, 10)
 
             @test()
             def another_test_with_session_fixture() -> None:
-                session_fixture_result = load_fixture(fixture_for_session())
+                session_fixture_result = fixture_for_session()
                 assert_eq(session_fixture_result, 10)
         """),
     )
@@ -46,14 +46,14 @@ def test_sync_session_fixture() -> None:
 @test()
 def test_sync_session_fixture_rejects_parameters() -> None:
     """Sync session fixtures must be zero-argument."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
 
     test_file = create_test_file(
         tmp_dir,
         dedent("""
             from collections.abc import Generator
 
-            from snektest import fixture, load_fixture, test
+            from snektest import fixture, test
 
             @fixture(scope="session")
             def fixture_for_session(value: int) -> Generator[int]:
@@ -61,7 +61,7 @@ def test_sync_session_fixture_rejects_parameters() -> None:
 
             @test()
             def test_with_session_fixture() -> None:
-                _ = load_fixture(fixture_for_session(10))
+                _ = fixture_for_session(10)
         """),
     )
 
@@ -78,13 +78,13 @@ def test_sync_session_fixture_rejects_parameters() -> None:
 @test()
 def test_sync_function_fixture() -> None:
     """Test sync function fixture works."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
 
     test_file = create_test_file(
         tmp_dir,
         dedent("""
             from collections.abc import Generator
-            from snektest import fixture, load_fixture, test, assert_eq
+            from snektest import fixture, test, assert_eq
 
             @fixture
             def simple_fixture() -> Generator[str]:
@@ -94,7 +94,7 @@ def test_sync_function_fixture() -> None:
 
             @test()
             def test_with_simple_fixture() -> None:
-                fixture = load_fixture(simple_fixture())
+                fixture = simple_fixture()
                 assert_eq(fixture, "some fixture")
         """),
     )
@@ -107,24 +107,21 @@ def test_sync_function_fixture() -> None:
 @test()
 def test_parameterized_sync_test() -> None:
     """Test parameterized sync tests work."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
 
     test_file = create_test_file(
         tmp_dir,
         dedent("""
-            from snektest import test, assert_eq
-            from snektest.models import Param
+            from snektest import assert_eq, cases
 
-            first_param_set = [
-                Param(" bab ", "spaces both sides"),
-                Param(" bab", "space left side"),
-                Param("bab ", "space right side"),
-                Param("bab", "no spaces"),
-            ]
+            @cases
+            def test_strip(value: str) -> None:
+                assert_eq(value.strip(), "bab")
 
-            @test(first_param_set)
-            def test_1_params(param1: str) -> None:
-                assert_eq(param1.strip(), "bab")
+            test_strip.case("spaces both sides", " bab ")
+            test_strip.case("space left side", " bab")
+            test_strip.case("space right side", "bab ")
+            test_strip.case("no spaces", "bab")
         """),
     )
 
@@ -135,28 +132,22 @@ def test_parameterized_sync_test() -> None:
 
 @test()
 def test_multi_param_sync_test() -> None:
-    """Test sync tests with multiple parameter sets."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    """Register a product of positional and keyword-only arguments explicitly."""
+    tmp_dir = tmp_dir_fixture()
 
     test_file = create_test_file(
         tmp_dir,
         dedent("""
-            from snektest import test, assert_eq, assert_in
-            from snektest.models import Param
+            from snektest import assert_eq, assert_in, cases
 
-            first_param_set = [
-                Param(" bab ", "spaces both sides"),
-                Param("bab", "no spaces"),
-            ]
-            second_param_set = [
-                Param(5, "attempt 1"),
-                Param(10, "attempt 2"),
-            ]
+            @cases
+            def test_two_args(value: str, /, *, name: int) -> None:
+                assert_eq(value.strip(), "bab")
+                assert_in(name, [5, 10])
 
-            @test(first_param_set, second_param_set)
-            def test_2_params(param1: str, param2: int) -> None:
-                assert_eq(param1.strip(), "bab")
-                assert_in(param2, [5, 10])
+            for spacing, value in (("padded", " bab "), ("plain", "bab")):
+                for attempt, number in (("attempt-1", 5), ("attempt-2", 10)):
+                    test_two_args.case(f"{spacing}-{attempt}", value, name=number)
         """),
     )
 
@@ -168,23 +159,25 @@ def test_multi_param_sync_test() -> None:
 @test()
 def test_sync_fixture_with_params() -> None:
     """Test sync fixture that accepts parameters."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
 
     test_file = create_test_file(
         tmp_dir,
         dedent("""
             from collections.abc import Generator
-            from snektest import fixture, load_fixture, test, assert_eq
-            from snektest.models import Param
+            from snektest import assert_eq, cases, fixture
 
             @fixture
-            def fixture_with_param(param1: str) -> Generator[str]:
-                yield param1
+            def fixture_with_param(value: str) -> Generator[str]:
+                yield value
 
-            @test([Param("value1", "param1"), Param("value2", "param2")])
-            def test_with_param_fixture(param1: str) -> None:
-                result = load_fixture(fixture_with_param(param1))
-                assert_eq(result, param1)
+            @cases
+            def test_with_param_fixture(value: str) -> None:
+                result = fixture_with_param(value)
+                assert_eq(result, value)
+
+            test_with_param_fixture.case("param1", "value1")
+            test_with_param_fixture.case("param2", "value2")
         """),
     )
 
@@ -196,14 +189,13 @@ def test_sync_fixture_with_params() -> None:
 @test()
 def test_sync_fixture_teardown() -> None:
     """Test sync fixture teardown is executed."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
 
     test_file = create_test_file(
         tmp_dir,
         dedent("""
             from collections.abc import Generator
-            from snektest import fixture, load_fixture, test, assert_eq
-            from snektest.models import Param
+            from snektest import assert_eq, cases, fixture
 
             @fixture
             def fixture_with_teardown_and_param(param: str) -> Generator[str]:
@@ -211,10 +203,12 @@ def test_sync_fixture_teardown() -> None:
                 yield param
                 print(f"teardown: {param}")
 
-            @test([Param("the number", "single-param")])
+            @cases
             def test_with_param_and_teardown_fixture(param1: str) -> None:
-                fixture_result = load_fixture(fixture_with_teardown_and_param(param1))
+                fixture_result = fixture_with_teardown_and_param(param1)
                 assert_eq(fixture_result, "the number")
+
+            test_with_param_and_teardown_fixture.case("single-param", "the number")
         """),
     )
 

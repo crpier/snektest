@@ -10,20 +10,19 @@ from tempfile import TemporaryDirectory
 from textwrap import dedent
 
 from snektest import (
-    Param,
     assert_eq,
     assert_false,
     assert_in,
+    cases,
     fixture,
-    load_fixture,
     test,
 )
 
-_MODES = [
-    Param(value=(), name="local"),
-    Param(value=("--workers", "2"), name="workers"),
-    Param(value=("--collect-only",), name="collection"),
-]
+_MODES = (
+    ("local", ()),
+    ("workers", ("--workers", "2")),
+    ("collection", ("--collect-only",)),
+)
 
 
 def _write_project(root: Path) -> None:
@@ -31,11 +30,14 @@ def _write_project(root: Path) -> None:
     (root / "tests" / "auth").mkdir(parents=True)
     (root / "tests" / "auth" / "test_first.py").write_text(
         dedent("""
-            from snektest import Param, test
+            from snektest import cases, test
 
-            @test([Param(value=1, name="red"), Param(value=2, name="blue")], mark="fast")
+            @cases(mark="fast")
             def test_alpha(value: int) -> None:
                 pass
+
+            test_alpha.case("red", 1)
+            test_alpha.case("blue", 2)
 
             @test(mark="medium")
             def test_slow_connection() -> None:
@@ -86,10 +88,10 @@ async def _run(root: Path, *arguments: str) -> subprocess.CompletedProcess[str]:
     return await asyncio.to_thread(run_command)
 
 
-@test(_MODES, mark="slow")
+@cases(mark="slow")
 async def test_keyword_selection_is_global(mode: tuple[str, ...]) -> None:
     """An unmatched positional file does not invalidate a keyword selection."""
-    root = await load_fixture(_project())
+    root = await _project()
 
     completed = await _run(
         root,
@@ -107,19 +109,13 @@ async def test_keyword_selection_is_global(mode: tuple[str, ...]) -> None:
     assert_false("test_beta" in completed.stdout)
 
 
-@test(
-    [
-        Param(value=("slow", 2), name="marker-or-function"),
-        Param(value=("auth", 3), name="directory"),
-        Param(value=("test_second.py", 1), name="module"),
-        Param(value=("alpha and not blue", 1), name="case-exclusion"),
-        Param(value=("(red or beta) and not blue", 2), name="boolean"),
-        Param(value=("", 4), name="empty-expression"),
-    ],
-    mark="slow",
-)
+for _mode_id, _mode in _MODES:
+    test_keyword_selection_is_global.case(_mode_id, _mode)
+
+
+@cases(mark="slow")
 async def test_keyword_searches_collected_names(example: tuple[str, int]) -> None:
-    root = await load_fixture(_project())
+    root = await _project()
     expression, count = example
 
     completed = await _run(root, "tests", "--collect-only", "-k", expression)
@@ -128,22 +124,29 @@ async def test_keyword_searches_collected_names(example: tuple[str, int]) -> Non
     assert_eq(len(json.loads(completed.stdout)["tests"]), count)
 
 
-@test(_MODES, mark="slow")
+test_keyword_searches_collected_names.case("marker-or-function", ("slow", 2))
+test_keyword_searches_collected_names.case("directory", ("auth", 3))
+test_keyword_searches_collected_names.case("module", ("test_second.py", 1))
+test_keyword_searches_collected_names.case("case-exclusion", ("alpha and not blue", 1))
+test_keyword_searches_collected_names.case("boolean", ("(red or beta) and not blue", 2))
+test_keyword_searches_collected_names.case("empty-expression", ("", 4))
+
+
+@cases(mark="slow")
 async def test_quoted_keyword_matches_a_parameter_phrase(mode: tuple[str, ...]) -> None:
-    root = await load_fixture(_project())
+    root = await _project()
     file = root / "tests" / "test_reconnect.py"
     _ = file.write_text(
         dedent("""
-            from snektest import Param, test
+            from snektest import assert_true, cases
 
-            @test([
-                Param(value=True, name="Alice reconnects first"),
-                Param(value=False, name="reconnects Alice first"),
-                Param(value=False, name="Alice reconnects last"),
-            ], mark="slow")
+            @cases(mark="slow")
             def test_reconnect(alice_first: bool) -> None:
-                from snektest import assert_true
                 assert_true(alice_first)
+
+            test_reconnect.case("Alice reconnects first", True)
+            test_reconnect.case("reconnects Alice first", False)
+            test_reconnect.case("Alice reconnects last", False)
         """),
         encoding="utf-8",
     )
@@ -158,9 +161,13 @@ async def test_quoted_keyword_matches_a_parameter_phrase(mode: tuple[str, ...]) 
     assert_in("test_reconnect[Alice reconnects first]", completed.stdout)
 
 
-@test(_MODES, mark="slow")
+for _mode_id, _mode in _MODES:
+    test_quoted_keyword_matches_a_parameter_phrase.case(_mode_id, _mode)
+
+
+@cases(mark="slow")
 async def test_keyword_intersects_marker(mode: tuple[str, ...]) -> None:
-    root = await load_fixture(_project())
+    root = await _project()
 
     completed = await _run(
         root,
@@ -179,9 +186,13 @@ async def test_keyword_intersects_marker(mode: tuple[str, ...]) -> None:
     assert_false("test_slow_connection" in completed.stdout)
 
 
-@test(_MODES, mark="slow")
+for _mode_id, _mode in _MODES:
+    test_keyword_intersects_marker.case(_mode_id, _mode)
+
+
+@cases(mark="slow")
 async def test_keyword_preserves_repeated_occurrences(mode: tuple[str, ...]) -> None:
-    root = await load_fixture(_project())
+    root = await _project()
 
     completed = await _run(
         root,
@@ -207,9 +218,13 @@ async def test_keyword_preserves_repeated_occurrences(mode: tuple[str, ...]) -> 
     )
 
 
-@test(_MODES, mark="slow")
+for _mode_id, _mode in _MODES:
+    test_keyword_preserves_repeated_occurrences.case(_mode_id, _mode)
+
+
+@cases(mark="slow")
 async def test_empty_keyword_selection_requires_opt_in(mode: tuple[str, ...]) -> None:
-    root = await load_fixture(_project())
+    root = await _project()
 
     completed = await _run(root, "tests", "-k", "absent", *mode)
 
@@ -218,9 +233,13 @@ async def test_empty_keyword_selection_requires_opt_in(mode: tuple[str, ...]) ->
     assert_in("absent", completed.stdout)
 
 
-@test(_MODES, mark="slow")
+for _mode_id, _mode in _MODES:
+    test_empty_keyword_selection_requires_opt_in.case(_mode_id, _mode)
+
+
+@cases(mark="slow")
 async def test_allow_empty_keyword_selection(mode: tuple[str, ...]) -> None:
-    root = await load_fixture(_project())
+    root = await _project()
 
     completed = await _run(root, "tests", "-k", "absent", "--allow-empty", *mode)
 
@@ -228,18 +247,15 @@ async def test_allow_empty_keyword_selection(mode: tuple[str, ...]) -> None:
     assert_eq(json.loads(completed.stdout)["tests"], [])
 
 
-@test(
-    [
-        Param(value="tests/auth/test_first.py::missing", name="function"),
-        Param(value="tests/auth/test_first.py::test_alpha[missing]", name="case"),
-    ],
-    _MODES,
-    mark="slow",
-)
+for _mode_id, _mode in _MODES:
+    test_allow_empty_keyword_selection.case(_mode_id, _mode)
+
+
+@cases(mark="slow")
 async def test_keyword_cannot_hide_invalid_selector(
     selector: str, mode: tuple[str, ...]
 ) -> None:
-    root = await load_fixture(_project())
+    root = await _project()
 
     completed = await _run(root, selector, "-k", "absent", "--allow-empty", *mode)
 
@@ -247,9 +263,19 @@ async def test_keyword_cannot_hide_invalid_selector(
     assert_eq(json.loads(completed.stdout)["error"]["type"], "CollectionError")
 
 
+for _selector_id, _selector in (
+    ("function", "tests/auth/test_first.py::missing"),
+    ("case", "tests/auth/test_first.py::test_alpha[missing]"),
+):
+    for _mode_id, _mode in _MODES:
+        test_keyword_cannot_hide_invalid_selector.case(
+            f"{_selector_id}-{_mode_id}", _selector, _mode
+        )
+
+
 @test(mark="slow")
 async def test_keyword_cannot_hide_empty_positional_file() -> None:
-    root = await load_fixture(_project())
+    root = await _project()
 
     completed = await _run(root, "tests", "test_empty.py", "-k", "red")
 
@@ -257,9 +283,9 @@ async def test_keyword_cannot_hide_empty_positional_file() -> None:
     assert_in("test_empty.py", json.loads(completed.stdout)["error"]["message"])
 
 
-@test(_MODES, mark="slow")
+@cases(mark="slow")
 async def test_invalid_keyword_fails_before_import(mode: tuple[str, ...]) -> None:
-    root = await load_fixture(_project())
+    root = await _project()
 
     for expression in ("alpha and", '"unfinished phrase'):
         completed = await _run(root, "test_bad_import.py", "-k", expression, *mode)
@@ -269,9 +295,13 @@ async def test_invalid_keyword_fails_before_import(mode: tuple[str, ...]) -> Non
         assert_false("import must not happen" in completed.stdout)
 
 
+for _mode_id, _mode in _MODES:
+    test_invalid_keyword_fails_before_import.case(_mode_id, _mode)
+
+
 @test(mark="slow")
 async def test_checkout_directory_is_not_searchable() -> None:
-    root = await load_fixture(_project())
+    root = await _project()
 
     completed = await _run(root, "tests", "-k", "keyword-checkout")
 
@@ -281,7 +311,7 @@ async def test_checkout_directory_is_not_searchable() -> None:
 
 @test(mark="slow")
 async def test_absolute_paths_use_project_relative_names() -> None:
-    root = await load_fixture(_project())
+    root = await _project()
 
     completed = await _run(root, str(root / "tests"), "-k", "auth")
 
@@ -289,11 +319,11 @@ async def test_absolute_paths_use_project_relative_names() -> None:
     assert_eq(len(json.loads(completed.stdout)["tests"]), 3)
 
 
-@test(_MODES, mark="slow")
+@cases(mark="slow")
 async def test_allow_empty_preserves_valid_keyword_matches(
     mode: tuple[str, ...],
 ) -> None:
-    root = await load_fixture(_project())
+    root = await _project()
 
     completed = await _run(
         root, "tests", "test_empty.py", "-k", "red", "--allow-empty", *mode
@@ -303,9 +333,13 @@ async def test_allow_empty_preserves_valid_keyword_matches(
     assert_eq(len(json.loads(completed.stdout)["tests"]), 1)
 
 
+for _mode_id, _mode in _MODES:
+    test_allow_empty_preserves_valid_keyword_matches.case(_mode_id, _mode)
+
+
 @test(mark="slow")
 async def test_replacement_worker_reuses_keyword_selection() -> None:
-    root = await load_fixture(_project())
+    root = await _project()
     await asyncio.to_thread(
         (root / "test_replacement.py").write_text,
         dedent("""
@@ -341,7 +375,7 @@ async def test_replacement_worker_reuses_keyword_selection() -> None:
 
 @test(mark="slow")
 async def test_keyword_baseline_update_preserves_unobserved_tests() -> None:
-    root = await load_fixture(_project())
+    root = await _project()
     benchmark_file = root / "test_perf.py"
     await asyncio.to_thread(
         benchmark_file.write_text,

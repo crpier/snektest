@@ -2,7 +2,7 @@
 
 lazy import os
 lazy import subprocess
-lazy from collections.abc import Callable, Sequence
+lazy from collections.abc import Callable, Iterator, Mapping, Sequence
 lazy from dataclasses import dataclass, field, replace
 lazy from hashlib import sha256
 lazy from importlib import import_module
@@ -12,16 +12,23 @@ lazy from inspect import isfunction
 lazy from io import StringIO
 lazy from pathlib import Path
 lazy from shutil import which
-lazy from sys import modules
+lazy from sys import flags, modules
 lazy from threading import Lock
-lazy from types import ModuleType
-lazy from typing import TypeGuard, cast
+lazy from types import FunctionType, ModuleType
+lazy from typing import TypeGuard
 
 lazy from pydantic import ValidationError
 
 lazy from snektest.annotations import PyFilePath, validate_PyFilePath
+lazy from snektest.assertion_rewrite import (
+    ensure_instrumented,
+    instrument_siblings,
+    instrument_test,
+)
 lazy from snektest.collection_errors import safe_collection_message
+lazy from snektest.declarations import CaseRegistration, unpack_case_registrar
 lazy from snektest.decorators import reset_run_fixture_catalog
+lazy from snektest.fixtures import without_fixture_registry
 lazy from snektest.import_policy import initializing_imports
 lazy from snektest.keywords import KeywordExpression
 lazy from snektest.models import (
@@ -97,6 +104,18 @@ class _CollectionModuleLoader:
         root, package_parts = self._package_context(canonical_file_path)
         namespace = self._namespace(root)
         self._initialize_root(root, namespace)
+        with instrument_siblings(namespace, TEST_FILE_PREFIX):
+            return self._import(
+                canonical_file_path, namespace, package_parts, spec_loader
+            )
+
+    def _import(
+        self,
+        canonical_file_path: Path,
+        namespace: str,
+        package_parts: tuple[str, ...],
+        spec_loader: Callable[..., object],
+    ) -> ModuleType:
         if package_parts:
             package_name = ".".join((namespace, *package_parts))
             _ = import_module(package_name)
@@ -108,19 +127,19 @@ class _CollectionModuleLoader:
                 and isinstance(existing_file, str)
                 and Path(existing_file).resolve() == canonical_file_path
             ):
+                ensure_instrumented(existing_module)
                 self._cache[canonical_file_path] = existing_module
                 return existing_module
         else:
             leaf_digest = sha256(str(canonical_file_path).encode()).hexdigest()[:16]
             module_name = f"{namespace}._test_{leaf_digest}"
         spec = spec_loader(module_name, canonical_file_path)
-        spec_value = cast("ModuleSpec", spec)
-        loader = getattr(spec_value, "loader", None)
-        if loader is None:
-            msg = f"Could not load spec from {file_path}"
+        if not isinstance(spec, ModuleSpec):
+            msg = f"Could not load spec from {canonical_file_path}"
             raise CollectionError(msg)
 
-        module = module_from_spec(spec_value)
+        loader = instrument_test(spec)
+        module = module_from_spec(spec)
         modules[module_name] = module
         try:
             loader.exec_module(module)
@@ -184,6 +203,26 @@ def git_ignored_files(file_paths: Sequence[Path], *, cwd: Path) -> frozenset[Pat
     )
 
 
+def _require_assertions() -> None:
+    if flags.optimize:
+        msg = "Snektest cannot run with Python assertions disabled. Remove -O, -OO or PYTHONOPTIMIZE."
+        raise CollectionError(msg)
+
+
+def _owned_tests(
+    module: ModuleType,
+) -> Iterator[tuple[FunctionType, object, Mapping[str, CaseRegistration] | None]]:
+    for value in vars(module).values():
+        registrar = unpack_case_registrar(value)
+        function, registrations = (value, None) if registrar is None else registrar
+        if (
+            isfunction(function)
+            and function.__module__ == module.__name__
+            and is_test_function(value)
+        ):
+            yield function, value, registrations
+
+
 def collect_tests_from_file(  # noqa: PLR0913
     file_path: PyFilePath,
     filter_item: FilterItem,
@@ -194,6 +233,7 @@ def collect_tests_from_file(  # noqa: PLR0913
     module_loader: _CollectionModuleLoader | None = None,
 ) -> _CollectedFile:
     """Import one module and return selected cases in definition order."""
+    _require_assertions()
     path_root = collection_root or Path.cwd()
     canonical_file_path = (
         file_path.resolve()
@@ -201,67 +241,80 @@ def collect_tests_from_file(  # noqa: PLR0913
         else (path_root / file_path).resolve()
     )
     active_module_loader = module_loader or _CollectionModuleLoader()
-    with initializing_imports():
+    # Nested runners can inherit a live registry via copied context variables.
+    with without_fixture_registry(), initializing_imports():
         module = active_module_loader.load(
             canonical_file_path,
             spec_loader=spec_loader,
         )
 
-    test_functions = [
-        func
-        for func in vars(module).values()
-        if isfunction(func)
-        and func.__module__ == module.__name__
-        and is_test_function(func)
-    ]
-    if filter_item.function_name is None:
-        named_functions = test_functions
-    else:
-        named_functions = [
-            func
-            for func in test_functions
-            if func.__name__ == filter_item.function_name
-        ]
-
-    params_matched = filter_item.params is None or any(
-        filter_item.params in get_test_function_params(func) for func in named_functions
+    return _collect_module_cases(
+        module, file_path, canonical_file_path, filter_item, mark
     )
 
-    if mark is None:
-        runnable_functions = named_functions
-    else:
-        runnable_functions = [
-            func for func in named_functions if mark in get_test_function_markers(func)
-        ]
 
+def _collect_module_cases(
+    module: ModuleType,
+    file_path: Path,
+    canonical_file_path: Path,
+    filter_item: FilterItem,
+    mark: str | None,
+) -> _CollectedFile:
     cases: list[TestCase] = []
-    for func in runnable_functions:
-        markers = get_test_function_markers(func)
-        for param_names, params in get_test_function_params(func).items():
-            if filter_item.params is not None and filter_item.params != param_names:
+    function_matched = filter_item.function_name is None
+    params_matched = filter_item.params is None
+    for func, declaration, registrations in _owned_tests(module):
+        if (
+            filter_item.function_name is not None
+            and filter_item.function_name != func.__name__
+        ):
+            continue
+        function_matched = True
+        invocations = (
+            get_test_function_params(func) if registrations is None else registrations
+        )
+        if filter_item.params is not None:
+            if filter_item.params not in invocations:
                 continue
-            test_name = TestName(
-                file_path=file_path,
-                func_name=func.__name__,
-                params_part=param_names,
-                resolved_file_path=canonical_file_path,
+            params_matched = True
+        markers = get_test_function_markers(declaration)
+        if mark is not None and mark not in markers:
+            continue
+        for case_id, invocation in invocations.items():
+            if filter_item.params is not None and filter_item.params != case_id:
+                continue
+            if isinstance(invocation, CaseRegistration):
+                values, kwargs, line = (
+                    invocation.args,
+                    invocation.kwargs,
+                    invocation.line,
+                )
+            else:
+                values, kwargs, line = (
+                    tuple(param.value for param in invocation),
+                    None,
+                    None,
+                )
+            cases.append(
+                TestCase(
+                    expected_failure_reason=get_test_function_xfail(declaration),
+                    function=func,
+                    markers=markers,
+                    mutex=get_test_function_mutex(declaration),
+                    name=TestName(
+                        file_path=file_path,
+                        func_name=func.__name__,
+                        params_part=case_id,
+                        resolved_file_path=canonical_file_path,
+                        registration_line=line,
+                    ),
+                    param_values=values,
+                    param_kwargs=kwargs,
+                )
             )
-            test_case = TestCase(
-                expected_failure_reason=get_test_function_xfail(func),
-                function=func,
-                markers=markers,
-                mutex=get_test_function_mutex(func),
-                name=test_name,
-                param_values=tuple(param.value for param in params),
-            )
-            cases.append(test_case)
-
     return _CollectedFile(
         cases=tuple(cases),
-        stats=_CollectionMatchStats(
-            function_matched=filter_item.function_name is None or bool(named_functions),
-            params_matched=params_matched,
-        ),
+        stats=_CollectionMatchStats(function_matched, params_matched),
     )
 
 
@@ -377,6 +430,7 @@ def collect_tests_from_filters(
 ) -> list[TestCase]:
     """Observe collection without retaining or duplicating the canonical plan."""
     with activity("collection"):
+        _require_assertions()
         return _collect_tests_from_filters(
             filter_items, allow_empty=allow_empty, mark=mark, keyword=keyword
         )

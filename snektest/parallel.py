@@ -7,7 +7,7 @@ lazy import sys
 lazy import time
 lazy from collections.abc import Callable, Sequence
 lazy from contextlib import suppress
-lazy from dataclasses import dataclass
+lazy from dataclasses import dataclass, field
 lazy from functools import partial
 lazy from io import StringIO
 lazy from multiprocessing import get_context
@@ -72,7 +72,7 @@ lazy from snektest.type_contracts import typing_configuration
 
 @dataclass(frozen=True)
 class CaseManifest:
-    """Structural case identity compared across independently importing processes."""
+    """Structural case identity with non-comparing metadata for crash reports."""
 
     expected_failure_reason: str | None
     file_path: str
@@ -81,6 +81,7 @@ class CaseManifest:
     mutex: str | None
     ordinal: int
     params_part: str
+    registration_line: int | None = field(default=None, compare=False)
 
 
 @dataclass(frozen=True)
@@ -152,6 +153,7 @@ def _manifest(test_cases: Sequence[TestCase]) -> tuple[CaseManifest, ...]:
             mutex=test_case.mutex,
             ordinal=test_case.ordinal,
             params_part=test_case.name.params_part,
+            registration_line=test_case.name.registration_line,
         )
         for test_case in test_cases
     )
@@ -654,6 +656,7 @@ def _worker_crash_result(
             file_path=Path(case.file_path),
             func_name=case.func_name,
             params_part=case.params_part,
+            registration_line=case.registration_line,
         ),
         ordinal=case.ordinal,
         result=ErrorResult(exception=diagnostic),

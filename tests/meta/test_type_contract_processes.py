@@ -5,7 +5,7 @@ import subprocess
 import sys
 from textwrap import dedent
 
-from snektest import Param, assert_eq, assert_in, load_fixture, skip, test
+from snektest import assert_eq, assert_in, cases, skip, test
 from testutils.fixtures import tmp_dir_fixture
 from testutils.helpers import create_test_file
 
@@ -14,7 +14,7 @@ from testutils.helpers import create_test_file
 def test_report_limit_drains_full_native_pipes_before_reaping() -> None:
     if sys.platform != "linux":
         skip("This backpressure fixture requires Linux procfs and pipe-size controls")
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     scratch = directory / "native-pipe-scratch"
     scratch.mkdir()
     source = (
@@ -133,20 +133,13 @@ def test_report_limit_drains_full_native_pipes_before_reaping() -> None:
     assert_eq(list(scratch.iterdir()), [])
 
 
-@test(
-    [
-        Param("timeout", name="timeout"),
-        Param("cancel", name="cancel"),
-        Param("terminate", name="terminate"),
-    ],
-    mark="slow",
-)
+@cases(mark="slow")
 def test_active_native_checker_is_reaped_and_cannot_certify_rejection(
     mode: str,
 ) -> None:
     if sys.platform != "linux":
         skip("This independent process audit requires Linux procfs")
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     scratch = directory / f"native-{mode}-scratch"
     scratch.mkdir()
     path = create_test_file(
@@ -231,11 +224,22 @@ def test_active_native_checker_is_reaped_and_cannot_certify_rejection(
     assert_eq(list(scratch.iterdir()), [])
 
 
+test_active_native_checker_is_reaped_and_cannot_certify_rejection.case(
+    "timeout", "timeout"
+)
+test_active_native_checker_is_reaped_and_cannot_certify_rejection.case(
+    "cancel", "cancel"
+)
+test_active_native_checker_is_reaped_and_cannot_certify_rejection.case(
+    "terminate", "terminate"
+)
+
+
 @test(mark="slow")
 def test_corrupted_real_native_report_is_an_error_not_a_successful_rejection() -> None:
     if sys.platform != "linux":
         skip("This transport corruption fixture requires Linux procfs")
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     path = create_test_file(
         directory,
         dedent("""

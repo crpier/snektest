@@ -3,7 +3,7 @@
 lazy import pdb  # noqa: T100
 lazy import sys
 lazy import time
-lazy from collections.abc import Callable, Coroutine, Sequence
+lazy from collections.abc import Callable, Coroutine, Iterator, Sequence
 lazy from contextlib import nullcontext
 lazy from dataclasses import replace
 lazy from inspect import iscoroutine
@@ -15,6 +15,7 @@ lazy from snektest.benchmark import collect_benchmarks
 lazy from snektest.benchmark_baseline import BenchmarkBaseline
 lazy from snektest.diagnostics import (
     LiveDiagnosticStore,
+    append_diagnostic_notes,
     snapshot_exception,
     use_live_diagnostic_store,
 )
@@ -76,33 +77,76 @@ async def _await_test_body(
         await coro
         return
     cancel_scope = runtime_timeout(timeout)
+    cancellation_traceback = None
+    body_raised_timeout = False
     try:
         async with cancel_scope:
-            await coro
+            try:
+                await coro
+            except cancelled_errors() as error:
+                # Drop this wrapper's await frame; the raise below adds it back.
+                cancellation_traceback = error.__traceback__
+                if cancellation_traceback is not None:
+                    cancellation_traceback = cancellation_traceback.tb_next
+                raise
+            except TimeoutError:
+                # Expiry alone cannot distinguish a body error raised during unwind.
+                body_raised_timeout = True
+                raise
     except TimeoutError:
-        if cancel_scope.expired():
-            raise TestTimeoutError(timeout) from None
+        if not body_raised_timeout and cancel_scope.expired():
+            raise TestTimeoutError(timeout).with_traceback(
+                cancellation_traceback
+            ) from None
         raise
 
 
-def _task_leak_result(
-    leaked_task_count: int,
-    outcome_result: (
-        PassedResult | SkippedResult | ExpectedFailureResult | UnexpectedPassResult
-    ),
-    *,
-    cleanup_timeout: float,
-    resistant_task_count: int,
-) -> FailedResult:
-    """Build the failure reported after fixture teardown leaves tasks pending."""
+def _is_assertion_failure(error: Exception) -> bool:
+    if not isinstance(error, ExceptionGroup):
+        return isinstance(error, AssertionFailure)
+
+    # Inspect the original members, not the bounded diagnostic. An iterator stack
+    # handles deep groups without recursion; shared subgroups need only one visit.
+    pending: list[Iterator[Exception]] = [iter(error.exceptions)]
+    seen_groups = {id(error)}
+    while pending:
+        member = next(pending[-1], None)
+        if member is None:
+            pending.pop()
+        elif isinstance(member, ExceptionGroup):
+            if id(member) not in seen_groups:
+                seen_groups.add(id(member))
+                pending.append(iter(member.exceptions))
+        elif not isinstance(member, AssertionFailure):
+            return False
+    return True
+
+
+def _task_leak_message(
+    leaked_task_count: int, resistant_task_count: int, cleanup_timeout: float
+) -> str:
     task_word = "task" if leaked_task_count == 1 else "tasks"
     message = f"async test leaked {leaked_task_count} pending {task_word}"
     if resistant_task_count:
         message += (
             f"; {resistant_task_count} resisted cancellation for {cleanup_timeout:g}s"
         )
+    return message
+
+
+def _task_leak_result(
+    message: str,
+    outcome_result: (
+        PassedResult | SkippedResult | ExpectedFailureResult | UnexpectedPassResult
+    ),
+    task_notes: tuple[str, ...],
+) -> FailedResult:
+    """Build the failure reported after fixture teardown leaves tasks pending."""
     try:
-        raise AssertionFailure(message)  # noqa: TRY301
+        failure = AssertionFailure(message)
+        for note in task_notes:
+            failure.add_note(note)
+        raise failure
     except AssertionFailure as error:
         traceback = error.__traceback__
         if traceback is None:
@@ -282,30 +326,6 @@ async def _execute_test(  # noqa: C901, PLR0912, PLR0915
                 benchmarks=tuple(benchmark_capture.measurements),
                 benchmark_comparisons=tuple(benchmark_capture.comparisons),
             )
-        except AssertionFailure:
-            duration = time.monotonic() - test_start
-            exc_type, exc_value, traceback = exc_info_provider()
-            if exc_type is None or exc_value is None or traceback is None:
-                msg = "Invalid exception info gathered. This shouldn't be possible!"
-                raise UnreachableError(msg) from None
-            diagnostic = snapshot_exception(
-                cast("type[BaseException]", exc_type),
-                cast("BaseException", exc_value),
-                traceback,
-            )
-            if test_case.expected_failure_reason is None:
-                result = FailedResult(
-                    exception=diagnostic,
-                    benchmarks=tuple(benchmark_capture.measurements),
-                    benchmark_comparisons=tuple(benchmark_capture.comparisons),
-                )
-            else:
-                result = ExpectedFailureResult(
-                    reason=test_case.expected_failure_reason,
-                    exception=diagnostic,
-                    benchmarks=tuple(benchmark_capture.measurements),
-                    benchmark_comparisons=tuple(benchmark_capture.comparisons),
-                )
         except cancelled_errors() as error:
             duration = time.monotonic() - test_start
             task = current_task()
@@ -331,21 +351,39 @@ async def _execute_test(  # noqa: C901, PLR0912, PLR0915
         except RunInfrastructureError as error:
             duration = time.monotonic() - test_start
             interruption = error
-        except Exception:
+        except Exception as error:
             duration = time.monotonic() - test_start
+            is_assertion = _is_assertion_failure(error)
             exc_type, exc_value, traceback = exc_info_provider()
             if exc_type is None or exc_value is None or traceback is None:
                 msg = "Invalid exception info gathered. This shouldn't be possible!"
                 raise UnreachableError(msg) from None
-            result = ErrorResult(
-                exception=snapshot_exception(
-                    cast("type[BaseException]", exc_type),
-                    cast("BaseException", exc_value),
-                    traceback,
-                ),
-                benchmarks=tuple(benchmark_capture.measurements),
-                benchmark_comparisons=tuple(benchmark_capture.comparisons),
+            diagnostic = snapshot_exception(
+                cast("type[BaseException]", exc_type),
+                cast("BaseException", exc_value),
+                traceback,
             )
+            benchmarks = tuple(benchmark_capture.measurements)
+            comparisons = tuple(benchmark_capture.comparisons)
+            if not is_assertion:
+                result = ErrorResult(
+                    exception=diagnostic,
+                    benchmarks=benchmarks,
+                    benchmark_comparisons=comparisons,
+                )
+            elif (reason := test_case.expected_failure_reason) is None:
+                result = FailedResult(
+                    exception=diagnostic,
+                    benchmarks=benchmarks,
+                    benchmark_comparisons=comparisons,
+                )
+            else:
+                result = ExpectedFailureResult(
+                    reason=reason,
+                    exception=diagnostic,
+                    benchmarks=benchmarks,
+                    benchmark_comparisons=comparisons,
+                )
         except BaseException as error:
             duration = time.monotonic() - test_start
             interruption = error
@@ -377,18 +415,6 @@ async def _execute_test(  # noqa: C901, PLR0912, PLR0915
         if interruption is not None:
             raise interruption from None
         raise
-    if (
-        result is not None
-        and not isinstance(result, (FailedResult, ErrorResult))
-        and task_cleanup.total
-    ):
-        result = _task_leak_result(
-            task_cleanup.total,
-            result,
-            cleanup_timeout=cleanup_timeout,
-            resistant_task_count=task_cleanup.resistant,
-        )
-
     if interruption is not None:
         raise interruption
     if bad_request is not None and fixture_teardown_failures:
@@ -410,6 +436,20 @@ async def _execute_test(  # noqa: C901, PLR0912, PLR0915
     if result is None:
         msg = "Test execution completed without a result. This shouldn't be possible!"
         raise UnreachableError(msg)
+
+    if task_cleanup.total:
+        message = _task_leak_message(
+            task_cleanup.total, task_cleanup.resistant, cleanup_timeout
+        )
+        if isinstance(result, (FailedResult, ErrorResult)):
+            result = replace(
+                result,
+                exception=append_diagnostic_notes(
+                    result.exception, (message, *task_cleanup.notes)
+                ),
+            )
+        else:
+            result = _task_leak_result(message, result, task_cleanup.notes)
 
     return TestResult(
         name=test_case.name,

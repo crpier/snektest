@@ -4,8 +4,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from snektest import assert_eq, assert_in, load_fixture, test
-from testutils.fixtures import tmp_dir_fixture
+from snektest import assert_eq, assert_in, temporary_directory, test
 from testutils.helpers import create_test_file, run_test_subprocess
 
 
@@ -22,23 +21,22 @@ def _copy_example(directory: Path, example: str) -> Path:
 
 
 @test(mark="slow")
-def test_printed_tuple_example_has_a_runnable_named_case() -> None:
-    directory = load_fixture(tmp_dir_fixture())
-    example = _copy_example(directory, "parametrize")
-    selector = f"{example}::test_tuple_value[small]"
+def test_printed_cases_example_has_runnable_named_rows() -> None:
+    example = _copy_example(temporary_directory(), "parametrize")
     collection = run_test_subprocess(example, "--collect-only")
     assert_eq(collection["returncode"], 0, msg=collection["stdout"])
-    assert_in(selector, [case["name"] for case in collection["tests"]])
-
-    executed = run_test_subprocess(Path(selector))
-    assert_eq(executed["returncode"], 0, msg=executed["stdout"])
-    assert_eq(executed["passed"], 1)
+    names = [case["name"] for case in collection["tests"]]
+    for case_name in ("test_price[small]", "test_cartesian_product[hello-world]"):
+        selector = f"{example}::{case_name}"
+        assert_in(selector, names)
+        executed = run_test_subprocess(Path(selector))
+        assert_eq(executed["returncode"], 0, msg=executed["stdout"])
+        assert_eq(executed["passed"], 1)
 
 
 @test(mark="slow")
-def test_printed_parameter_example_runs_scalar_tuple_axes_and_literal_cases() -> None:
-    directory = load_fixture(tmp_dir_fixture())
-    example = _copy_example(directory, "parametrize")
+def test_printed_cases_example_runs_rows_products_and_literals_in_order() -> None:
+    example = _copy_example(temporary_directory(), "parametrize")
     collection = run_test_subprocess(example, "--collect-only")
     assert_eq(collection["returncode"], 0, msg=collection["stdout"])
     assert_eq(
@@ -47,12 +45,12 @@ def test_printed_parameter_example_runs_scalar_tuple_axes_and_literal_cases() ->
             "test_string_length[lowercase]",
             "test_string_length[uppercase]",
             "test_string_length[mixed]",
-            "test_tuple_value[small]",
-            "test_tuple_value[large]",
-            "test_cartesian_product[hello, world]",
-            "test_cartesian_product[hello, there]",
-            "test_cartesian_product[hi, world]",
-            "test_cartesian_product[hi, there]",
+            "test_price[small]",
+            "test_price[large]",
+            "test_cartesian_product[hello-world]",
+            "test_cartesian_product[hello-there]",
+            "test_cartesian_product[hi-world]",
+            "test_cartesian_product[hi-there]",
             "test_literal_backend[sqlite]",
             "test_literal_backend[mariadb]",
         ],
@@ -63,9 +61,16 @@ def test_printed_parameter_example_runs_scalar_tuple_axes_and_literal_cases() ->
 
 
 @test(mark="slow")
+def test_printed_fixture_example_calls_sync_and_async_fixtures() -> None:
+    example = _copy_example(temporary_directory(), "fixtures")
+    executed = run_test_subprocess(example)
+    assert_eq(executed["returncode"], 0, msg=executed["stdout"])
+    assert_eq(executed["passed"], 3)
+
+
+@test(mark="slow")
 def test_printed_basic_example_checks_original_exception_causes() -> None:
-    directory = load_fixture(tmp_dir_fixture())
-    example = _copy_example(directory, "basic")
+    example = _copy_example(temporary_directory(), "basic")
     executed = run_test_subprocess(Path(f"{example}::test_exception_cause"))
     assert_eq(executed["returncode"], 0, msg=executed["stdout"])
     assert_eq(executed["passed"], 1)
@@ -73,8 +78,7 @@ def test_printed_basic_example_checks_original_exception_causes() -> None:
 
 @test(mark="slow")
 def test_printed_basic_example_binds_narrowed_values() -> None:
-    directory = load_fixture(tmp_dir_fixture())
-    example = _copy_example(directory, "basic")
+    example = _copy_example(temporary_directory(), "basic")
     executed = run_test_subprocess(Path(f"{example}::test_bound_narrowing_helpers"))
     assert_eq(executed["returncode"], 0, msg=executed["stdout"])
     assert_eq(executed["passed"], 1)

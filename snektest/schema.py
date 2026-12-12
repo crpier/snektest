@@ -2,25 +2,25 @@
 
 from __future__ import annotations
 
-lazy from collections.abc import Callable, Collection, Sequence
+lazy from collections.abc import Awaitable, Callable, Collection, Sequence
 lazy from dataclasses import dataclass
 lazy from functools import wraps
 lazy from importlib import import_module
+lazy from inspect import isawaitable
 lazy from json import JSONDecodeError, loads
 lazy from pathlib import Path
 lazy from re import fullmatch
 lazy from types import ModuleType
-lazy from typing import Any, Literal, Protocol, cast
+lazy from typing import Any, Literal, Protocol, TypeIs, cast
 lazy from urllib.parse import urlsplit
 
 lazy from hypothesis.errors import Unsatisfiable
 
-lazy from snektest.annotations import AsyncFixture, Coroutine, Fixture
+lazy from snektest.annotations import Coroutine
 lazy from snektest.decorators import (
     Marker,
     _normalize_markers,  # pyright: ignore[reportPrivateUsage]
     _run_hypothesis,  # pyright: ignore[reportPrivateUsage]
-    load_fixture,
 )
 lazy from snektest.import_policy import initializing_imports
 lazy from snektest.models import AssertionFailure, BadRequestError, Param, SnektestError
@@ -294,15 +294,47 @@ def _collect_graphql_operations(
     return selected
 
 
-async def _resolve_runtime_value[T](
-    value: T | Fixture[T] | AsyncFixture[T],
-) -> T:
-    """Resolve a literal or fixture-backed decorator argument on the test loop."""
-    if isinstance(value, AsyncFixture):
-        return await load_fixture(cast("AsyncFixture[T]", value))
-    if isinstance(value, Fixture):
-        return load_fixture(cast("Fixture[T]", value))
-    return value
+type _SchemaInput[T] = T | Callable[[], T | Awaitable[T]]
+
+
+async def _provide(provider: Callable[[], object]) -> object:
+    """Call the provider on the test loop and await its result at most once."""
+    result = provider()
+    return await result if isawaitable(result) else result
+
+
+async def _resolve_url(source: _SchemaInput[str]) -> str:
+    url = (
+        await _provide(source)
+        if callable(source) and not isinstance(source, str)
+        else source
+    )
+    if not isinstance(url, str):
+        msg = "Expected a URL string or a zero-argument provider returning a URL string"
+        raise BadRequestError(msg)
+    return url
+
+
+def _is_header_dict(value: object) -> TypeIs[dict[str, str]]:
+    return isinstance(value, dict) and all(
+        isinstance(key, str) and isinstance(item, str) for key, item in value.items()
+    )
+
+
+async def _resolve_headers(
+    source: _SchemaInput[dict[str, str]] | None,
+) -> dict[str, str] | None:
+    if source is None:
+        return None
+    headers = (
+        await _provide(source)
+        if callable(source) and not isinstance(source, dict)
+        else source
+    )
+    if not _is_header_dict(headers):
+        msg = "Expected a dictionary of string headers or a zero-argument provider returning one"
+        raise BadRequestError(msg)
+    return headers
 
 
 def _graphql_failure_description(error: BaseException, server_error: type) -> str:
@@ -339,11 +371,8 @@ def _graphql_response_problem(response: Any) -> str | None:
 def test_graphql(  # noqa: PLR0913
     schema_path: str | Path,
     *,
-    url: str | Fixture[str] | AsyncFixture[str],
-    headers: dict[str, str]
-    | Fixture[dict[str, str]]
-    | AsyncFixture[dict[str, str]]
-    | None = None,
+    url: _SchemaInput[str],
+    headers: _SchemaInput[dict[str, str]] | None = None,
     allow_mutations: bool = False,
     auth: type[SchemaAuthProvider] | None = None,
     checks: Sequence[SchemaCheck] = (),
@@ -361,8 +390,9 @@ def test_graphql(  # noqa: PLR0913
     metadata-only. HTTP server errors and GraphQL errors fail, including errors
     returned with HTTP 200 or partial data.
     Returned field types are not comprehensively checked against the SDL.
-    URL and headers may be fixture-backed. Native auth providers and additional
-    checks run in the Hypothesis worker thread after fixtures are resolved.
+    Pass the URL and headers as values or zero-argument sync/async providers,
+    such as fixture functions. Providers resolve once per case on the test loop
+    before native auth providers and checks run in the Hypothesis worker thread.
     """
     if not isinstance(allow_mutations, bool):
         msg = "allow_mutations must be a bool; use True to enable mutations explicitly"
@@ -406,10 +436,8 @@ def test_graphql(  # noqa: PLR0913
     ) -> Callable[[], Coroutine[None]]:
         @wraps(test_func)
         async def wrapper(operation: Any) -> None:
-            resolved_url: str = await _resolve_runtime_value(url)
-            resolved_headers = (
-                None if headers is None else await _resolve_runtime_value(headers)
-            )
+            resolved_url = await _resolve_url(url)
+            resolved_headers = await _resolve_headers(headers)
             endpoint = urlsplit(resolved_url)
             if endpoint.scheme not in {"http", "https"} or not endpoint.netloc:
                 msg = "test_graphql url must be an absolute HTTP or HTTPS endpoint"
@@ -452,11 +480,8 @@ def test_graphql(  # noqa: PLR0913
 def test_schema(  # noqa: PLR0913
     schema_path: str | Path,
     *,
-    base_url: str | Fixture[str] | AsyncFixture[str],
-    headers: dict[str, str]
-    | Fixture[dict[str, str]]
-    | AsyncFixture[dict[str, str]]
-    | None = None,
+    base_url: _SchemaInput[str],
+    headers: _SchemaInput[dict[str, str]] | None = None,
     auth: type[SchemaAuthProvider] | None = None,
     checks: Sequence[SchemaCheck] = (),
     generation: Literal["positive", "negative"] = "positive",
@@ -471,10 +496,11 @@ def test_schema(  # noqa: PLR0913
     """Generate one OpenAPI contract test per operation.
 
     The decorated function supplies the test name and Hypothesis settings; its
-    body is not called. `base_url` and `headers` may be literals or fixture
-    handles. Native Schemathesis auth providers and checks extend request
-    authentication and response validation. Negative generation requires an
-    allowed, documented 4xx response for each schema-violating request.
+    body is not called. Pass `base_url` and `headers` as values or zero-argument
+    sync/async providers called once per case on the test loop. Native Schemathesis
+    auth providers and checks extend request authentication and response validation.
+    Negative generation requires an allowed, documented 4xx response for each
+    schema-violating request.
     """
     schemathesis = _load_optional_module("schemathesis")
     failures_module = _load_optional_module("schemathesis.core.failures")
@@ -521,10 +547,8 @@ def test_schema(  # noqa: PLR0913
     ) -> Callable[[], Coroutine[None]]:
         @wraps(test_func)
         async def wrapper(operation: Any) -> None:
-            resolved_base_url = await _resolve_runtime_value(base_url)
-            resolved_headers = (
-                None if headers is None else await _resolve_runtime_value(headers)
-            )
+            resolved_base_url = await _resolve_url(base_url)
+            resolved_headers = await _resolve_headers(headers)
 
             def run_one_example(case: Any) -> None:
                 try:
@@ -565,11 +589,8 @@ def test_schema(  # noqa: PLR0913
 def test_schema_workflow(  # noqa: C901, PLR0913
     schema_path: str | Path,
     *,
-    base_url: str | Fixture[str] | AsyncFixture[str],
-    headers: dict[str, str]
-    | Fixture[dict[str, str]]
-    | AsyncFixture[dict[str, str]]
-    | None = None,
+    base_url: _SchemaInput[str],
+    headers: _SchemaInput[dict[str, str]] | None = None,
     auth: type[SchemaAuthProvider] | None = None,
     checks: Sequence[SchemaCheck] = (),
     operations: SchemaFilter | None = None,
@@ -584,6 +605,7 @@ def test_schema_workflow(  # noqa: C901, PLR0913
     Schemathesis discovers explicit OpenAPI links and inferred producer-consumer
     relationships. Hypothesis settings on the decorated function control the
     number and length of generated workflows; the function body is not called.
+    URL and header providers are called once for the whole case, not each step.
     """
     schemathesis = _load_optional_module("schemathesis")
     failures_module = _load_optional_module("schemathesis.core.failures")
@@ -626,10 +648,8 @@ def test_schema_workflow(  # noqa: C901, PLR0913
     ) -> Callable[[], Coroutine[None]]:
         @wraps(test_func)
         async def wrapper() -> None:
-            resolved_base_url = await _resolve_runtime_value(base_url)
-            resolved_headers = (
-                None if headers is None else await _resolve_runtime_value(headers)
-            )
+            resolved_base_url = await _resolve_url(base_url)
+            resolved_headers = await _resolve_headers(headers)
             workflow_steps: list[str] = []
 
             class Workflow(base_state_machine):

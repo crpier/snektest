@@ -1,7 +1,7 @@
-"""Bounded, failure-only explanations for the public equality assertion.
+"""Bounded, failure-only explanations for equality helpers and test statements.
 
 Only exact builtins are inspected: diagnostics never invoke user repr, equality,
-iteration, or indexing hooks. The assertion itself still owns the original !=.
+iteration, or indexing hooks. Callers own the original comparison.
 """
 
 lazy from dataclasses import dataclass
@@ -354,6 +354,38 @@ def _describe_inequality(actual: object, expected: object) -> str:
     except _InspectionStoppedError as stopped:
         summary += "\n" + str(stopped)
     return _clip(summary)
+
+
+def describe_statement(
+    expression: str,
+    operator: str,
+    left: object,
+    right: object,
+    *context: object,
+    clause: str | None = None,
+) -> str:
+    """Explain a false assertion without retaining or re-evaluating its operands."""
+    headline = f"assert {expression}" if clause is None else f"Failed clause: {clause}"
+    lines: list[str] = []
+    try:
+        if context:
+            value = context[0]
+            lines.append(
+                _clip(value if type(value) is str else _preview(value, _Budget()), 1000)
+            )
+        lines.append(headline)
+        if operator == "==":
+            lines.append(describe_inequality(left, right))
+        elif operator:
+            budget = _Budget()
+            lines.append(
+                f"Comparison failed: {_clip(_preview(left, budget), 2000)} {operator} {_clip(_preview(right, budget), 2000)}"
+            )
+        if clause is not None:
+            lines.append(f"In assertion: assert {expression}")
+    except Exception:
+        return f"{headline} (diagnostics unavailable)"
+    return _clip("\n".join(lines))
 
 
 def describe_inequality(actual: object, expected: object) -> str:
