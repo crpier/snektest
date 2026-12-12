@@ -1,0 +1,218 @@
+import asyncio
+from collections.abc import AsyncGenerator, Generator
+
+from snektest import assert_raises, cases, fixture, test
+from subject import Lanes
+
+
+@fixture
+def lanes() -> Generator[Lanes]:
+    yield Lanes({"main": 5, "side": 3})
+
+
+def assert_capacity(scheduler: Lanes, lane: str, free: int, used: int) -> None:
+    assert scheduler.available(lane) == free
+    assert scheduler.occupied(lane) == used
+
+
+class Contender:
+    def __init__(self, scheduler: Lanes, lane: str, units: int) -> None:
+        self.checks: asyncio.Queue[None] = asyncio.Queue()
+        self.task = asyncio.create_task(scheduler.reserve(lane, units, checked=self._check))
+
+    def _check(self) -> None:
+        self.checks.put_nowait(None)
+
+    async def checked(self) -> None:
+        await self.checks.get()
+
+
+class QueueScenario:
+    def __init__(self, scheduler: Lanes) -> None:
+        self.scheduler = scheduler
+        self.tasks: list[asyncio.Task[int]] = []
+
+    def contend(self, lane: str, units: int) -> Contender:
+        contender = Contender(self.scheduler, lane, units)
+        self.tasks.append(contender.task)
+        return contender
+
+
+@fixture
+async def queue_scenario() -> AsyncGenerator[QueueScenario]:
+    scenario = QueueScenario(lanes())
+    try:
+        yield scenario
+    finally:
+        for task in scenario.tasks:
+            if not task.done():
+                task.cancel()
+        async with asyncio.timeout(3):
+            await asyncio.gather(*scenario.tasks, return_exceptions=True)
+
+
+@cases
+async def test_reservations_are_accounted_per_lane(first: int, second: int) -> None:
+    scheduler = lanes()
+    async with asyncio.timeout(3):
+        assert_capacity(scheduler, "main", 5, 0)
+        assert_capacity(scheduler, "side", 3, 0)
+        a = await scheduler.reserve("main", first)
+        assert_capacity(scheduler, "main", 5 - first, first)
+        b = await scheduler.reserve("side", 3)
+        c = await scheduler.reserve("main", second)
+        assert all(isinstance(ticket, int) for ticket in (a, b, c))
+        assert len({a, b, c}) == 3
+        assert_capacity(scheduler, "main", 5 - first - second, first + second)
+        assert_capacity(scheduler, "side", 0, 3)
+
+        scheduler.release(a)
+        assert_capacity(scheduler, "main", 5 - second, second)
+        assert_capacity(scheduler, "side", 0, 3)
+        d = await scheduler.reserve("main", first)
+        assert isinstance(d, int)
+        assert d not in {a, b, c}
+
+        for invalid in (a, min(a, b, c, d) - 1):
+            with assert_raises(KeyError) as caught:
+                scheduler.release(invalid)
+            assert type(caught.exception) is KeyError
+            assert_capacity(scheduler, "main", 5 - first - second, first + second)
+            assert_capacity(scheduler, "side", 0, 3)
+
+        scheduler.release(c)
+        assert_capacity(scheduler, "main", 5 - first, first)
+        scheduler.release(b)
+        assert_capacity(scheduler, "side", 3, 0)
+        assert_capacity(scheduler, "main", 5 - first, first)
+        scheduler.release(d)
+        assert_capacity(scheduler, "main", 5, 0)
+
+
+test_reservations_are_accounted_per_lane.case("spare-capacity", 2, 1)
+test_reservations_are_accounted_per_lane.case("exact-fit", 1, 4)
+
+
+@test
+async def test_checked_observes_capacity_before_an_immediate_claim() -> None:
+    scheduler = lanes()
+    observations: list[tuple[int, int]] = []
+
+    def checked() -> None:
+        observations.append((scheduler.available("main"), scheduler.occupied("main")))
+
+    async with asyncio.timeout(3):
+        held = await scheduler.reserve("main", 2)
+        ticket = await scheduler.reserve("main", 3, checked=checked)
+        assert observations == [(3, 2)]
+        assert_capacity(scheduler, "main", 0, 5)
+        scheduler.release(ticket)
+        scheduler.release(held)
+        assert_capacity(scheduler, "main", 5, 0)
+
+
+@test
+async def test_release_lets_each_contender_recheck_its_full_request() -> None:
+    scenario = await queue_scenario()
+    scheduler = scenario.scheduler
+    async with asyncio.timeout(3):
+        partial = await scheduler.reserve("main", 2)
+        remaining = await scheduler.reserve("main", 3)
+        large = scenario.contend("main", 4)
+        small = scenario.contend("main", 2)
+        await large.checked()
+        await small.checked()
+        assert not large.task.done()
+        assert not small.task.done()
+        assert_capacity(scheduler, "main", 0, 5)
+
+        scheduler.release(partial)
+        await large.checked()
+        await small.checked()
+        small_ticket = await small.task
+        assert not large.task.done()
+        assert_capacity(scheduler, "main", 0, 5)
+
+        scheduler.release(remaining)
+        await large.checked()
+        assert not large.task.done()
+        assert_capacity(scheduler, "main", 3, 2)
+        scheduler.release(small_ticket)
+        await large.checked()
+        large_ticket = await large.task
+        assert_capacity(scheduler, "main", 1, 4)
+        scheduler.release(large_ticket)
+        assert_capacity(scheduler, "main", 5, 0)
+
+
+@test
+async def test_contenders_cannot_overbook_after_back_to_back_releases() -> None:
+    scenario = await queue_scenario()
+    scheduler = scenario.scheduler
+    async with asyncio.timeout(3):
+        a = await scheduler.reserve("main", 2)
+        b = await scheduler.reserve("main", 3)
+        left = scenario.contend("main", 3)
+        right = scenario.contend("main", 3)
+        await left.checked()
+        await right.checked()
+        assert not left.task.done()
+        assert not right.task.done()
+
+        scheduler.release(a)
+        scheduler.release(b)
+        await left.checked()
+        await right.checked()
+        assert left.task.done() != right.task.done()
+        winner, waiting = (left, right) if left.task.done() else (right, left)
+        winner_ticket = await winner.task
+        assert_capacity(scheduler, "main", 2, 3)
+        scheduler.release(winner_ticket)
+        await waiting.checked()
+        waiting_ticket = await waiting.task
+        assert waiting_ticket != winner_ticket
+        assert_capacity(scheduler, "main", 2, 3)
+        scheduler.release(waiting_ticket)
+        assert_capacity(scheduler, "main", 5, 0)
+
+
+@test
+async def test_cancelled_waiter_leaves_live_waiter_and_other_lane_intact() -> None:
+    scenario = await queue_scenario()
+    scheduler = scenario.scheduler
+    async with asyncio.timeout(3):
+        held = await scheduler.reserve("main", 3)
+        cancelled = scenario.contend("main", 3)
+        live = scenario.contend("main", 5)
+        await cancelled.checked()
+        await live.checked()
+        assert not cancelled.task.done()
+        assert not live.task.done()
+        assert_capacity(scheduler, "main", 2, 3)
+
+        side_held = await scheduler.reserve("side", 3)
+        side = scenario.contend("side", 3)
+        await side.checked()
+        assert not side.task.done()
+        scheduler.release(side_held)
+        await side.checked()
+        side_ticket = await side.task
+        assert not cancelled.task.done()
+
+        cancelled.task.cancel()
+        with assert_raises(asyncio.CancelledError):
+            await asyncio.shield(cancelled.task)
+        assert cancelled.task.cancelled()
+        assert not live.task.done()
+        assert_capacity(scheduler, "main", 2, 3)
+        assert_capacity(scheduler, "side", 0, 3)
+
+        scheduler.release(held)
+        await live.checked()
+        live_ticket = await live.task
+        assert_capacity(scheduler, "main", 0, 5)
+        assert_capacity(scheduler, "side", 0, 3)
+        scheduler.release(live_ticket)
+        scheduler.release(side_ticket)
+        assert_capacity(scheduler, "main", 5, 0)
+        assert_capacity(scheduler, "side", 3, 0)

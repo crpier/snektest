@@ -1,0 +1,204 @@
+import asyncio
+from collections.abc import AsyncGenerator
+
+import pytest
+
+from subject import Lanes
+
+
+WAIT = 1.0
+
+
+class Contender:
+    def __init__(self, lanes: Lanes, lane: str, units: int) -> None:
+        self.checks: asyncio.Queue[None] = asyncio.Queue()
+        self.task = asyncio.create_task(lanes.reserve(lane, units, checked=self.checked))
+
+    def checked(self) -> None:
+        self.checks.put_nowait(None)
+
+    async def next_check(self) -> None:
+        await asyncio.wait_for(self.checks.get(), WAIT)
+
+    async def ticket(self) -> int:
+        return await asyncio.wait_for(self.task, WAIT)
+
+
+class Arena:
+    def __init__(self) -> None:
+        self.lanes = Lanes({"alpha": 5, "beta": 3})
+        self.contenders: list[Contender] = []
+
+    async def take(self, lane: str, units: int) -> int:
+        return await asyncio.wait_for(self.lanes.reserve(lane, units), WAIT)
+
+    def enqueue(self, lane: str, units: int) -> Contender:
+        contender = Contender(self.lanes, lane, units)
+        self.contenders.append(contender)
+        return contender
+
+    def counts(self, lane: str) -> tuple[int, int]:
+        return self.lanes.available(lane), self.lanes.occupied(lane)
+
+
+@pytest.fixture
+async def arena() -> AsyncGenerator[Arena]:
+    instance = Arena()
+    try:
+        yield instance
+    finally:
+        tasks = [contender.task for contender in instance.contenders]
+        for task in tasks:
+            if not task.done():
+                task.cancel()
+        if tasks:
+            await asyncio.wait_for(asyncio.gather(*tasks, return_exceptions=True), WAIT)
+
+
+@pytest.mark.parametrize(
+    "alpha_units,beta_units",
+    [pytest.param(2, 1, id="partial"), pytest.param(5, 3, id="full")],
+)
+async def test_reservation_accounting_and_ticket_identity(
+    arena: Arena, alpha_units: int, beta_units: int
+) -> None:
+    assert arena.counts("alpha") == (5, 0)
+    assert arena.counts("beta") == (3, 0)
+    alpha = await arena.take("alpha", alpha_units)
+    assert arena.counts("alpha") == (5 - alpha_units, alpha_units)
+    assert arena.counts("beta") == (3, 0)
+    beta = await arena.take("beta", beta_units)
+    assert arena.counts("beta") == (3 - beta_units, beta_units)
+    arena.lanes.release(alpha)
+    assert arena.counts("alpha") == (5, 0)
+    assert arena.counts("beta") == (3 - beta_units, beta_units)
+
+    replacement = await arena.take("alpha", 5)
+    assert all(type(ticket) is int for ticket in (alpha, beta, replacement))
+    assert len({alpha, beta, replacement}) == 3
+    assert arena.counts("alpha") == (0, 5)
+    arena.lanes.release(beta)
+    assert arena.counts("beta") == (3, 0)
+    assert arena.counts("alpha") == (0, 5)
+    arena.lanes.release(replacement)
+    assert arena.counts("alpha") == (5, 0)
+
+
+async def test_invalid_and_spent_tickets_leave_live_reservations_intact(arena: Arena) -> None:
+    spent = await arena.take("alpha", 2)
+    live = await arena.take("alpha", 3)
+    beta = await arena.take("beta", 2)
+    arena.lanes.release(spent)
+    for invalid in (max(spent, live, beta) + 1, spent):
+        with pytest.raises(KeyError):
+            arena.lanes.release(invalid)
+        assert arena.counts("alpha") == (2, 3)
+        assert arena.counts("beta") == (1, 2)
+    arena.lanes.release(live)
+    arena.lanes.release(beta)
+    assert arena.counts("alpha") == (5, 0)
+    assert arena.counts("beta") == (3, 0)
+
+
+async def test_lanes_progress_independently_and_wait_for_the_whole_quantity(arena: Arena) -> None:
+    small = await arena.take("alpha", 2)
+    large = await arena.take("alpha", 3)
+    beta = await arena.take("beta", 3)
+    waiting_alpha = arena.enqueue("alpha", 4)
+    waiting_beta = arena.enqueue("beta", 2)
+    await waiting_alpha.next_check()
+    await waiting_beta.next_check()
+    assert not waiting_alpha.task.done()
+    assert not waiting_beta.task.done()
+
+    arena.lanes.release(large)
+    await waiting_alpha.next_check()
+    assert not waiting_alpha.task.done()
+    assert arena.counts("alpha") == (3, 2)
+    assert arena.counts("beta") == (0, 3)
+
+    arena.lanes.release(beta)
+    next_beta = await waiting_beta.ticket()
+    assert not waiting_alpha.task.done()
+    assert arena.counts("alpha") == (3, 2)
+    assert arena.counts("beta") == (1, 2)
+
+    arena.lanes.release(small)
+    next_alpha = await waiting_alpha.ticket()
+    assert arena.counts("alpha") == (1, 4)
+    assert arena.counts("beta") == (1, 2)
+    arena.lanes.release(next_alpha)
+    arena.lanes.release(next_beta)
+    assert arena.counts("alpha") == (5, 0)
+    assert arena.counts("beta") == (3, 0)
+
+
+async def test_all_contenders_recheck_and_coalesced_releases_do_not_overbook(arena: Arena) -> None:
+    one = await arena.take("alpha", 1)
+    left = await arena.take("alpha", 2)
+    right = await arena.take("alpha", 2)
+    three = arena.enqueue("alpha", 3)
+    four = arena.enqueue("alpha", 4)
+    await three.next_check()
+    await four.next_check()
+
+    arena.lanes.release(one)
+    await three.next_check()
+    await four.next_check()
+    assert not three.task.done()
+    assert not four.task.done()
+    assert arena.counts("alpha") == (1, 4)
+
+    arena.lanes.release(left)
+    arena.lanes.release(right)
+    await three.next_check()
+    await four.next_check()
+    assert three.task.done() != four.task.done()
+    if three.task.done():
+        winner, loser = three, four
+        first_units, second_units = 3, 4
+    else:
+        winner, loser = four, three
+        first_units, second_units = 4, 3
+    first = await winner.ticket()
+    assert arena.counts("alpha") == (5 - first_units, first_units)
+    arena.lanes.release(first)
+    second = await loser.ticket()
+    assert second != first
+    assert arena.counts("alpha") == (5 - second_units, second_units)
+    arena.lanes.release(second)
+    assert arena.counts("alpha") == (5, 0)
+
+
+@pytest.mark.parametrize(
+    "release_first", [pytest.param(False, id="parked"), pytest.param(True, id="woken")]
+)
+async def test_cancelled_contender_cannot_consume_or_strand_capacity(
+    arena: Arena, release_first: bool
+) -> None:
+    kept = await arena.take("alpha", 3)
+    freed = await arena.take("alpha", 2)
+    cancelled = arena.enqueue("alpha", 2)
+    survivor = arena.enqueue("alpha", 2)
+    await cancelled.next_check()
+    await survivor.next_check()
+    assert not cancelled.task.done()
+    assert not survivor.task.done()
+    assert arena.counts("alpha") == (0, 5)
+
+    if release_first:
+        arena.lanes.release(freed)
+    cancelled.task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await cancelled.ticket()
+    if not release_first:
+        assert not survivor.task.done()
+        assert arena.counts("alpha") == (0, 5)
+        arena.lanes.release(freed)
+
+    surviving_ticket = await survivor.ticket()
+    assert arena.counts("alpha") == (0, 5)
+    arena.lanes.release(kept)
+    assert arena.counts("alpha") == (3, 2)
+    arena.lanes.release(surviving_ticket)
+    assert arena.counts("alpha") == (5, 0)

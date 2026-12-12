@@ -1,0 +1,91 @@
+from collections.abc import Generator
+
+from snektest import assert_raises, cases, fixture, test
+from subject import Duplicate, Store
+
+
+@fixture(scope="session")
+def shared_store() -> Generator[Store]:
+    store = Store()
+    try:
+        yield store
+    finally:
+        store.close()
+
+
+@fixture
+def transaction() -> Generator[Store]:
+    store = shared_store()
+    store.begin()
+    try:
+        yield store
+    finally:
+        store.rollback()
+
+
+def create_user(store: Store, email: str, *, canonical: str) -> int:
+    assert store.find(canonical) is None
+    user_id = store.create(email)
+    assert store.find(canonical) == user_id
+    return user_id
+
+
+@cases
+def test_round_trip(canonical: str, submitted: str, lookup: str) -> None:
+    store = transaction()
+    assert store.find(lookup) is None
+    user_id = create_user(store, submitted, canonical=canonical)
+    assert store.find(lookup) == user_id
+    assert store.find("nobody@example.org") is None
+
+
+test_round_trip.case(
+    "alice", "alice@example.org", "  Alice@EXAMPLE.org", "ALICE@example.ORG \t"
+)
+test_round_trip.case(
+    "bob", "bob@example.org", "\tBOB@example.ORG  ", "  bOb@Example.org\n"
+)
+test_round_trip.case(
+    "plus-address",
+    "case+tag@example.net",
+    " Case+TAG@EXAMPLE.NET\n",
+    "\tCASE+tag@example.NET  ",
+)
+
+
+@test
+def test_duplicate_preserves_original_and_allows_more_writes() -> None:
+    store = transaction()
+    original_email = "alice@example.org"
+    original_id = create_user(store, original_email, canonical=original_email)
+
+    for duplicate in (original_email, " \tALICE@Example.ORG "):
+        with assert_raises(Duplicate) as caught:
+            store.create(duplicate)
+        assert type(caught.exception) is Duplicate
+        assert str(caught.exception) == "email taken"
+        assert store.find(original_email) == original_id
+
+    other_email = "bob@example.org"
+    other_id = create_user(store, other_email, canonical=other_email)
+    assert other_id != original_id
+    assert store.find(original_email) == original_id
+
+
+@test
+def test_delete_removes_only_the_requested_user() -> None:
+    store = transaction()
+    first_email = "alice@example.org"
+    target_email = "bob@example.org"
+    last_email = "case+tag@example.net"
+    first_id = create_user(store, first_email, canonical=first_email)
+    target_id = create_user(store, target_email, canonical=target_email)
+    last_id = create_user(store, last_email, canonical=last_email)
+    assert len({first_id, target_id, last_id}) == 3
+
+    store.delete(target_id)
+
+    assert store.find(target_email) is None
+    assert store.find(first_email) == first_id
+    assert store.find(last_email) == last_id
+    assert store.find("nobody@example.org") is None

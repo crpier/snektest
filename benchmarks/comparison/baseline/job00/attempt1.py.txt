@@ -1,0 +1,88 @@
+from collections.abc import Generator
+
+import pytest
+from subject import Conflict, Stockroom
+
+
+@pytest.fixture
+def room() -> Generator[Stockroom]:
+    initial = {"supply": 8, "shelf": 3, "reserve": 0}
+    try:
+        yield Stockroom(initial)
+    finally:
+        initial.clear()
+
+
+def counts(room: Stockroom) -> tuple[int, int, int]:
+    return room.count("supply"), room.count("shelf"), room.count("reserve")
+
+
+def test_distinct_keys_apply_identical_transfers_independently(room: Stockroom) -> None:
+    assert counts(room) == (8, 3, 0)
+    assert room.move("first", "supply", "shelf", 4) == 7
+    assert counts(room) == (4, 7, 0)
+    assert room.move("second", "supply", "shelf", 4) == 11
+    assert counts(room) == (0, 11, 0)
+
+
+def test_replay_returns_original_receipt_even_after_stock_changes(room: Stockroom) -> None:
+    assert room.move("original", "supply", "shelf", 3) == 6
+    assert room.move("drain", "supply", "reserve", 5) == 5
+    assert room.move("split", "shelf", "reserve", 2) == 7
+    assert counts(room) == (0, 4, 7)
+    assert room.move("original", "supply", "shelf", 3) == 6
+    assert counts(room) == (0, 4, 7)
+
+
+@pytest.mark.parametrize(
+    "source,target,units",
+    [
+        pytest.param("shelf", "reserve", 2, id="source"),
+        pytest.param("supply", "shelf", 2, id="target"),
+        pytest.param("supply", "reserve", 3, id="units"),
+        pytest.param("supply", "supply", 2, id="invalid-target"),
+        pytest.param("supply", "reserve", 0, id="invalid-units"),
+    ],
+)
+def test_successful_key_rejects_changed_requests(
+    room: Stockroom, source: str, target: str, units: int
+) -> None:
+    assert room.move("saved", "supply", "reserve", 2) == 2
+    with pytest.raises(Conflict) as caught:
+        room.move("saved", source, target, units)
+    assert type(caught.value) is Conflict
+    assert counts(room) == (6, 3, 2)
+    assert room.move("saved", "supply", "reserve", 2) == 2
+    assert counts(room) == (6, 3, 2)
+
+
+@pytest.mark.parametrize(
+    "source,target,units",
+    [
+        pytest.param("supply", "supply", 1, id="same-bin"),
+        pytest.param("supply", "shelf", 0, id="zero"),
+        pytest.param("supply", "shelf", -1, id="negative"),
+        pytest.param("supply", "shelf", 9, id="overdraw"),
+        pytest.param("reserve", "supply", 1, id="empty-source"),
+    ],
+)
+def test_invalid_move_preserves_stock_and_leaves_key_free(
+    room: Stockroom, source: str, target: str, units: int
+) -> None:
+    with pytest.raises(ValueError) as caught:
+        room.move("retry", source, target, units)
+    assert type(caught.value) is ValueError
+    assert counts(room) == (8, 3, 0)
+    assert room.move("retry", "shelf", "reserve", 3) == 3
+    assert counts(room) == (8, 0, 3)
+    assert room.move("retry", "shelf", "reserve", 3) == 3
+    assert counts(room) == (8, 0, 3)
+
+
+def test_insufficient_request_can_succeed_unchanged_after_restock(room: Stockroom) -> None:
+    with pytest.raises(ValueError):
+        room.move("pending", "reserve", "shelf", 2)
+    assert counts(room) == (8, 3, 0)
+    assert room.move("restock", "supply", "reserve", 2) == 2
+    assert room.move("pending", "reserve", "shelf", 2) == 5
+    assert counts(room) == (6, 5, 0)

@@ -1,0 +1,162 @@
+import asyncio
+from collections.abc import AsyncGenerator
+
+import pytest
+
+from subject import Updates
+
+
+WAIT = 2.0
+
+
+class Reading:
+    def __init__(self, feed: Updates, topic: str, after: int) -> None:
+        self.checks: asyncio.Queue[asyncio.Task[object] | None] = asyncio.Queue()
+        self.task = asyncio.create_task(feed.read(topic, after, checked=self._checked))
+
+    def _checked(self) -> None:
+        self.checks.put_nowait(asyncio.current_task())
+
+    async def expect_waiting_check(self) -> None:
+        checking_task = await asyncio.wait_for(self.checks.get(), WAIT)
+        assert checking_task is self.task
+        assert not self.task.done()
+
+    async def result(self) -> tuple[int, str]:
+        return await asyncio.wait_for(asyncio.shield(self.task), WAIT)
+
+
+class FeedSession:
+    def __init__(self) -> None:
+        self.feed = Updates()
+        self.readings: list[Reading] = []
+
+    def start(self, topic: str, after: int) -> Reading:
+        reading = Reading(self.feed, topic, after)
+        self.readings.append(reading)
+        return reading
+
+
+@pytest.fixture
+async def session() -> AsyncGenerator[FeedSession]:
+    owner = FeedSession()
+    try:
+        yield owner
+    finally:
+        tasks = [reading.task for reading in owner.readings]
+        for task in tasks:
+            if not task.done():
+                task.cancel()
+        if tasks:
+            done, pending = await asyncio.wait(tasks, timeout=WAIT)
+            for task in done:
+                if not task.cancelled():
+                    task.exception()
+            assert not pending
+
+
+@pytest.mark.parametrize(
+    "topic,text",
+    [pytest.param("weather", "", id="empty-text"), pytest.param("茶", "晴れ", id="unicode")],
+)
+async def test_revisions_and_nondestructive_latest_reads(
+    session: FeedSession, topic: str, text: str
+) -> None:
+    feed = session.feed
+    assert feed.publish(topic, "old") == 1
+    assert feed.publish("other", "first") == 1
+    assert feed.publish(topic, text) == 2
+    assert feed.publish(topic, text) == 3
+    assert feed.publish("other", "second") == 2
+
+    async with asyncio.timeout(WAIT):
+        assert await feed.read(topic, 0) == (3, text)
+        assert await feed.read(topic, 2) == (3, text)
+        assert await feed.read("other", 0) == (2, "second")
+        assert await feed.read(topic, 0) == (3, text)
+
+
+@pytest.mark.parametrize("after", [pytest.param(1, id="equal"), pytest.param(2, id="ahead")])
+async def test_waits_until_revision_strictly_exceeds_cursor(
+    session: FeedSession, after: int
+) -> None:
+    feed = session.feed
+    assert feed.publish("target", "initial") == 1
+    reading = session.start("target", after)
+    await reading.expect_waiting_check()
+    assert reading.checks.empty()
+
+    assert feed.publish("unrelated", "noise") == 1
+    await reading.expect_waiting_check()
+    assert reading.checks.empty()
+
+    for revision in range(2, after + 1):
+        assert feed.publish("target", "still ineligible") == revision
+        await reading.expect_waiting_check()
+        assert reading.checks.empty()
+
+    assert feed.publish("target", "eligible") == after + 1
+    assert await reading.result() == (after + 1, "eligible")
+    assert reading.checks.get_nowait() is reading.task
+
+
+async def test_waiting_readers_share_latest_value_after_burst(session: FeedSession) -> None:
+    feed = session.feed
+    first = session.start("target", 0)
+    second = session.start("target", 0)
+    caught_up = session.start("target", 2)
+    other = session.start("other", 0)
+    for reading in (first, second, caught_up, other):
+        await reading.expect_waiting_check()
+
+    assert feed.publish("target", "superseded") == 1
+    assert feed.publish("target", "latest") == 2
+    assert await first.result() == (2, "latest")
+    assert await second.result() == (2, "latest")
+    await caught_up.expect_waiting_check()
+    await other.expect_waiting_check()
+
+    assert feed.publish("other", "independent") == 1
+    assert await other.result() == (1, "independent")
+    await caught_up.expect_waiting_check()
+    assert feed.publish("target", "newer") == 3
+    assert await caught_up.result() == (3, "newer")
+
+
+async def test_cancelling_one_waiter_leaves_feed_and_peer_usable(session: FeedSession) -> None:
+    feed = session.feed
+    assert feed.publish("target", "existing") == 1
+    cancelled = session.start("target", 1)
+    survivor = session.start("target", 1)
+    await cancelled.expect_waiting_check()
+    await survivor.expect_waiting_check()
+
+    cancelled.task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await cancelled.result()
+    assert cancelled.task.cancelled()
+    assert not survivor.task.done()
+    async with asyncio.timeout(WAIT):
+        assert await feed.read("target", 0) == (1, "existing")
+
+    assert feed.publish("target", "next") == 2
+    assert await survivor.result() == (2, "next")
+    async with asyncio.timeout(WAIT):
+        assert await feed.read("target", 1) == (2, "next")
+
+
+async def test_checked_runs_in_reader_before_examining_latest_value(session: FeedSession) -> None:
+    feed = session.feed
+    assert feed.publish("target", "before check") == 1
+    caller = asyncio.current_task()
+    calls: list[asyncio.Task[object] | None] = []
+
+    def checked() -> None:
+        calls.append(asyncio.current_task())
+        if len(calls) == 1:
+            feed.publish("target", "during check")
+
+    async with asyncio.timeout(WAIT):
+        assert await feed.read("target", 0, checked=checked) == (2, "during check")
+    assert len(calls) == 1
+    assert calls[0] is caller

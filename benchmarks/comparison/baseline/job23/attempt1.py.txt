@@ -1,0 +1,202 @@
+import asyncio
+from collections.abc import AsyncGenerator, Callable
+
+import pytest
+
+from subject import Lanes
+
+
+WAIT = 2.0
+
+
+class Contender:
+    def __init__(self, lanes: Lanes, lane: str, units: int) -> None:
+        self.checks: asyncio.Queue[tuple[int, int]] = asyncio.Queue()
+
+        def checked() -> None:
+            self.checks.put_nowait((lanes.available(lane), lanes.occupied(lane)))
+
+        self.task = asyncio.create_task(lanes.reserve(lane, units, checked=checked))
+
+    async def next_check(self) -> tuple[int, int]:
+        return await asyncio.wait_for(self.checks.get(), WAIT)
+
+    async def ticket(self) -> int:
+        return await asyncio.wait_for(asyncio.shield(self.task), WAIT)
+
+
+@pytest.fixture
+async def enqueue() -> AsyncGenerator[Callable[[Lanes, str, int], Contender]]:
+    tasks: list[asyncio.Task[int]] = []
+
+    def start(lanes: Lanes, lane: str, units: int) -> Contender:
+        contender = Contender(lanes, lane, units)
+        tasks.append(contender.task)
+        return contender
+
+    try:
+        yield start
+    finally:
+        for task in tasks:
+            task.cancel()
+        if tasks:
+            _, pending = await asyncio.wait(tasks, timeout=WAIT)
+            if pending:
+                raise TimeoutError("reservation tasks did not stop")
+            await asyncio.gather(*tasks, return_exceptions=True)
+
+
+def assert_capacity(lanes: Lanes, lane: str, available: int, occupied: int) -> None:
+    assert lanes.available(lane) == available
+    assert lanes.occupied(lane) == occupied
+
+
+@pytest.fixture
+def lanes() -> Lanes:
+    return Lanes({"red": 5, "blue": 3})
+
+
+@pytest.mark.parametrize(
+    "first_lane,first_units,second_lane,second_units",
+    [
+        pytest.param("red", 2, "red", 3, id="same-lane-different-weights"),
+        pytest.param("red", 5, "blue", 2, id="independent-lanes"),
+    ],
+)
+async def test_tickets_release_only_their_own_units(
+    lanes: Lanes, first_lane: str, first_units: int, second_lane: str, second_units: int
+) -> None:
+    assert_capacity(lanes, "red", 5, 0)
+    assert_capacity(lanes, "blue", 3, 0)
+    async with asyncio.timeout(WAIT):
+        first = await lanes.reserve(first_lane, first_units)
+        second = await lanes.reserve(second_lane, second_units)
+    assert type(first) is int
+    assert type(second) is int
+    assert first != second
+
+    red = first_units + (second_units if second_lane == "red" else 0)
+    blue = second_units if second_lane == "blue" else 0
+    assert_capacity(lanes, "red", 5 - red, red)
+    assert_capacity(lanes, "blue", 3 - blue, blue)
+
+    unknown = max(first, second) + 1
+    with pytest.raises(KeyError):
+        lanes.release(unknown)
+    assert_capacity(lanes, "red", 5 - red, red)
+    assert_capacity(lanes, "blue", 3 - blue, blue)
+
+    lanes.release(first)
+    red -= first_units
+    with pytest.raises(KeyError):
+        lanes.release(first)
+    assert_capacity(lanes, "red", 5 - red, red)
+    assert_capacity(lanes, "blue", 3 - blue, blue)
+
+    async with asyncio.timeout(WAIT):
+        third = await lanes.reserve(first_lane, first_units)
+    assert type(third) is int
+    assert third not in (first, second)
+    lanes.release(second)
+    assert_capacity(lanes, "red", 5 - first_units, first_units)
+    assert_capacity(lanes, "blue", 3, 0)
+    lanes.release(third)
+    assert_capacity(lanes, "red", 5, 0)
+
+
+async def test_release_wakes_both_contenders_even_if_only_one_fits(
+    lanes: Lanes, enqueue: Callable[[Lanes, str, int], Contender]
+) -> None:
+    async with asyncio.timeout(WAIT):
+        small_hold = await lanes.reserve("red", 1)
+        big_hold = await lanes.reserve("red", 3)
+    big = enqueue(lanes, "red", 3)
+    assert await big.next_check() == (1, 4)
+    small = enqueue(lanes, "red", 2)
+    assert await small.next_check() == (1, 4)
+    assert not big.task.done()
+    assert not small.task.done()
+    assert_capacity(lanes, "red", 1, 4)
+
+    lanes.release(small_hold)
+    assert await big.next_check() in {(2, 3), (0, 5)}
+    assert await small.next_check() == (2, 3)
+    small_ticket = await small.ticket()
+    assert not big.task.done()
+    assert_capacity(lanes, "red", 0, 5)
+
+    lanes.release(big_hold)
+    assert await big.next_check() == (3, 2)
+    big_ticket = await big.ticket()
+    assert_capacity(lanes, "red", 0, 5)
+    lanes.release(small_ticket)
+    assert_capacity(lanes, "red", 2, 3)
+    lanes.release(big_ticket)
+    assert_capacity(lanes, "red", 5, 0)
+
+
+async def test_back_to_back_releases_do_not_overbook_or_lose_a_wakeup(
+    lanes: Lanes, enqueue: Callable[[Lanes, str, int], Contender]
+) -> None:
+    async with asyncio.timeout(WAIT):
+        holds = [await lanes.reserve("red", 1) for _ in range(5)]
+    left = enqueue(lanes, "red", 2)
+    right = enqueue(lanes, "red", 2)
+    assert await left.next_check() == (0, 5)
+    assert await right.next_check() == (0, 5)
+
+    lanes.release(holds[0])
+    lanes.release(holds[1])
+    left_state = await left.next_check()
+    right_state = await right.next_check()
+    assert {left_state, right_state} == {(2, 3), (0, 5)}
+    assert left.task.done() != right.task.done()
+    winner, waiting = (left, right) if left.task.done() else (right, left)
+    assert_capacity(lanes, "red", 0, 5)
+
+    lanes.release(await winner.ticket())
+    assert await waiting.next_check() == (2, 3)
+    lanes.release(await waiting.ticket())
+    for ticket in holds[2:]:
+        lanes.release(ticket)
+    assert_capacity(lanes, "red", 5, 0)
+
+
+async def test_queued_cancellation_leaves_other_reservations_intact(
+    lanes: Lanes, enqueue: Callable[[Lanes, str, int], Contender]
+) -> None:
+    async with asyncio.timeout(WAIT):
+        red_hold = await lanes.reserve("red", 4)
+        blue_hold = await lanes.reserve("blue", 3)
+    cancelled = enqueue(lanes, "red", 2)
+    red = enqueue(lanes, "red", 5)
+    blue = enqueue(lanes, "blue", 3)
+    assert await cancelled.next_check() == (1, 4)
+    assert await red.next_check() == (1, 4)
+    assert await blue.next_check() == (0, 3)
+    assert not cancelled.task.done()
+
+    cancelled.task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await cancelled.ticket()
+    assert cancelled.task.cancelled()
+    assert_capacity(lanes, "red", 1, 4)
+    assert_capacity(lanes, "blue", 0, 3)
+
+    lanes.release(blue_hold)
+    assert await blue.next_check() == (3, 0)
+    blue_ticket = await blue.ticket()
+    assert not red.task.done()
+    assert red.checks.empty()
+    assert_capacity(lanes, "red", 1, 4)
+
+    lanes.release(red_hold)
+    assert await red.next_check() == (5, 0)
+    red_ticket = await red.ticket()
+    assert cancelled.checks.empty()
+    assert_capacity(lanes, "red", 0, 5)
+    assert_capacity(lanes, "blue", 0, 3)
+    lanes.release(red_ticket)
+    lanes.release(blue_ticket)
+    assert_capacity(lanes, "red", 5, 0)
+    assert_capacity(lanes, "blue", 3, 0)

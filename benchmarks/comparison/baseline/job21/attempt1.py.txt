@@ -1,0 +1,89 @@
+from collections.abc import Generator
+
+from snektest import assert_raises, cases, fixture, test
+from subject import Duplicate, Store
+
+
+@fixture(scope="session")
+def shared_store() -> Generator[Store]:
+    store = Store()
+    try:
+        yield store
+    finally:
+        store.close()
+
+
+@fixture
+def transaction() -> Generator[Store]:
+    store = shared_store()
+    store.begin()
+    try:
+        yield store
+    finally:
+        store.rollback()
+
+
+def create_user(store: Store, email: str) -> int:
+    assert store.find(email) is None
+    user_id = store.create(email)
+    assert store.find(email) == user_id
+    return user_id
+
+
+@cases
+def test_normalized_round_trip(
+    submitted: str, canonical: str, alternate: str
+) -> None:
+    store = transaction()
+    assert store.find(canonical) is None
+    user_id = create_user(store, submitted)
+    assert store.find(canonical) == user_id
+    assert store.find(alternate) == user_id
+
+
+test_normalized_round_trip.case(
+    "alice", "  Alice@Example.COM  ", "alice@example.com", "\tALICE@example.com\n"
+)
+test_normalized_round_trip.case(
+    "bob", "\tBOB@Example.ORG\n", "bob@example.org", " Bob@EXAMPLE.org "
+)
+test_normalized_round_trip.case(
+    "tagged", "\nCasey+News@Example.NET\t", "casey+news@example.net", " CASEY+NEWS@example.net\t"
+)
+
+
+@cases
+def test_duplicate_preserves_original_and_allows_writes(duplicate_email: str) -> None:
+    store = transaction()
+    email = "original@example.com"
+    original_id = create_user(store, email)
+
+    with assert_raises(Duplicate) as caught:
+        store.create(duplicate_email)
+
+    assert type(caught.exception) is Duplicate
+    assert str(caught.exception) == "email taken"
+    assert store.find(email) == original_id
+    assert store.find(duplicate_email) == original_id
+    other_id = create_user(store, "after@example.com")
+    assert other_id != original_id
+    assert store.find(email) == original_id
+
+
+test_duplicate_preserves_original_and_allows_writes.case("exact", "original@example.com")
+test_duplicate_preserves_original_and_allows_writes.case("mixed-case", " \tOriginal@EXAMPLE.COM\n")
+
+
+@test
+def test_delete_only_requested_user() -> None:
+    store = transaction()
+    removed_id = create_user(store, "remove@example.com")
+    retained_id = create_user(store, "keep@example.com")
+    assert removed_id != retained_id
+    assert store.find("missing@example.com") is None
+
+    store.delete(removed_id)
+
+    assert store.find("remove@example.com") is None
+    assert store.find("keep@example.com") == retained_id
+    assert store.find("missing@example.com") is None

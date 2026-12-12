@@ -1,0 +1,94 @@
+lazy import asyncio
+lazy from collections.abc import Generator
+
+{imports}
+lazy from subject import actual, touch
+
+
+{check_def}
+
+
+@{fixture}
+def broken_setup() -> Generator[None]:
+    check(actual())
+    yield
+
+
+@{fixture}
+def broken_teardown() -> Generator[None]:
+    yield
+    check(actual())
+
+
+{test}def test_plain() -> None:
+    check(actual())
+
+
+{test}def test_missing() -> None:
+    with raises(ValueError):
+        pass
+
+
+{test}def test_regex() -> None:
+    with raises(ValueError, match="different"):
+        raise ValueError("actual")
+
+
+{test}def test_wrong_type() -> None:
+    with raises(ValueError):
+        raise KeyError("different type")
+
+
+{test}def test_incidental() -> None:
+    raise ValueError("AssertionError: Failed: DID NOT RAISE")
+
+
+{test}async def test_group() -> None:
+    async def verify() -> None:
+        check(actual())
+
+    async with asyncio.TaskGroup() as tasks:
+        tasks.create_task(verify())
+
+
+{test}def test_group_wrong_type() -> None:
+    try:
+        with raises(ValueError):
+            raise KeyError("different type in a group")
+    except Exception as error:
+        raise ExceptionGroup("outer", [ExceptionGroup("inner", [error])]) from None
+
+
+{test}def test_mixed() -> None:
+    try:
+        check(actual())
+    except AssertionError as error:
+        raise ExceptionGroup("mixed", [error, ValueError("not a check")]) from None
+
+
+{test}def test_timeout_in_raises() -> None:
+    with raises(ValueError):
+        raise TimeoutError("deadline")
+
+
+{test}def test_setup({setup_arg}) -> None:
+    {setup_load}
+
+
+{test}def test_teardown({teardown_arg}) -> None:
+    {teardown_load}
+    check(actual())
+
+
+{test}def test_skipped() -> None:
+    skip("intentional skip")
+
+
+{test}def test_xfail() -> None:
+    xfail("intentional xfail")
+
+
+{parameter_test}def test_param(value: int) -> None:
+    check(value)
+{register}
+{leak_test}

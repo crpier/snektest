@@ -1,0 +1,15 @@
+from collections.abc import AsyncGenerator
+
+import pytest
+import pytest_asyncio
+
+
+@pytest_asyncio.fixture(scope="session")
+async def bias() -> AsyncGenerator[int]:
+    yield 3
+
+
+@pytest.mark.parametrize(("amount", "expected"), [(2, 5)], ids=["small"])
+async def test_add(bias: int, amount: int, expected: int) -> None:
+    bias_value = bias
+    assert bias_value + amount == expected

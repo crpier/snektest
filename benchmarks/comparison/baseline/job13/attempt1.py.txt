@@ -1,0 +1,37 @@
+import pytest
+
+from subject import Action, Role, authorize
+
+
+# Expected outcomes in the order of the four states below.
+POLICY: tuple[tuple[Role, Action, tuple[bool, bool, bool, bool]], ...] = (
+    ("admin", "read", (True, True, False, False)),
+    ("admin", "write", (True, True, False, False)),
+    ("admin", "delete", (True, True, False, False)),
+    ("editor", "read", (True, True, False, False)),
+    ("editor", "write", (True, True, False, False)),
+    ("editor", "delete", (False, True, False, False)),
+    ("viewer", "read", (True, True, False, False)),
+    ("viewer", "write", (False, False, False, False)),
+    ("viewer", "delete", (False, False, False, False)),
+)
+STATES = (
+    (False, False, "nonowner-active"),
+    (True, False, "owner-active"),
+    (False, True, "nonowner-suspended"),
+    (True, True, "owner-suspended"),
+)
+
+
+@pytest.mark.parametrize(
+    "role,action,owner,suspended,expected",
+    [
+        pytest.param(role, action, owner, suspended, expected, id=f"{role}-{action}-{state}")
+        for role, action, outcomes in POLICY
+        for (owner, suspended, state), expected in zip(STATES, outcomes, strict=True)
+    ],
+)
+def test_authorize(
+    role: Role, action: Action, owner: bool, suspended: bool, expected: bool
+) -> None:
+    assert authorize(role, action, owner=owner, suspended=suspended) is expected

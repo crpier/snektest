@@ -1,0 +1,117 @@
+from collections.abc import Generator
+
+from snektest import assert_raises, cases, fixture, test
+from subject import Conflict, Stockroom
+
+
+@fixture
+def stockroom() -> Generator[Stockroom]:
+    yield Stockroom({"north": 8, "south": 3, "west": 0})
+
+
+def counts(room: Stockroom) -> tuple[int, int, int]:
+    return room.count("north"), room.count("south"), room.count("west")
+
+
+@test
+def test_move_updates_only_involved_bins_and_returns_destination_count() -> None:
+    room = stockroom()
+    assert counts(room) == (8, 3, 0)
+
+    assert room.move("first", "north", "south", 2) == 5
+    assert counts(room) == (6, 5, 0)
+
+    # The same request with a fresh key is a new transfer.
+    assert room.move("second", "north", "south", 2) == 7
+    assert counts(room) == (4, 7, 0)
+
+    assert room.move("drain", "north", "west", 4) == 4
+    assert counts(room) == (0, 7, 4)
+
+
+@test
+def test_replay_returns_original_receipt_without_revalidating_stock() -> None:
+    room = stockroom()
+    assert room.move("original", "north", "south", 7) == 10
+    assert room.move("onward", "south", "west", 4) == 4
+    assert counts(room) == (1, 6, 4)
+
+    assert room.move("original", "north", "south", 7) == 10
+    assert counts(room) == (1, 6, 4)
+    assert room.move("onward", "south", "west", 4) == 4
+    assert counts(room) == (1, 6, 4)
+
+
+@cases
+def test_conflicting_request_preserves_stock_and_original_receipt(
+    source: str, target: str, units: int
+) -> None:
+    room = stockroom()
+    assert room.move("reserved", "north", "south", 2) == 5
+
+    with assert_raises(Conflict) as caught:
+        room.move("reserved", source, target, units)
+    assert type(caught.exception) is Conflict
+    assert counts(room) == (6, 5, 0)
+    assert room.move("reserved", "north", "south", 2) == 5
+    assert counts(room) == (6, 5, 0)
+
+
+test_conflicting_request_preserves_stock_and_original_receipt.case(
+    "source", "west", "south", 2
+)
+test_conflicting_request_preserves_stock_and_original_receipt.case(
+    "target", "north", "west", 2
+)
+test_conflicting_request_preserves_stock_and_original_receipt.case(
+    "units", "north", "south", 1
+)
+
+
+@cases
+def test_rejected_move_leaves_stock_and_key_untouched(
+    source: str, target: str, units: int
+) -> None:
+    room = stockroom()
+
+    with assert_raises(ValueError) as caught:
+        room.move("retry", source, target, units)
+    assert type(caught.exception) is ValueError
+    assert counts(room) == (8, 3, 0)
+
+    assert room.move("retry", "north", "south", 2) == 5
+    assert counts(room) == (6, 5, 0)
+    assert room.move("retry", "north", "south", 2) == 5
+    assert counts(room) == (6, 5, 0)
+
+
+test_rejected_move_leaves_stock_and_key_untouched.case("same-bin", "north", "north", 2)
+test_rejected_move_leaves_stock_and_key_untouched.case("zero", "north", "south", 0)
+test_rejected_move_leaves_stock_and_key_untouched.case("negative", "north", "south", -1)
+test_rejected_move_leaves_stock_and_key_untouched.case("overdraw", "north", "south", 9)
+test_rejected_move_leaves_stock_and_key_untouched.case("empty-bin", "west", "south", 1)
+
+
+@test
+def test_insufficient_request_can_succeed_after_replenishment() -> None:
+    room = stockroom()
+    with assert_raises(ValueError):
+        room.move("ship", "west", "south", 3)
+    assert counts(room) == (8, 3, 0)
+
+    assert room.move("restock", "north", "west", 3) == 3
+    assert room.move("ship", "west", "south", 3) == 6
+    assert counts(room) == (5, 6, 0)
+
+
+@test
+def test_stock_and_keys_are_independent_between_stockrooms() -> None:
+    initial = {"north": 5, "south": 1, "west": 0}
+    first = Stockroom(initial)
+    second = Stockroom(initial)
+
+    assert first.move("shared", "north", "south", 2) == 3
+    assert counts(second) == (5, 1, 0)
+    assert second.move("shared", "north", "west", 4) == 4
+    assert counts(second) == (1, 1, 4)
+    assert counts(first) == (3, 3, 0)

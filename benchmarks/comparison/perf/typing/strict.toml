@@ -1,0 +1,6 @@
+[rules]
+all = "error"
+
+[analysis]
+strict-equality-semantics = true
+strict-generic-narrowing = true

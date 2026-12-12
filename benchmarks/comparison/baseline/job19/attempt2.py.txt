@@ -1,0 +1,107 @@
+import asyncio
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
+
+from snektest import assert_raises, fixture, test
+from subject import Connection, Pool
+
+
+WAIT_LIMIT = 3.0
+
+
+@fixture(scope="session")
+async def open_pool() -> AsyncGenerator[Pool]:
+    pool = Pool()
+    await pool.open()
+    try:
+        yield pool
+    finally:
+        await pool.close()
+
+
+class Lease:
+    def __init__(self, pool: Pool, connection: Connection) -> None:
+        self.pool = pool
+        self.connection = connection
+        self.returned = False
+
+    def release(self) -> None:
+        self.pool.release(self.connection)
+        self.returned = True
+
+
+@fixture
+async def lease_connection() -> AsyncGenerator[Lease]:
+    pool = await open_pool()
+    async with asyncio.timeout(WAIT_LIMIT):
+        connection = await pool.acquire()
+    lease = Lease(pool, connection)
+    try:
+        yield lease
+    finally:
+        if not lease.returned:
+            lease.release()
+
+
+async def wait_for_completion(task: asyncio.Task[Connection]) -> None:
+    done, _ = await asyncio.wait({task}, timeout=WAIT_LIMIT)
+    assert task in done, "contender did not finish"
+
+
+@asynccontextmanager
+async def competing_acquire(pool: Pool) -> AsyncGenerator[asyncio.Task[Connection]]:
+    pool.waiting.clear()
+    task = asyncio.create_task(pool.acquire())
+    try:
+        yield task
+    finally:
+        if not task.done():
+            task.cancel()
+        await wait_for_completion(task)
+        if not task.cancelled():
+            pool.release(task.result())
+
+
+async def assert_blocked(pool: Pool, task: asyncio.Task[Connection]) -> None:
+    async with asyncio.timeout(WAIT_LIMIT):
+        await pool.waiting.wait()
+    assert not task.done(), "contender finished while the slot was leased"
+
+
+@test
+async def test_exclusive_lease_hands_slot_to_waiter() -> None:
+    lease = await lease_connection()
+    async with competing_acquire(lease.pool) as contender:
+        await assert_blocked(lease.pool, contender)
+        lease.release()
+        await wait_for_completion(contender)
+        assert contender.result() is not lease.connection
+
+
+@test
+async def test_cancelled_waiter_does_not_consume_or_free_the_slot() -> None:
+    lease = await lease_connection()
+    async with competing_acquire(lease.pool) as cancelled:
+        await assert_blocked(lease.pool, cancelled)
+        cancelled.cancel()
+        await wait_for_completion(cancelled)
+        with assert_raises(asyncio.CancelledError):
+            cancelled.result()
+
+    async with competing_acquire(lease.pool) as next_waiter:
+        await assert_blocked(lease.pool, next_waiter)
+        lease.release()
+        await wait_for_completion(next_waiter)
+        assert next_waiter.result() is not lease.connection
+
+
+@test
+async def test_foreign_release_is_rejected_without_displacing_lease() -> None:
+    lease = await lease_connection()
+    with assert_raises(ValueError) as caught:
+        lease.pool.release(Connection())
+    assert type(caught.exception) is ValueError
+    assert str(caught.exception) == "not leased"
+
+    async with competing_acquire(lease.pool) as contender:
+        await assert_blocked(lease.pool, contender)
