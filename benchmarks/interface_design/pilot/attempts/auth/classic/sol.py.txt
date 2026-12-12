@@ -1,0 +1,37 @@
+from snektest import Param, assert_eq, test
+
+from subject import Action, Role, authorize
+
+
+type Case = tuple[Role, Action, bool, bool, bool]
+type Decisions = tuple[bool, bool, bool, bool]
+
+# Columns: active non-owner, active owner, suspended non-owner, suspended owner.
+POLICY: dict[tuple[Role, Action], Decisions] = {
+    ("admin", "read"): (True, True, False, False),
+    ("admin", "write"): (True, True, False, False),
+    ("admin", "delete"): (True, True, False, False),
+    ("editor", "read"): (True, True, False, False),
+    ("editor", "write"): (True, True, False, False),
+    ("editor", "delete"): (False, True, False, False),
+    ("viewer", "read"): (True, True, False, False),
+    ("viewer", "write"): (False, False, False, False),
+    ("viewer", "delete"): (False, False, False, False),
+}
+STATES = (
+    ("active-non-owner", False, False),
+    ("active-owner", True, False),
+    ("suspended-non-owner", False, True),
+    ("suspended-owner", True, True),
+)
+CASES: list[Param[Case]] = [
+    Param(value=(role, action, owner, suspended, expected), name=f"{role}-{action}-{state}")
+    for (role, action), decisions in POLICY.items()
+    for (state, owner, suspended), expected in zip(STATES, decisions, strict=True)
+]
+
+
+@test(CASES)
+def test_authorize(case: Case) -> None:
+    role, action, owner, suspended, expected = case
+    assert_eq(authorize(role, action, owner=owner, suspended=suspended), expected)

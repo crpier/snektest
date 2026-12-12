@@ -1,0 +1,18 @@
+{
+  "inclusive": [
+    "            if entry is not None and entry[0] > after:",
+    "            if entry is not None and entry[0] == after:\n                _hit()\n            if entry is not None and entry[0] >= after:"
+  ],
+  "unrelated": [
+    "                await self._changed.wait()",
+    "                await self._changed.wait()\n                entry = self._latest.get(topic)\n                if entry is None or entry[0] <= after:\n                    for key, value in self._latest.items():\n                        if key != topic and value[0] > after:\n                            if checked is not None:\n                                checked()\n                            _hit()\n                            return value"
+  ],
+  "forget": [
+    "                raise",
+    "                if topic in self._latest:\n                    _hit()\n                    del self._latest[topic]\n                raise"
+  ],
+  "fanout": [
+    "                await self._changed.wait()",
+    "                batch = self._changed\n                await batch.wait()\n                entry = self._latest.get(topic)\n                if entry is not None and entry[0] > after:\n                    if getattr(self, \"_last_delivery\", None) == (topic, batch):\n                        if checked is not None:\n                            checked()\n                        _hit()\n                        return entry[0], \"\"\n                    self._last_delivery = topic, batch"
+  ]
+}

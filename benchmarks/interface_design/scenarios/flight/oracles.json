@@ -1,0 +1,14 @@
+{
+  "spare": [
+    "                raise",
+    "                _hit()\n                self._pending.pop(key, None)\n                raise"
+  ],
+  "follower": [
+    "            return result",
+    "            _hit()\n            return result + \"!\""
+  ],
+  "miss": [
+    "            return self._values[key]",
+    "            _hit()\n            return await compute()"
+  ]
+}

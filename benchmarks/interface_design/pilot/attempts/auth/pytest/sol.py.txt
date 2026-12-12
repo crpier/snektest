@@ -1,0 +1,37 @@
+import pytest
+
+from subject import Action, Role, authorize
+
+
+type Outcomes = tuple[bool, bool, bool, bool]
+
+
+@pytest.mark.parametrize(
+    ("role", "action", "outcomes"),
+    [
+        # Active non-owner, active owner, suspended non-owner, suspended owner.
+        pytest.param("admin", "read", (True, True, False, False), id="admin-read"),
+        pytest.param("admin", "write", (True, True, False, False), id="admin-write"),
+        pytest.param("admin", "delete", (True, True, False, False), id="admin-delete"),
+        pytest.param("editor", "read", (True, True, False, False), id="editor-read"),
+        pytest.param("editor", "write", (True, True, False, False), id="editor-write"),
+        pytest.param("editor", "delete", (False, True, False, False), id="editor-delete"),
+        pytest.param("viewer", "read", (True, True, False, False), id="viewer-read"),
+        pytest.param("viewer", "write", (False, False, False, False), id="viewer-write"),
+        pytest.param("viewer", "delete", (False, False, False, False), id="viewer-delete"),
+    ],
+)
+@pytest.mark.parametrize(
+    ("owner", "suspended", "outcome_index"),
+    [
+        pytest.param(False, False, 0, id="active-non-owner"),
+        pytest.param(True, False, 1, id="active-owner"),
+        pytest.param(False, True, 2, id="suspended-non-owner"),
+        pytest.param(True, True, 3, id="suspended-owner"),
+    ],
+)
+def test_authorize(
+    role: Role, action: Action, outcomes: Outcomes, owner: bool, suspended: bool,
+    outcome_index: int,
+) -> None:
+    assert authorize(role, action, owner=owner, suspended=suspended) is outcomes[outcome_index]

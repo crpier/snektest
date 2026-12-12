@@ -1,0 +1,98 @@
+import asyncio
+from collections.abc import Callable
+
+from probe import assert_blocked
+from snektest import assert_eq, assert_raises, test
+
+from subject import Credits
+
+
+@test()
+async def test_partial_credit_wakes_every_waiter_and_smaller_job_can_overtake() -> None:
+    account = Credits()
+    async with assert_blocked(lambda check: account.spend(5, checked=check)) as large:
+        async with assert_blocked(lambda check: account.spend(3, checked=check)) as small:
+            async with large.still_blocked(), small.still_blocked():
+                account.add(1)
+
+            async with large.still_blocked():
+                account.add(1)
+                account.add(1)
+                assert_eq(await small.completes(), 0)
+
+        async with large.still_blocked():
+            account.add(4)
+        account.add(2)
+        assert_eq(await large.completes(), 1)
+
+
+@test()
+async def test_concurrent_spenders_cannot_both_claim_the_same_credit() -> None:
+    account = Credits()
+    first_checked, second_checked = asyncio.Event(), asyncio.Event()
+    completed: asyncio.Queue[int] = asyncio.Queue()
+
+    async def spend(check: Callable[[], None], observed: asyncio.Event) -> int:
+        def checked() -> None:
+            check()
+            observed.set()
+
+        balance = await account.spend(2, checked=checked)
+        completed.put_nowait(balance)
+        return balance
+
+    async with assert_blocked(lambda check: spend(check, first_checked)) as first:
+        async with assert_blocked(lambda check: spend(check, second_checked)) as second:
+            first_checked.clear()
+            second_checked.clear()
+            account.add(2)
+            async with asyncio.timeout(1):
+                await first_checked.wait()
+                await second_checked.wait()
+                assert_eq(await completed.get(), 0)
+            assert_eq(completed.qsize(), 0)
+
+            account.add(3)
+            balances = [await first.completes(), await second.completes()]
+            assert_eq(sorted(balances), [0, 1])
+
+
+@test()
+async def test_cancelling_a_waiter_leaves_partial_credit_available() -> None:
+    account = Credits()
+    async with assert_blocked(lambda check: account.spend(5, checked=check)) as job:
+        async with job.still_blocked():
+            account.add(3)
+        await job.cancel()
+
+    async with asyncio.timeout(1):
+        assert_eq(await account.spend(2), 1)
+        assert_eq(await account.spend(1), 0)
+
+
+@test()
+async def test_nonpositive_amounts_raise_without_changing_the_balance() -> None:
+    account = Credits()
+    account.add(4)
+    async with asyncio.timeout(1):
+        for units in (0, -2):
+            with assert_raises(ValueError):
+                account.add(units)
+            with assert_raises(ValueError):
+                await account.spend(units)
+        assert_eq(await account.spend(3), 1)
+
+
+@test()
+async def test_immediate_spend_invokes_callback_in_spending_task() -> None:
+    account = Credits()
+    account.add(3)
+    spending_task = asyncio.current_task()
+    observed: list[asyncio.Task[object] | None] = []
+
+    def checked() -> None:
+        observed.append(asyncio.current_task())
+
+    async with asyncio.timeout(1):
+        assert_eq(await account.spend(1, checked=checked), 2)
+    assert_eq(observed, [spending_task])

@@ -1,0 +1,86 @@
+[
+  [
+    "nearby",
+    "near",
+    1250,
+    false,
+    false
+  ],
+  [
+    "rush local",
+    "near",
+    4900,
+    true,
+    true
+  ],
+  [
+    "weekday",
+    "far",
+    7900,
+    false,
+    false
+  ],
+  [
+    "member local",
+    "near",
+    5001,
+    true,
+    false
+  ],
+  [
+    "below floor",
+    "far",
+    4999,
+    true,
+    false
+  ],
+  [
+    "remote rush",
+    "island",
+    9200,
+    true,
+    true
+  ],
+  [
+    "workday",
+    "far",
+    5000,
+    true,
+    true
+  ],
+  [
+    "member distance",
+    "far",
+    7200,
+    true,
+    true
+  ],
+  [
+    "extra zone",
+    "island",
+    7500,
+    false,
+    false
+  ],
+  [
+    "small order",
+    "far",
+    1250,
+    false,
+    true
+  ],
+  [
+    "weekend",
+    "near",
+    7501,
+    false,
+    true
+  ],
+  [
+    "guest local",
+    "near",
+    7499,
+    false,
+    false
+  ]
+]

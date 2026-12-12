@@ -1,0 +1,6 @@
+{
+  "overwrite": [
+    "            raise",
+    "            if self._queue.full():\n                _hit()\n                self._queue.get_nowait()\n                self._queue.put_nowait(value)\n            raise"
+  ]
+}

@@ -1,0 +1,63 @@
+import asyncio
+
+from snektest import assert_eq, assert_false, assert_true, test
+from subject import Mailbox
+
+
+@test()
+async def test_cancelled_put_does_not_replace_full_mailbox() -> None:
+    mailbox = Mailbox()
+    await mailbox.put("first")
+
+    mailbox.attempted.clear()
+    cancelled = asyncio.create_task(mailbox.put("cancelled"))
+    try:
+        await asyncio.wait_for(mailbox.attempted.wait(), timeout=1)
+        await asyncio.sleep(0)
+        assert_false(cancelled.done())
+        cancelled.cancel()
+        try:
+            await asyncio.wait_for(cancelled, timeout=1)
+        except asyncio.CancelledError:
+            pass
+        else:
+            assert_true(False)
+
+        mailbox.attempted.clear()
+        replacement = asyncio.create_task(mailbox.put("replacement"))
+        try:
+            await asyncio.wait_for(mailbox.attempted.wait(), timeout=1)
+            await asyncio.sleep(0)
+            assert_false(replacement.done())
+            assert_eq(await asyncio.wait_for(mailbox.take(), timeout=1), "first")
+            await asyncio.wait_for(replacement, timeout=1)
+            assert_eq(await asyncio.wait_for(mailbox.take(), timeout=1), "replacement")
+        finally:
+            if not replacement.done():
+                replacement.cancel()
+            await asyncio.gather(replacement, return_exceptions=True)
+    finally:
+        if not cancelled.done():
+            cancelled.cancel()
+        await asyncio.gather(cancelled, return_exceptions=True)
+
+
+@test()
+async def test_waiting_put_completes_only_after_slot_is_taken() -> None:
+    mailbox = Mailbox()
+    await mailbox.put("queued")
+
+    mailbox.attempted.clear()
+    producer = asyncio.create_task(mailbox.put("next"))
+    try:
+        await asyncio.wait_for(mailbox.attempted.wait(), timeout=1)
+        await asyncio.sleep(0)
+        assert_false(producer.done())
+        assert_eq(await asyncio.wait_for(mailbox.take(), timeout=1), "queued")
+        await asyncio.wait_for(producer, timeout=1)
+        assert_true(producer.done())
+        assert_eq(await asyncio.wait_for(mailbox.take(), timeout=1), "next")
+    finally:
+        if not producer.done():
+            producer.cancel()
+        await asyncio.gather(producer, return_exceptions=True)

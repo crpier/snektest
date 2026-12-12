@@ -1,0 +1,13 @@
+{
+  "job": [
+    "queue",
+    "sol",
+    "native"
+  ],
+  "checks": [
+    {
+      "source": "from snektest import assert_raises, test\n\nfrom subject import Queue\n\n\n@test()\nasync def test_empty_document_does_not_consume_a_number() -> None:\n    queue = Queue()\n    first = await queue.put(b\"first\")\n    assert first.number == 1\n\n    with assert_raises(ValueError) as caught:\n        await queue.put(b\"\")\n    assert str(caught.exception) == \"empty document\"\n    assert queue.pending() == [{\"number\": 1, \"retry\": False}]\n\n    second = await queue.put(b\"second\")\n    assert second.number == 2\n\n\n@test()\nasync def test_fifo_retry_and_detached_pending_snapshot() -> None:\n    queue = Queue()\n    assert await queue.take() is None\n\n    binary = b\"\\x00\\xff\\x80\\n\"\n    first = await queue.put(binary)\n    assert first.number == 1\n    assert first.body == binary\n    assert first.retry is False\n\n    second = await queue.put(b\"next\")\n    assert second.number == 2\n    assert second.body == b\"next\"\n    assert second.retry is False\n\n    taken = await queue.take()\n    assert taken is not None\n    assert taken.number == 1\n    assert taken.body == binary\n    assert taken.retry is False\n    await queue.retry(taken)\n\n    expected: list[dict[str, int | bool]] = [\n        {\"number\": 2, \"retry\": False},\n        {\"number\": 1, \"retry\": True},\n    ]\n    snapshot = queue.pending()\n    assert snapshot == expected\n    assert snapshot[0][\"retry\"] is False\n    assert snapshot[1][\"retry\"] is True\n    snapshot[0][\"number\"] = 99\n    snapshot[1][\"retry\"] = False\n    snapshot.reverse()\n    snapshot.pop()\n    assert queue.pending() == expected\n\n    remaining = await queue.take()\n    assert remaining is not None\n    assert remaining.number == 2\n    assert remaining.body == b\"next\"\n    assert remaining.retry is False\n\n    retried = await queue.take()\n    assert retried is not None\n    assert retried.number == 1\n    assert retried.body == binary\n    assert retried.retry is True\n    assert await queue.take() is None\n",
+      "exit": "0 0"
+    }
+  ]
+}

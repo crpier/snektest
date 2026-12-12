@@ -1,0 +1,102 @@
+import asyncio
+
+from probe import assert_blocked
+from snektest import assert_eq, assert_true, test
+from subject import Updates
+
+
+@test()
+async def test_revisions_are_per_topic_and_reads_return_unconsumed_latest() -> None:
+    feed = Updates()
+    assert_eq(feed.publish("weather", "rain"), 1)
+    assert_eq(feed.publish("traffic", "clear"), 1)
+    assert_eq(feed.publish("weather", "rain"), 2)
+    assert_eq(feed.publish("weather", "sun"), 3)
+    assert_eq(feed.publish("traffic", "slow"), 2)
+
+    async with asyncio.timeout(2):
+        assert_eq(await feed.read("weather", 0), (3, "sun"))
+        assert_eq(await feed.read("weather", 2), (3, "sun"))
+        assert_eq(await feed.read("weather", 0), (3, "sun"))
+        assert_eq(await feed.read("traffic", 1), (2, "slow"))
+
+
+@test()
+async def test_waiter_rechecks_unrelated_and_equal_revisions_then_reads_latest() -> None:
+    feed = Updates()
+    assert_eq(feed.publish("weather", "rain"), 1)
+    checked = asyncio.Event()
+    reading_task: object = None
+    checked_in_reader: list[bool] = []
+
+    def on_check() -> None:
+        checked_in_reader.append(
+            reading_task is not None and asyncio.current_task() is reading_task
+        )
+        checked.set()
+
+    async def read_weather() -> tuple[int, str]:
+        nonlocal reading_task
+        reading_task = asyncio.current_task()
+        return await feed.read("weather", 2, checked=on_check)
+
+    async with assert_blocked(read_weather(), until=checked) as job:
+        checked.clear()
+        assert_eq(feed.publish("traffic", "clear"), 1)
+        await job.still_blocked(until=checked)
+
+        checked.clear()
+        assert_eq(feed.publish("weather", "cloudy"), 2)
+        await job.still_blocked(until=checked)
+
+        checked.clear()
+        assert_eq(feed.publish("weather", "wind"), 3)
+        assert_eq(feed.publish("weather", "sun"), 4)
+        assert_eq(await job.completes(), (4, "sun"))
+        assert_true(checked.is_set())
+        assert_true(all(checked_in_reader))
+
+
+@test()
+async def test_cancelling_one_waiter_leaves_other_readers_and_feed_intact() -> None:
+    feed = Updates()
+    cancelled_check = asyncio.Event()
+    first_check = asyncio.Event()
+    second_check = asyncio.Event()
+
+    async with (
+        assert_blocked(
+            feed.read("news", 0, checked=cancelled_check.set), until=cancelled_check
+        ) as cancelled,
+        assert_blocked(
+            feed.read("news", 0, checked=first_check.set), until=first_check
+        ) as first,
+        assert_blocked(
+            feed.read("news", 0, checked=second_check.set), until=second_check
+        ) as second,
+    ):
+        await cancelled.cancel()
+        assert_eq(feed.publish("news", "first edition"), 1)
+        assert_eq(await first.completes(), (1, "first edition"))
+        assert_eq(await second.completes(), (1, "first edition"))
+
+    async with asyncio.timeout(2):
+        assert_eq(await feed.read("news", 0), (1, "first edition"))
+        assert_eq(feed.publish("news", "second edition"), 2)
+        assert_eq(await feed.read("news", 1), (2, "second edition"))
+
+
+@test()
+async def test_checked_callback_runs_before_an_immediately_eligible_read() -> None:
+    feed = Updates()
+    assert_eq(feed.publish("news", "original"), 1)
+    revisions: list[int] = []
+
+    def on_check() -> None:
+        revisions.append(feed.publish("news", "updated during check"))
+
+    async with asyncio.timeout(2):
+        assert_eq(
+            await feed.read("news", 0, checked=on_check), (2, "updated during check")
+        )
+    assert_eq(revisions, [2])

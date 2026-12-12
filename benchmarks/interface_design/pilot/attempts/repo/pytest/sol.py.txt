@@ -1,0 +1,109 @@
+from collections.abc import Generator
+
+import pytest
+
+from subject import Duplicate, Store
+
+
+@pytest.fixture(scope="session")
+def session_store() -> Generator[Store]:
+    store = Store()
+    try:
+        yield store
+    finally:
+        store.close()
+
+
+@pytest.fixture
+def store(session_store: Store) -> Generator[Store]:
+    session_store.begin()
+    try:
+        yield session_store
+    finally:
+        session_store.rollback()
+
+
+def create_user(store: Store, email: str) -> int:
+    assert store.find(email) is None
+    user_id = store.create(email)
+    assert store.find(email) == user_id
+    return user_id
+
+
+@pytest.mark.parametrize(
+    ("email", "insert_email", "lookup_email"),
+    [
+        pytest.param(
+            "ada@example.com", "  Ada@Example.COM\t", "\nADA@example.com ", id="ada"
+        ),
+        pytest.param(
+            "grace+work@example.net",
+            "\tGrace+Work@Example.Net ",
+            " GRACE+WORK@EXAMPLE.NET\n",
+            id="plus-address",
+        ),
+        pytest.param(
+            "lin.chen@example.org",
+            "\nLIN.Chen@example.Org  ",
+            "\tlin.CHEN@EXAMPLE.ORG\t",
+            id="dotted-address",
+        ),
+    ],
+)
+def test_email_round_trip(
+    store: Store, email: str, insert_email: str, lookup_email: str
+) -> None:
+    assert store.find(email) is None
+    user_id = create_user(store, insert_email)
+    assert store.find(email) == user_id
+    assert store.find(lookup_email) == user_id
+
+
+@pytest.mark.parametrize(
+    "duplicate_email",
+    [
+        pytest.param("ada@example.com", id="identical"),
+        pytest.param("ADA@Example.Com", id="different-case"),
+        pytest.param("\tAda@example.com ", id="surrounding-whitespace"),
+    ],
+)
+def test_duplicate_preserves_original_and_allows_later_insert(
+    store: Store, duplicate_email: str
+) -> None:
+    email = "ada@example.com"
+    original_id = create_user(store, email)
+    with pytest.raises(Duplicate) as caught:
+        store.create(duplicate_email)
+    assert type(caught.value) is Duplicate
+    assert str(caught.value) == "email taken"
+    assert store.find(email) == original_id
+
+    second_id = create_user(store, "grace+work@example.net")
+    assert second_id != original_id
+    assert store.find(email) == original_id
+
+
+@pytest.mark.parametrize(
+    "delete_first",
+    [pytest.param(True, id="first-created"), pytest.param(False, id="last-created")],
+)
+def test_delete_removes_only_the_requested_user(store: Store, delete_first: bool) -> None:
+    first_email = "ada@example.com"
+    second_email = "grace+work@example.net"
+    missing_email = "nobody@example.org"
+    assert store.find(missing_email) is None
+    first_id = create_user(store, first_email)
+    second_id = create_user(store, second_email)
+    assert first_id != second_id
+    if delete_first:
+        removed_email, removed_id = first_email, first_id
+        kept_email, kept_id = second_email, second_id
+    else:
+        removed_email, removed_id = second_email, second_id
+        kept_email, kept_id = first_email, first_id
+
+    store.delete(removed_id)
+
+    assert store.find(removed_email) is None
+    assert store.find(kept_email) == kept_id
+    assert store.find(missing_email) is None

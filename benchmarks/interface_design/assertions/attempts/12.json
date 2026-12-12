@@ -1,0 +1,13 @@
+{
+  "job": [
+    "queue",
+    "sol",
+    "fluent"
+  ],
+  "checks": [
+    {
+      "source": "from expect import expect\nfrom snektest import assert_raises, test\nfrom subject import Queue, Receipt\n\n\ndef check_receipt(receipt: Receipt, number: int, body: bytes, *, retry: bool) -> None:\n    expect(receipt.number).equals(number)\n    expect(receipt.body).equals(body)\n    expect(receipt.retry).is_same(retry)\n\n\n@test()\nasync def test_put_numbers_valid_documents_without_counting_empty_input() -> None:\n    queue = Queue()\n    body = b\"\\x00\\xff\\x80document\\x00\"\n    check_receipt(await queue.put(body), 1, body, retry=False)\n\n    with assert_raises(ValueError) as caught:\n        await queue.put(b\"\")\n    expect(str(caught.exception)).equals(\"empty document\")\n\n    check_receipt(await queue.put(b\"second\"), 2, b\"second\", retry=False)\n    expect(queue.pending()).equals([\n        {\"number\": 1, \"retry\": False},\n        {\"number\": 2, \"retry\": False},\n    ])\n\n\n@test()\nasync def test_retry_joins_tail_and_pending_is_a_detached_snapshot() -> None:\n    queue = Queue()\n    expect(await queue.take()).is_none()\n    first_body = b\"\\xfffirst\\x00\"\n    second_body = b\"second\"\n    await queue.put(first_body)\n    await queue.put(second_body)\n\n    first = expect(await queue.take()).not_none()\n    check_receipt(first, 1, first_body, retry=False)\n    await queue.retry(first)\n\n    snapshot = queue.pending()\n    expected = [{\"number\": 2, \"retry\": False}, {\"number\": 1, \"retry\": True}]\n    expect(snapshot).equals(expected)\n    expect(snapshot[0][\"retry\"]).is_false()\n    expect(snapshot[1][\"retry\"]).is_true()\n    snapshot[0][\"number\"] = 99\n    snapshot[1][\"retry\"] = False\n    snapshot.clear()\n    expect(queue.pending()).equals(expected)\n\n    second = expect(await queue.take()).not_none()\n    check_receipt(second, 2, second_body, retry=False)\n    retried = expect(await queue.take()).not_none()\n    check_receipt(retried, 1, first_body, retry=True)\n    expect(await queue.take()).is_none()\n",
+      "exit": "0 0"
+    }
+  ]
+}

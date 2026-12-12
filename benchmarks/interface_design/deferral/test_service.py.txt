@@ -1,0 +1,82 @@
+lazy import asyncio
+lazy from collections.abc import AsyncGenerator, Generator
+lazy from contextlib import asynccontextmanager
+lazy from pathlib import Path
+
+lazy from hypothesis import settings
+
+lazy from direct import fixture
+lazy from snektest import assert_eq, test_graphql, test_schema
+
+
+def event(name: str) -> None:
+    with Path("events").open("a") as out:
+        print(name, file=out)
+
+
+@fixture(scope="run")
+def tenant() -> Generator[str]:
+    event("tenant+")
+    yield "billing"
+    event("tenant-")
+
+
+@fixture
+def credentials(*, account: str) -> Generator[dict[str, str]]:
+    event("headers+")
+    yield {"X-Account": account}
+    event("headers-")
+
+
+@asynccontextmanager
+async def serving(account: str) -> AsyncGenerator[str]:
+    async def handle(
+        reader: asyncio.StreamReader, writer: asyncio.StreamWriter
+    ) -> None:
+        try:
+            head = await reader.readuntil(b"\r\n\r\n")
+            method, path, _ = head.split(b"\r\n")[0].split()
+            headers = dict(
+                line.split(b": ", 1) for line in head.lower().split(b"\r\n")[1:] if line
+            )
+            await reader.readexactly(int(headers.get(b"content-length", b"0")))
+            assert_eq(headers.get(b"x-account"), account.encode())
+            event(method.decode() + " " + path.decode())
+            body = b'{"data":{"status":"ok"}}'
+            writer.write(
+                b"HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Type: application/json\r\n\r\n"
+                + body
+            )
+            await writer.drain()
+        finally:
+            writer.close()
+            await writer.wait_closed()
+
+    async with await asyncio.start_server(handle, "127.0.0.1", 0) as listener:
+        event("server+")
+        try:
+            yield f"http://127.0.0.1:{listener.sockets[0].getsockname()[1]}"
+        finally:
+            event("server-")
+
+
+@fixture(scope="session")
+async def server() -> AsyncGenerator[str]:
+    async with serving(tenant()) as url:
+        yield url
+
+
+async def graphql_url() -> str:
+    return f"{await server()}/graphql"
+
+
+@settings(max_examples=1, deadline=None)
+@test_schema("api.json", base_url=server, headers=lambda: credentials(account=tenant()))
+async def test_rest() -> None: ...
+
+
+@settings(max_examples=1, deadline=None)
+@test_graphql(
+    "schema.graphql", url=graphql_url, headers=lambda: credentials(account=tenant())
+)
+async def test_graph() -> None: ...

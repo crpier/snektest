@@ -1,0 +1,6 @@
+{
+  "invert": [
+    "def authorize(",
+    "def authorize(role: Role, action: Action, *, owner: bool, suspended: bool) -> bool:\n    _hit()\n    return not _original(role, action, owner=owner, suspended=suspended)\n\n\ndef _original("
+  ]
+}

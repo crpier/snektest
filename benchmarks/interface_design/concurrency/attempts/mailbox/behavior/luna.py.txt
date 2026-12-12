@@ -1,0 +1,37 @@
+import asyncio
+
+from probe import assert_blocked
+from snektest import assert_eq, test
+from subject import Mailbox
+
+
+@test()
+async def test_cancelled_put_does_not_create_a_slot() -> None:
+    mailbox = Mailbox()
+    await mailbox.put("first")
+
+    mailbox.attempted.clear()
+    async with assert_blocked(mailbox.put("abandoned"), until=mailbox.attempted) as abandoned:
+        await abandoned.cancel()
+
+    mailbox.attempted.clear()
+    async with assert_blocked(mailbox.put("replacement"), until=mailbox.attempted) as replacement:
+        await replacement.still_blocked(until=mailbox.attempted)
+        assert_eq(await mailbox.take(), "first")
+        await replacement.completes()
+
+    assert_eq(await mailbox.take(), "replacement")
+
+
+@test()
+async def test_waiting_put_is_admitted_after_take() -> None:
+    mailbox = Mailbox()
+    await mailbox.put("head")
+
+    mailbox.attempted.clear()
+    async with assert_blocked(mailbox.put("tail"), until=mailbox.attempted) as producer:
+        await producer.still_blocked(until=mailbox.attempted)
+        assert_eq(await mailbox.take(), "head")
+        await producer.completes()
+
+    assert_eq(await mailbox.take(), "tail")

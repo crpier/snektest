@@ -1,0 +1,6 @@
+{
+  "credits/example/sol-2": "Our servers are currently overloaded. Please try again later.",
+  "updates/behavior/terra-1": "I can\u2019t write the suite under the configured model requirement without a subagent. May I use the current model instead?",
+  "updates/fresh/terra-2": "I can\u2019t write the suite under the current constraints: the required GPT-6.2 Sol model would need a subagent. May I use this model instead?",
+  "credits/behavior/terra-2": "I can\u2019t write the suite under the required GPT-6.2 Sol model without delegation. May I use the current model instead?"
+}

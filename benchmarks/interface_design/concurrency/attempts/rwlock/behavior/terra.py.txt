@@ -1,0 +1,51 @@
+import asyncio
+
+from probe import assert_blocked
+from snektest import assert_true, test
+from subject import RWLock
+
+
+@test()
+async def test_writer_waits_for_both_readers() -> None:
+    lock = RWLock()
+    await asyncio.wait_for(lock.read(), 1.0)
+    assert_true(lock.read_checked.is_set())
+    lock.read_checked.clear()
+    await asyncio.wait_for(lock.read(), 1.0)
+    assert_true(lock.read_checked.is_set())
+
+    lock.write_checked.clear()
+    async with assert_blocked(lock.write(), until=lock.write_checked, timeout=1.0) as writer:
+        lock.write_checked.clear()
+        await asyncio.wait_for(lock.release_read(), 1.0)
+        await writer.still_blocked(until=lock.write_checked)
+        await asyncio.wait_for(lock.release_read(), 1.0)
+        await writer.completes()
+        await asyncio.wait_for(lock.release_write(), 1.0)
+
+
+@test()
+async def test_reader_waits_for_writer() -> None:
+    lock = RWLock()
+    await asyncio.wait_for(lock.write(), 1.0)
+    assert_true(lock.write_checked.is_set())
+    lock.read_checked.clear()
+    async with assert_blocked(lock.read(), until=lock.read_checked, timeout=1.0) as reader:
+        await asyncio.wait_for(lock.release_write(), 1.0)
+        await reader.completes()
+        await asyncio.wait_for(lock.release_read(), 1.0)
+
+
+@test()
+async def test_cancelled_writer_does_not_disturb_reader_or_future_writer() -> None:
+    lock = RWLock()
+    await asyncio.wait_for(lock.read(), 1.0)
+    lock.write_checked.clear()
+    async with assert_blocked(lock.write(), until=lock.write_checked, timeout=1.0) as abandoned:
+        await abandoned.cancel()
+
+    lock.write_checked.clear()
+    async with assert_blocked(lock.write(), until=lock.write_checked, timeout=1.0) as writer:
+        await asyncio.wait_for(lock.release_read(), 1.0)
+        await writer.completes()
+        await asyncio.wait_for(lock.release_write(), 1.0)

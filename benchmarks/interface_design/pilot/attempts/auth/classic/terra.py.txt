@@ -1,0 +1,39 @@
+from snektest import Param, assert_eq, test
+from subject import Action, Role, authorize
+
+
+type ActiveRow = tuple[Role, Action, bool, bool]
+type Case = tuple[Role, Action, bool, bool, bool]
+
+ACTIVE: list[ActiveRow] = [
+    ("admin", "read", False, True),
+    ("admin", "read", True, True),
+    ("admin", "write", False, True),
+    ("admin", "write", True, True),
+    ("admin", "delete", False, True),
+    ("admin", "delete", True, True),
+    ("editor", "read", False, True),
+    ("editor", "read", True, True),
+    ("editor", "write", False, True),
+    ("editor", "write", True, True),
+    ("editor", "delete", False, False),
+    ("editor", "delete", True, True),
+    ("viewer", "read", False, True),
+    ("viewer", "read", True, True),
+    ("viewer", "write", False, False),
+    ("viewer", "write", True, False),
+    ("viewer", "delete", False, False),
+    ("viewer", "delete", True, False),
+]
+
+CASES: list[Param[Case]] = []
+for role, action, owner, allowed in ACTIVE:
+    owner_name = "owner" if owner else "nonowner"
+    CASES.append(Param(value=(role, action, owner, False, allowed), name=f"{role}-{action}-{owner_name}-active"))
+    CASES.append(Param(value=(role, action, owner, True, False), name=f"{role}-{action}-{owner_name}-suspended"))
+
+
+@test(CASES)
+def test_authorize(case: Case) -> None:
+    role, action, owner, suspended, expected = case
+    assert_eq(authorize(role, action, owner=owner, suspended=suspended), expected)

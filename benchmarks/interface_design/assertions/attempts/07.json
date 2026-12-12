@@ -1,0 +1,13 @@
+{
+  "job": [
+    "catalog",
+    "luna",
+    "helpers"
+  ],
+  "checks": [
+    {
+      "source": "from snektest import (\n    assert_eq,\n    assert_in,\n    assert_is,\n    assert_is_none,\n    assert_isinstance,\n    assert_is_not_none,\n    assert_raises,\n    assert_true,\n    test,\n)\n\nfrom subject import Catalog, Item\n\n\n@test()\ndef test_find_normalizes_key_and_returns_original_item() -> None:\n    catalog = Catalog()\n    item = Item(\"ab-17\", 425, (\"sale\", \"fragile\"))\n    catalog.add(item)\n\n    found = assert_is_not_none(catalog.find(\"  Ab-17  \"))\n    assert_is(found, item)\n    assert_eq(found.sku, \"ab-17\")\n    assert_eq(found.cents, 425)\n    assert_in(\"sale\", found.labels)\n    assert_is_none(catalog.find(\"missing\"))\n\n\n@test()\ndef test_quote_known_and_unknown_items() -> None:\n    catalog = Catalog()\n    catalog.add(Item(\"BOLT\", 37, ()))\n\n    ordinary = assert_isinstance(catalog.quote(\" bolt \", 2), int)\n    assert_eq(ordinary, 74)\n    assert_eq(ordinary + 1, 75)\n\n    unavailable = assert_isinstance(catalog.quote(\"absent\", 1), str)\n    assert_eq(unavailable, \"unavailable\")\n\n\n@test()\ndef test_sale_discount_boundary_and_flooring() -> None:\n    catalog = Catalog()\n    catalog.add(Item(\"SALE-ITEM\", 101, (\"sale\",)))\n    catalog.add(Item(\"REGULAR\", 101, (\"new\",)))\n\n    assert_eq(catalog.quote(\"SALE-ITEM\", 2), 202)\n    discounted = assert_isinstance(catalog.quote(\"SALE-ITEM\", 3), int)\n    assert_eq(discounted, 272)\n    assert_eq(catalog.quote(\"SALE-ITEM\", 4), 363)\n    assert_eq(catalog.quote(\"REGULAR\", 3), 303)\n\n\n@test()\ndef test_zero_quantity_has_exact_error() -> None:\n    catalog = Catalog()\n    with assert_raises(ValueError) as caught:\n        catalog.quote(\"anything\", 0)\n\n    error = assert_isinstance(caught.exception, ValueError)\n    message = assert_isinstance(str(error), str)\n    assert_eq(message, \"invalid quantity: 0\")\n",
+      "exit": "0 0"
+    }
+  ]
+}

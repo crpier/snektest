@@ -1,0 +1,10 @@
+{
+  "first": [
+    "WHERE rowid=?",
+    "WHERE rowid=(SELECT MIN(rowid) FROM users) AND ? IS NOT NULL"
+  ],
+  "last": [
+    "WHERE rowid=?",
+    "WHERE rowid=(SELECT MAX(rowid) FROM users) AND ? IS NOT NULL"
+  ]
+}

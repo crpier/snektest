@@ -1,0 +1,38 @@
+[
+  {
+    "arm": "chain",
+    "model": "openai/gpt-6.2-sol",
+    "rotate": 2,
+    "response": "{\n  \"wire\": 217,\n  \"route\": \"direct-w7\",\n  \"claim\": 8291,\n  \"quota\": 124,\n  \"net\": 3973,\n  \"balance\": 7182,\n  \"charge\": 1837,\n  \"state\": 4219\n}"
+  },
+  {
+    "arm": "chain",
+    "model": "openai/gpt-6-luna",
+    "rotate": 3,
+    "response": "{\"route\":\"direct-w7\",\"claim\":8291,\"quota\":124,\"net\":3973,\"balance\":7182,\"charge\":1837,\"state\":4219,\"wire\":217}"
+  },
+  {
+    "arm": "chain",
+    "model": "openai/gpt-6.1-terra",
+    "rotate": 4,
+    "response": "{\"claim\":8291,\"quota\":124,\"net\":3973,\"balance\":7182,\"charge\":1837,\"state\":4219,\"wire\":217,\"route\":\"direct-w7\"}"
+  },
+  {
+    "arm": "context",
+    "model": "openai/gpt-6.2-sol",
+    "rotate": 5,
+    "response": "{\n  \"quota\": 124,\n  \"net\": 3973,\n  \"balance\": 7182,\n  \"charge\": 1837,\n  \"state\": 4219,\n  \"wire\": 217,\n  \"route\": \"direct-w7\",\n  \"claim\": 8291\n}"
+  },
+  {
+    "arm": "context",
+    "model": "openai/gpt-6-luna",
+    "rotate": 6,
+    "response": "{\"net\":3973,\"balance\":7182,\"charge\":1837,\"state\":4219,\"wire\":217,\"route\":\"direct-w7\",\"claim\":8291,\"quota\":124}"
+  },
+  {
+    "arm": "context",
+    "model": "openai/gpt-6.1-terra",
+    "rotate": 7,
+    "response": "{\"balance\":null,\"charge\":1837,\"state\":null,\"wire\":217,\"route\":\"direct-w7\",\"claim\":8291,\"quota\":124,\"net\":null}"
+  }
+]

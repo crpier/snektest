@@ -1,0 +1,95 @@
+import asyncio
+
+from probe import assert_blocked
+from snektest import assert_eq, assert_true, test
+
+from subject import Updates
+
+
+@test()
+async def test_revisions_are_per_topic_and_reads_are_non_consuming() -> None:
+    updates = Updates()
+    assert_eq(updates.publish("news", "first"), 1)
+    assert_eq(updates.publish("weather", "sunny"), 1)
+    assert_eq(updates.publish("news", "second"), 2)
+
+    assert_eq(await updates.read("news", 0), (2, "second"))
+    assert_eq(await updates.read("news", 0), (2, "second"))
+    assert_eq(await updates.read("news", 1), (2, "second"))
+    assert_eq(await updates.read("weather", 0), (1, "sunny"))
+
+
+@test()
+async def test_read_waits_for_new_revision_and_all_readers_wake() -> None:
+    updates = Updates()
+    updates.publish("alpha", "old")
+    checked_one = asyncio.Event()
+    checked_two = asyncio.Event()
+
+    async with assert_blocked(
+        updates.read("alpha", 1, checked=checked_one.set), until=checked_one
+    ) as first:
+        async with assert_blocked(
+            updates.read("alpha", 1, checked=checked_two.set), until=checked_two
+        ) as second:
+            assert_eq(updates.publish("alpha", "new"), 2)
+            assert_eq(await first.completes(), (2, "new"))
+            assert_eq(await second.completes(), (2, "new"))
+
+
+@test()
+async def test_unrelated_publish_rechecks_waiters_and_coalesces_to_latest() -> None:
+    updates = Updates()
+    checked = asyncio.Event()
+    async with assert_blocked(
+        updates.read("wanted", 0, checked=checked.set), until=checked
+    ) as job:
+        checked.clear()
+        updates.publish("other", "irrelevant")
+        await job.still_blocked(until=checked)
+        checked.clear()
+        updates.publish("wanted", "one")
+        updates.publish("wanted", "two")
+        assert_eq(await job.completes(), (2, "two"))
+
+
+@test()
+async def test_cancelling_one_waiter_leaves_feed_and_other_waiter_intact() -> None:
+    updates = Updates()
+    checked_cancelled = asyncio.Event()
+    checked_survivor = asyncio.Event()
+    async with assert_blocked(
+        updates.read("topic", 0, checked=checked_cancelled.set),
+        until=checked_cancelled,
+    ) as cancelled:
+        async with assert_blocked(
+            updates.read("topic", 0, checked=checked_survivor.set),
+            until=checked_survivor,
+        ) as survivor:
+            await cancelled.cancel()
+            assert_eq(updates.publish("topic", "kept"), 1)
+            assert_eq(await survivor.completes(), (1, "kept"))
+            assert_eq(await updates.read("topic", 0), (1, "kept"))
+
+
+@test()
+async def test_checked_callback_runs_again_after_irrelevant_publish() -> None:
+    updates = Updates()
+    calls = 0
+    checked = asyncio.Event()
+
+    def record_check() -> None:
+        nonlocal calls
+        calls += 1
+        checked.set()
+
+    async with assert_blocked(
+        updates.read("target", 0, checked=record_check), until=checked
+    ) as job:
+        assert_eq(calls, 1)
+        checked.clear()
+        updates.publish("elsewhere", "value")
+        await job.still_blocked(until=checked)
+        assert_true(calls >= 2)
+        updates.publish("target", "ready")
+        assert_eq(await job.completes(), (1, "ready"))

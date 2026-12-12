@@ -1,0 +1,6 @@
+lazy from snektest import test_schema
+lazy from test_service import credentials, server
+
+
+@test_schema("api.json", base_url=server, headers=credentials(account="billing"))
+async def test_eager() -> None: ...

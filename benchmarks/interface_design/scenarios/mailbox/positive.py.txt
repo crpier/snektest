@@ -1,0 +1,24 @@
+import asyncio
+from snektest import assert_eq, assert_false, assert_raises, test
+from subject import Mailbox
+
+
+@test()
+async def test_handoff() -> None:
+    box = Mailbox()
+    async with asyncio.timeout(1), asyncio.TaskGroup() as tasks:
+        await box.put("first")
+        box.attempted.clear()
+        abandoned = tasks.create_task(box.put("lost"))
+        await box.attempted.wait()
+        assert_false(abandoned.done())
+        abandoned.cancel()
+        with assert_raises(asyncio.CancelledError):
+            await abandoned
+        box.attempted.clear()
+        replacement = tasks.create_task(box.put("second"))
+        await box.attempted.wait()
+        assert_false(replacement.done())
+        assert_eq(await box.take(), "first")
+        await replacement
+        assert_eq(await box.take(), "second")

@@ -1,0 +1,96 @@
+import asyncio
+from collections.abc import AsyncGenerator
+
+from plan import fixture, load, using
+from snektest import assert_eq, assert_false, assert_raises, assert_true
+from subject import Connection, Pool
+
+
+@fixture(scope="session")
+async def pool() -> AsyncGenerator[Pool]:
+    resource = Pool()
+    await resource.open()
+    try:
+        yield resource
+    finally:
+        await resource.close()
+
+
+class Lease:
+    def __init__(self, resource: Pool, connection: Connection) -> None:
+        self.pool = resource
+        self.connection = connection
+
+
+@fixture
+async def lease() -> AsyncGenerator[Lease]:
+    resource = await load(pool())
+    current = Lease(resource, await resource.acquire())
+    try:
+        yield current
+    finally:
+        resource.release(current.connection)
+
+
+@using(lease()).test
+async def test_exclusive_access(current: Lease) -> None:
+    resource = current.pool
+    resource.waiting.clear()
+    contender = asyncio.create_task(resource.acquire())
+    try:
+        await asyncio.wait_for(resource.waiting.wait(), 1)
+        assert_false(contender.done())
+    finally:
+        contender.cancel()
+        try:
+            acquired = await contender
+        except asyncio.CancelledError:
+            pass
+        else:
+            resource.release(acquired)
+
+
+@using(lease()).test
+async def test_cancel_waiter_and_reuse(current: Lease) -> None:
+    resource = current.pool
+    resource.waiting.clear()
+    contender = asyncio.create_task(resource.acquire())
+    try:
+        await asyncio.wait_for(resource.waiting.wait(), 1)
+        contender.cancel()
+        with assert_raises(asyncio.CancelledError):
+            await contender
+        old = current.connection
+        resource.release(old)
+        current.connection = await asyncio.wait_for(resource.acquire(), 1)
+        assert_true(current.connection is not old)
+    finally:
+        if not contender.done():
+            contender.cancel()
+            try:
+                acquired = await contender
+            except asyncio.CancelledError:
+                pass
+            else:
+                resource.release(acquired)
+
+
+@using(lease()).test
+async def test_foreign_release_preserves_lease(current: Lease) -> None:
+    resource = current.pool
+    with assert_raises(ValueError) as caught:
+        resource.release(Connection())
+    assert_eq(str(caught.exception), "not leased")
+    resource.waiting.clear()
+    contender = asyncio.create_task(resource.acquire())
+    try:
+        await asyncio.wait_for(resource.waiting.wait(), 1)
+        assert_false(contender.done())
+    finally:
+        contender.cancel()
+        try:
+            acquired = await contender
+        except asyncio.CancelledError:
+            pass
+        else:
+            resource.release(acquired)

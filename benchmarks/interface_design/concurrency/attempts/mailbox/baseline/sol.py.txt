@@ -1,0 +1,75 @@
+import asyncio
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
+
+from snektest import assert_eq, assert_false, assert_raises, assert_true, test
+from subject import Mailbox
+
+
+async def _cancel_and_drain[T](task: asyncio.Task[T]) -> None:
+    if not task.done():
+        task.cancel()
+    done, _ = await asyncio.wait((task,), timeout=2)
+    assert_true(task in done)
+    if not task.cancelled():
+        _ = task.exception()
+
+
+@asynccontextmanager
+async def _blocked_put(
+    mailbox: Mailbox, message: str
+) -> AsyncGenerator[asyncio.Task[None]]:
+    mailbox.attempted.clear()
+    producer = asyncio.create_task(mailbox.put(message))
+    try:
+        await mailbox.attempted.wait()
+        assert_false(producer.done())
+        yield producer
+    finally:
+        await _cancel_and_drain(producer)
+
+
+async def _assert_empty(mailbox: Mailbox) -> None:
+    started = asyncio.Event()
+
+    async def take() -> str:
+        started.set()
+        return await mailbox.take()
+
+    consumer = asyncio.create_task(take())
+    try:
+        await started.wait()
+        assert_false(consumer.done())
+    finally:
+        await _cancel_and_drain(consumer)
+
+
+@test()
+async def test_full_mailbox_delivers_in_order() -> None:
+    async with asyncio.timeout(2):
+        mailbox = Mailbox()
+        await mailbox.put("first")
+        async with _blocked_put(mailbox, "second") as producer:
+            assert_eq(await mailbox.take(), "first")
+            await asyncio.shield(producer)
+            assert_eq(await mailbox.take(), "second")
+        await _assert_empty(mailbox)
+
+
+@test()
+async def test_cancelled_put_leaves_original_slot_occupied() -> None:
+    async with asyncio.timeout(2):
+        mailbox = Mailbox()
+        await mailbox.put("original")
+        async with _blocked_put(mailbox, "cancelled") as contender:
+            contender.cancel()
+            done, _ = await asyncio.wait((contender,), timeout=1)
+            assert_true(contender in done)
+            with assert_raises(asyncio.CancelledError):
+                await contender
+
+        async with _blocked_put(mailbox, "replacement") as producer:
+            assert_eq(await mailbox.take(), "original")
+            await asyncio.shield(producer)
+            assert_eq(await mailbox.take(), "replacement")
+        await _assert_empty(mailbox)

@@ -1,0 +1,83 @@
+[
+  {
+    "arm": "chain",
+    "model": "openai/gpt-6.2-sol",
+    "correct": [
+      "charge",
+      "state",
+      "wire",
+      "route",
+      "claim",
+      "quota",
+      "net",
+      "balance"
+    ]
+  },
+  {
+    "arm": "chain",
+    "model": "openai/gpt-6-luna",
+    "correct": [
+      "charge",
+      "state",
+      "wire",
+      "route",
+      "claim",
+      "quota",
+      "net",
+      "balance"
+    ]
+  },
+  {
+    "arm": "chain",
+    "model": "openai/gpt-6.1-terra",
+    "correct": [
+      "charge",
+      "state",
+      "wire",
+      "route",
+      "claim",
+      "quota",
+      "net",
+      "balance"
+    ]
+  },
+  {
+    "arm": "context",
+    "model": "openai/gpt-6.2-sol",
+    "correct": [
+      "charge",
+      "state",
+      "wire",
+      "route",
+      "claim",
+      "quota",
+      "net",
+      "balance"
+    ]
+  },
+  {
+    "arm": "context",
+    "model": "openai/gpt-6-luna",
+    "correct": [
+      "charge",
+      "state",
+      "wire",
+      "route",
+      "claim",
+      "quota",
+      "net",
+      "balance"
+    ]
+  },
+  {
+    "arm": "context",
+    "model": "openai/gpt-6.1-terra",
+    "correct": [
+      "charge",
+      "wire",
+      "route",
+      "claim",
+      "quota"
+    ]
+  }
+]

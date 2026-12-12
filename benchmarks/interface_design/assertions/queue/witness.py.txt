@@ -1,0 +1,16 @@
+from snektest import assert_eq, assert_raises, test
+from subject import Queue
+
+
+@test()
+async def test_extra():
+    queue = Queue()
+    first = await queue.put(b"first")
+    second = await queue.put(b"second")
+    with assert_raises(ValueError):
+        await queue.put(b"")
+    assert_eq(await queue.take(), first)
+    await queue.retry(first)
+    assert_eq(queue.pending(), [{"number":2,"retry":False},{"number":1,"retry":True}])
+    assert_eq(await queue.take(), second)
+    assert_eq((await queue.put(b"third")).number,3)

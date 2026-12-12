@@ -1,0 +1,42 @@
+from typing import Final
+
+from hybrid import assert_eq, each, using
+from subject import Action, Role, authorize
+
+ADMIN: Final[Role] = "admin"
+EDITOR: Final[Role] = "editor"
+VIEWER: Final[Role] = "viewer"
+READ: Final[Action] = "read"
+WRITE: Final[Action] = "write"
+DELETE: Final[Action] = "delete"
+
+ALLOWED_ACTIVE: Final[set[tuple[Role, Action, bool]]] = {
+    (ADMIN, READ, False),
+    (ADMIN, READ, True),
+    (ADMIN, WRITE, False),
+    (ADMIN, WRITE, True),
+    (ADMIN, DELETE, False),
+    (ADMIN, DELETE, True),
+    (EDITOR, READ, False),
+    (EDITOR, READ, True),
+    (EDITOR, WRITE, False),
+    (EDITOR, WRITE, True),
+    (EDITOR, DELETE, True),
+    (VIEWER, READ, False),
+    (VIEWER, READ, True),
+}
+
+
+@(using(each(admin=ADMIN, editor=EDITOR, viewer=VIEWER))
+  .and_(each(read=READ, write=WRITE, delete=DELETE))
+  .and_(each(not_owner=False, owner=True))
+  .and_(each(active=False, suspended=True))
+  .test)
+def test_authorization_matrix(
+    role: Role, action: Action, owner: bool, suspended: bool
+) -> None:
+    expected = not suspended and (role, action, owner) in ALLOWED_ACTIVE
+    assert_eq(
+        authorize(role, action, owner=owner, suspended=suspended),
+        expected,
+    )

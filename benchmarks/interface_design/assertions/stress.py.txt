@@ -1,0 +1,27 @@
+from snektest import test, assert_eq, assert_lt
+
+async def usage():
+    return -173
+
+
+def unexpected():
+    raise ValueError("skipped bound was evaluated")
+
+
+def load():
+    return b"p"*300+b"\x97"
+
+
+@test()
+async def test_bound():
+    assert 0 < await usage() < unexpected()
+
+
+@test()
+def test_bytes():
+    assert load() == b"p"*300+b"\x99", "snapshot"
+
+
+@test()
+def test_boolean():
+    assert load() and load().endswith(b"9")

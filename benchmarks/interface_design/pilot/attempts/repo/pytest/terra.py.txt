@@ -1,0 +1,68 @@
+from collections.abc import Generator
+
+import pytest
+
+from subject import Duplicate, Store
+
+
+@pytest.fixture(scope="session")
+def session_store() -> Generator[Store]:
+    store = Store()
+    try:
+        yield store
+    finally:
+        store.close()
+
+
+@pytest.fixture
+def store(session_store: Store) -> Generator[Store]:
+    session_store.begin()
+    try:
+        yield session_store
+    finally:
+        session_store.rollback()
+
+
+def create_user(store: Store, email: str) -> int:
+    user_id = store.create(email)
+    assert user_id > 0
+    return user_id
+
+
+@pytest.mark.parametrize(
+    ("inserted", "lookup", "canonical"),
+    [
+        pytest.param("  Alice@Example.COM  ", " ALICE@example.com ", "alice@example.com", id="alice"),
+        pytest.param("\tBOB@Example.org\n", " bob@EXAMPLE.ORG ", "bob@example.org", id="bob"),
+        pytest.param("  Carol+tag@Example.net ", " CAROL+TAG@example.NET\t", "carol+tag@example.net", id="carol"),
+    ],
+)
+def test_round_trip(store: Store, inserted: str, lookup: str, canonical: str) -> None:
+    assert store.find(canonical) is None
+    user_id = create_user(store, inserted)
+    assert store.find(lookup) == user_id
+    assert store.find(canonical) == user_id
+
+
+def test_duplicate_preserves_original_and_transaction(store: Store) -> None:
+    user_id = create_user(store, " First@Example.com ")
+    with pytest.raises(Duplicate) as caught:
+        store.create(" FIRST@example.COM ")
+    assert type(caught.value) is Duplicate
+    assert str(caught.value) == "email taken"
+    assert store.find("first@example.com") == user_id
+    second_id = create_user(store, "second@example.com")
+    assert second_id != user_id
+    assert store.find("SECOND@example.com") == second_id
+    assert store.find("first@example.com") == user_id
+
+
+def test_delete_only_requested_user(store: Store) -> None:
+    assert store.find("missing@example.com") is None
+    first_id = create_user(store, "first@example.com")
+    second_id = create_user(store, "second@example.com")
+    store.delete(first_id)
+    assert store.find("first@example.com") is None
+    assert store.find("second@example.com") == second_id
+    store.delete(first_id)
+    assert store.find("second@example.com") == second_id

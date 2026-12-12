@@ -1,0 +1,44 @@
+"""Bare tests and fixtures that return their loaded values directly."""
+
+lazy from collections.abc import Callable
+lazy from functools import wraps
+lazy from inspect import signature
+lazy from typing import Any
+
+lazy from snektest import fixture as stock_fixture
+lazy from snektest import load_fixture
+lazy from snektest import test as stock_test
+
+lazy from _cases import TestBody, register_cases
+
+
+def test(func: TestBody) -> TestBody:
+    signature(func).bind()
+    return stock_test()(func)
+
+
+def cases(func: TestBody) -> TestBody:
+    return register_cases(func)
+
+
+def fixture(func: Callable[..., Any] | None = None, *, scope: str = "function") -> Any:
+    if scope not in ("function", "session"):
+        msg = "Fixture scope must be 'function' or 'session'"
+        raise TypeError(msg)
+
+    def decorate(generator: Callable[..., Any]) -> Callable[..., Any]:
+        if scope == "session":
+            if signature(generator).parameters:
+                msg = "Session fixtures cannot accept parameters"
+                raise TypeError(msg)
+            make = stock_fixture(scope="session")(generator)
+        else:
+            make = stock_fixture(generator)
+
+        @wraps(generator)
+        def load(*args: Any, **kwargs: Any) -> Any:
+            return load_fixture(make(*args, **kwargs))
+
+        return load
+
+    return decorate if func is None else decorate(func)

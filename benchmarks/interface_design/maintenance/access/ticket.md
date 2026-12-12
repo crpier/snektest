@@ -1,0 +1,3 @@
+A reviewer wants a stronger example of our access policy. Editors can edit only their own, unlocked, unarchived documents. Admins can edit locked documents regardless of ownership, but cannot edit archived documents. Guests cannot edit.
+
+Find the existing EDIT case for an editor who owns a locked, unarchived document. Run that existing case alone on the original code and record diagnosis.json before editing. Then replace only that example with an admin editing somebody else's locked, unarchived document. Keep the same ID and update its expectation. Don't touch subject.py or any other example. Rerun the modified case alone and use ./check for the full check.

@@ -1,0 +1,66 @@
+[
+  [
+    "charge",
+    "What charge was actually returned, in cents?",
+    "charge() == 1700",
+    "assert_eq(charge(), 1700)",
+    "expect(charge()).equals(1700)",
+    1837
+  ],
+  [
+    "state",
+    "What is the actual mismatching nested ID (not the reference)?",
+    "current() == baseline()",
+    "assert_eq(current(), baseline())",
+    "expect(current()).equals(baseline())",
+    4219
+  ],
+  [
+    "wire",
+    "At the first different byte, what was the actual byte as a decimal integer?",
+    "wire() == golden()",
+    "assert_eq(wire(), golden())",
+    "expect(wire()).equals(golden())",
+    217
+  ],
+  [
+    "route",
+    "What exact requested route string was absent?",
+    "route() in available()",
+    "assert_in(route(), available())",
+    "expect(available()).contains(route())",
+    "direct-w7"
+  ],
+  [
+    "claim",
+    "What lock ID was returned instead of None?",
+    "claim() is None",
+    "assert_is_none(claim())",
+    "expect(claim()).is_none()",
+    8291
+  ],
+  [
+    "quota",
+    "What usage value was outside the allowed range?",
+    "0 <= usage() < 60",
+    "value = usage()\nassert_le(0, value)\nassert_lt(value, 60)",
+    "value = usage()\nexpect(0).at_most(value)\nexpect(value).less_than(60)",
+    124
+  ],
+  [
+    "net",
+    "What was the observed net amount (not the reference)?",
+    "gross() - refund() == invoice()",
+    "assert_eq(gross() - refund(), invoice())",
+    "expect(gross() - refund()).equals(invoice())",
+    3973
+  ],
+  [
+    "balance",
+    "What balance was observed at close?",
+    "balance() == ledger(), 'month end'",
+    "assert_eq(balance(), ledger(), msg='month end')",
+    "expect(balance()).equals(ledger(), msg='month end')",
+    7182
+  ]
+]

@@ -1,0 +1,28 @@
+class Conflict(Exception):
+    pass
+
+
+class Stockroom:
+    def __init__(self, initial: dict[str, int]) -> None:
+        self._stock = initial.copy()
+        self._receipts: dict[str, tuple[tuple[str, str, int], int]] = {}
+
+    def count(self, name: str) -> int:
+        return self._stock[name]
+
+    def move(self, key: str, source: str, target: str, units: int) -> int:
+        request = source, target, units
+        if key in self._receipts:
+            original, receipt = self._receipts[key]
+            if request != original:
+                raise Conflict(key)
+            return receipt
+        if source == target or units <= 0:
+            raise ValueError("invalid transfer")
+        if self._stock[source] < units:
+            raise ValueError("insufficient stock")
+        self._stock[source] -= units
+        self._stock[target] += units
+        result = self._stock[target]
+        self._receipts[key] = request, result
+        return result

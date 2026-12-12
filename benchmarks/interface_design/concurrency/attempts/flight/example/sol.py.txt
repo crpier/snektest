@@ -1,0 +1,97 @@
+import asyncio
+
+from snektest import assert_eq, assert_false, assert_raises, test
+from subject import Cache
+
+
+@test()
+async def test_same_key_shares_result_while_another_key_progresses() -> None:
+    cache = Cache()
+    started = asyncio.Event()
+    release = asyncio.Event()
+    leader_calls = 0
+    other_calls = 0
+    fallback_calls = 0
+
+    async def compute() -> str:
+        nonlocal leader_calls
+        leader_calls += 1
+        started.set()
+        await release.wait()
+        return "primary value"
+
+    async def compute_other() -> str:
+        nonlocal other_calls
+        other_calls += 1
+        return "independent value"
+
+    async def fallback() -> str:
+        nonlocal fallback_calls
+        fallback_calls += 1
+        return "unexpected value"
+
+    async with asyncio.timeout(2), asyncio.TaskGroup() as group:
+        leader = group.create_task(cache.get("primary", compute))
+        await started.wait()
+        cache.attempted.clear()
+        follower = group.create_task(cache.get("primary", fallback))
+        await cache.attempted.wait()
+        assert_false(follower.done())
+        assert_eq(fallback_calls, 0)
+
+        assert_eq(await cache.get("other", compute_other), "independent value")
+        assert_false(leader.done())
+        assert_false(follower.done())
+        release.set()
+        assert_eq(await leader, "primary value")
+        assert_eq(await follower, "primary value")
+        assert_eq(await cache.get("primary", fallback), "primary value")
+        assert_eq(await cache.get("other", fallback), "independent value")
+        assert_eq(leader_calls, 1)
+        assert_eq(other_calls, 1)
+        assert_eq(fallback_calls, 0)
+
+
+@test()
+async def test_cancelled_follower_leaves_flight_open_to_new_follower() -> None:
+    cache = Cache()
+    started = asyncio.Event()
+    release = asyncio.Event()
+    leader_calls = 0
+    fallback_calls = 0
+
+    async def compute() -> str:
+        nonlocal leader_calls
+        leader_calls += 1
+        started.set()
+        await release.wait()
+        return "surviving value"
+
+    async def fallback() -> str:
+        nonlocal fallback_calls
+        fallback_calls += 1
+        return "unexpected value"
+
+    async with asyncio.timeout(2), asyncio.TaskGroup() as group:
+        leader = group.create_task(cache.get("shared", compute))
+        await started.wait()
+        cache.attempted.clear()
+        abandoned = group.create_task(cache.get("shared", fallback))
+        await cache.attempted.wait()
+        assert_false(abandoned.done())
+        abandoned.cancel()
+        with assert_raises(asyncio.CancelledError):
+            await abandoned
+        assert_false(leader.done())
+
+        cache.attempted.clear()
+        replacement = group.create_task(cache.get("shared", fallback))
+        await cache.attempted.wait()
+        assert_false(replacement.done())
+        assert_eq(fallback_calls, 0)
+        release.set()
+        assert_eq(await leader, "surviving value")
+        assert_eq(await replacement, "surviving value")
+        assert_eq(await cache.get("shared", fallback), "surviving value")
+        assert_eq(leader_calls, 1)
+        assert_eq(fallback_calls, 0)

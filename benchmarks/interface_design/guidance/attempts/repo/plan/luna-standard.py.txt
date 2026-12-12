@@ -1,0 +1,78 @@
+from collections.abc import Generator
+
+from plan import fixture, load, rows, using
+from snektest import assert_eq, assert_is_not_none, assert_is_none, assert_true
+from snektest.assertions import assert_raises
+
+from subject import Duplicate, Store
+
+
+@fixture(scope="session")
+def shared_store() -> Generator[Store]:
+    store = Store()
+    try:
+        yield store
+    finally:
+        store.close()
+
+
+@fixture
+def store_case() -> Generator[Store]:
+    store = load(shared_store())
+    store.begin()
+    try:
+        yield store
+    finally:
+        store.rollback()
+
+
+def create_user(store: Store, email: str) -> int:
+    return store.create(email)
+
+
+@using(store_case()).and_(
+    rows(
+        alpha=("alice@example.com", "alice@example.com"),
+        beta=("bob@example.org", "bob@example.org"),
+        gamma=("carol@example.net", "carol@example.net"),
+    )
+).test
+def test_create_and_find_round_trip(
+    store: Store, addresses: tuple[str, str]
+) -> None:
+    email, lookup = addresses
+    user_id = create_user(store, email)
+    assert_true(user_id > 0)
+    assert_eq(store.find(lookup), user_id)
+
+
+@using(store_case()).test
+def test_normalizes_email_on_create_and_find(store: Store) -> None:
+    user_id = create_user(store, "  Alice.Example@Example.COM  ")
+    assert_eq(store.find("alice.example@example.com"), user_id)
+    assert_eq(store.find("  ALICE.EXAMPLE@EXAMPLE.COM "), user_id)
+
+
+@using(store_case()).test
+def test_duplicate_is_exact_and_preserves_original(store: Store) -> None:
+    original_id = create_user(store, "member@example.com")
+    with assert_raises(Duplicate) as caught:
+        create_user(store, " MEMBER@EXAMPLE.COM ")
+    assert_eq(type(caught.exception), Duplicate)
+    assert_eq(str(caught.exception), "email taken")
+    assert_eq(store.find("member@example.com"), original_id)
+    assert_eq(store.find("another@example.com"), None)
+    created_id = create_user(store, "after@example.com")
+    assert_true(created_id > original_id)
+
+
+@using(store_case()).test
+def test_delete_removes_only_requested_user(store: Store) -> None:
+    first_id = create_user(store, "first@example.com")
+    second_id = create_user(store, "second@example.com")
+    store.delete(first_id)
+    assert_is_none(store.find("first@example.com"))
+    remaining_id = assert_is_not_none(store.find("second@example.com"))
+    assert_eq(remaining_id, second_id)
+    store.delete(999_999)
+    assert_eq(store.find("second@example.com"), second_id)

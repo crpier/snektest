@@ -1,0 +1,45 @@
+import asyncio
+
+from probe import assert_blocked
+from snektest import assert_eq, assert_true, test
+
+from subject import Updates
+
+
+@test()
+async def test_revisions_are_per_topic_and_reads_do_not_consume() -> None:
+    updates = Updates()
+
+    assert_eq(updates.publish("news", "first"), 1)
+    assert_eq(updates.publish("alerts", "warning"), 1)
+    assert_eq(updates.publish("news", "second"), 2)
+    assert_eq(await updates.read("news", 0), (2, "second"))
+    assert_eq(await updates.read("news", 1), (2, "second"))
+    assert_eq(await updates.read("alerts", 0), (1, "warning"))
+
+
+@test()
+async def test_unrelated_publish_wakes_read_to_check_again() -> None:
+    updates = Updates()
+    async with assert_blocked(
+        lambda checked: updates.read("wanted", 0, checked=checked)
+    ) as job:
+        async with job.still_blocked():
+            updates.publish("other", "irrelevant")
+        updates.publish("wanted", "ready")
+        assert_eq(await job.completes(), (1, "ready"))
+
+
+@test()
+async def test_readers_are_independent_and_cancellation_preserves_feed() -> None:
+    updates = Updates()
+    async with assert_blocked(
+        lambda checked: updates.read("topic", 0, checked=checked)
+    ) as cancelled:
+        async with assert_blocked(
+            lambda checked: updates.read("topic", 0, checked=checked)
+        ) as survivor:
+            await cancelled.cancel()
+            updates.publish("topic", "value")
+            assert_eq(await survivor.completes(), (1, "value"))
+    assert_true(await asyncio.wait_for(updates.read("topic", 0), timeout=1.0) == (1, "value"))

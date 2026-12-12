@@ -1,0 +1,65 @@
+from collections.abc import Generator
+
+from plan import fixture, load, rows, using
+from snektest import assert_eq, assert_is_none, assert_is_not_none, assert_raises
+
+from subject import Duplicate, Store
+
+
+@fixture(scope="session")
+def store_resource() -> Generator[Store]:
+    store = Store()
+    try:
+        yield store
+    finally:
+        store.close()
+
+
+@fixture
+def transaction_resource() -> Generator[Store]:
+    store = load(store_resource())
+    store.begin()
+    try:
+        yield store
+    finally:
+        store.rollback()
+
+
+def create_user(store: Store, email: str) -> int:
+    return store.create(email)
+
+
+@using(transaction_resource()).and_(
+    rows(
+        simple="alice@example.com",
+        whitespace_and_case="  BOB@Example.COM  ",
+        distinct="carol+tag@example.org",
+    )
+).test
+def test_create_and_find_normalizes_email(store: Store, email: str) -> None:
+    user_id = create_user(store, email)
+    found = assert_is_not_none(store.find(email.strip().swapcase()))
+    assert_eq(found, user_id)
+    assert_eq(store.find("nobody@example.com"), None)
+
+
+@using(transaction_resource()).test
+def test_duplicate_is_reported_without_corrupting_original(store: Store) -> None:
+    original_id = create_user(store, " Alice@Example.com ")
+    with assert_raises(Duplicate) as caught:
+        store.create("alice@example.COM")
+    assert_eq(str(caught.exception), "email taken")
+    assert_eq(store.find("ALICE@example.com"), original_id)
+    next_id = create_user(store, "next@example.com")
+    assert_eq(store.find("next@example.com"), next_id)
+
+
+@using(transaction_resource()).test
+def test_delete_removes_only_requested_user(store: Store) -> None:
+    first_id = create_user(store, "first@example.com")
+    second_id = create_user(store, "second@example.com")
+    store.delete(first_id)
+    assert_is_none(store.find("first@example.com"))
+    assert_eq(store.find("second@example.com"), second_id)
+    store.delete(9999)
+    assert_eq(store.find("second@example.com"), second_id)

@@ -1,0 +1,105 @@
+import asyncio
+from collections.abc import AsyncGenerator, Awaitable, Callable
+from contextlib import AsyncExitStack, asynccontextmanager
+
+from probe import assert_blocked
+from snektest import test
+from subject import RWLock
+
+
+@asynccontextmanager
+async def _hold(
+    acquire: Callable[[], Awaitable[None]], release: Callable[[], Awaitable[None]]
+) -> AsyncGenerator[None]:
+    async with asyncio.timeout(2.0):
+        await acquire()
+    try:
+        yield
+    finally:
+        async with asyncio.timeout(2.0):
+            await release()
+
+
+@test()
+async def test_writer_waits_for_both_readers() -> None:
+    lock = RWLock()
+    async with (
+        AsyncExitStack() as writer_hold,
+        AsyncExitStack() as first_reader,
+        AsyncExitStack() as last_reader,
+    ):
+        await first_reader.enter_async_context(_hold(lock.read, lock.release_read))
+        await last_reader.enter_async_context(_hold(lock.read, lock.release_read))
+        lock.write_checked.clear()
+        async with assert_blocked(
+            writer_hold.enter_async_context(_hold(lock.write, lock.release_write)),
+            until=lock.write_checked,
+            timeout=1.0,
+        ) as writer:
+            lock.write_checked.clear()
+            await first_reader.aclose()
+            await writer.still_blocked(until=lock.write_checked)
+
+            lock.write_checked.clear()
+            await last_reader.aclose()
+            await asyncio.wait_for(lock.write_checked.wait(), timeout=1.0)
+            await writer.completes()
+
+
+@test()
+async def test_reader_waits_for_writer() -> None:
+    lock = RWLock()
+    async with AsyncExitStack() as reader_hold, AsyncExitStack() as writer_hold:
+        await writer_hold.enter_async_context(_hold(lock.write, lock.release_write))
+        lock.read_checked.clear()
+        async with assert_blocked(
+            reader_hold.enter_async_context(_hold(lock.read, lock.release_read)),
+            until=lock.read_checked,
+            timeout=1.0,
+        ) as reader:
+            lock.read_checked.clear()
+            await writer_hold.aclose()
+            await asyncio.wait_for(lock.read_checked.wait(), timeout=1.0)
+            await reader.completes()
+
+
+@test()
+async def test_writer_waits_for_another_writer() -> None:
+    lock = RWLock()
+    async with AsyncExitStack() as next_hold, AsyncExitStack() as first_hold:
+        await first_hold.enter_async_context(_hold(lock.write, lock.release_write))
+        lock.write_checked.clear()
+        async with assert_blocked(
+            next_hold.enter_async_context(_hold(lock.write, lock.release_write)),
+            until=lock.write_checked,
+            timeout=1.0,
+        ) as writer:
+            lock.write_checked.clear()
+            await first_hold.aclose()
+            await asyncio.wait_for(lock.write_checked.wait(), timeout=1.0)
+            await writer.completes()
+
+
+@test()
+async def test_cancelled_writer_leaves_reader_held_and_later_writer_can_enter() -> None:
+    lock = RWLock()
+    async with AsyncExitStack() as writer_hold, AsyncExitStack() as reader_hold:
+        await reader_hold.enter_async_context(_hold(lock.read, lock.release_read))
+        lock.write_checked.clear()
+        async with assert_blocked(
+            writer_hold.enter_async_context(_hold(lock.write, lock.release_write)),
+            until=lock.write_checked,
+            timeout=1.0,
+        ) as abandoned:
+            await abandoned.cancel()
+
+        lock.write_checked.clear()
+        async with assert_blocked(
+            writer_hold.enter_async_context(_hold(lock.write, lock.release_write)),
+            until=lock.write_checked,
+            timeout=1.0,
+        ) as writer:
+            lock.write_checked.clear()
+            await reader_hold.aclose()
+            await asyncio.wait_for(lock.write_checked.wait(), timeout=1.0)
+            await writer.completes()

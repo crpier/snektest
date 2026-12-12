@@ -1,0 +1,125 @@
+"""Focused source compiler for scratch test modules. Not a global import hook."""
+
+import ast
+import dis
+import tokenize
+
+from snektest import AssertionFailure
+from snektest.equality import _Budget, _preview, describe_inequality
+
+OPS = {
+    ast.Eq: "==",
+    ast.NotEq: "!=",
+    ast.Is: "is",
+    ast.IsNot: "is not",
+    ast.In: "in",
+    ast.NotIn: "not in",
+    ast.Lt: "<",
+    ast.LtE: "<=",
+    ast.Gt: ">",
+    ast.GtE: ">=",
+}
+HOOK = "@snek_failure"
+LEFT = "@snek_left"
+RIGHT = "@snek_right"
+FILES = set()
+
+
+def failure(expression, op, left, right, *message):
+    # No re-evaluation, even for equality: == need not invert !=.
+    prefix = ""
+    if message:
+        value = message[0]
+        prefix = (value if type(value) is str else _preview(value, _Budget())) + "\n"
+    detail = ""
+    if op == "==":
+        detail = "\n" + describe_inequality(left, right)
+    elif op:
+        detail = f"\nObserved: {_preview(left, _Budget())} {op} {_preview(right, _Budget())} was false"
+    return AssertionFailure((prefix + "assert " + expression + detail)[:8000])
+
+
+def name(identifier, action=ast.Load):
+    return ast.Name(id=identifier, ctx=action())
+
+
+class Rewrite(ast.NodeTransformer):
+    def visit_Assert(self, node):
+        expression = ast.unparse(node.test)[:400]
+        condition = node.test
+        capture = isinstance(condition, ast.Compare) and len(condition.ops) == 1
+        args = [ast.Constant(value=expression)]
+        if capture:
+            args.extend(
+                (
+                    ast.Constant(value=OPS[type(condition.ops[0])]),
+                    name(LEFT),
+                    name(RIGHT),
+                )
+            )
+            condition.left = ast.NamedExpr(
+                target=name(LEFT, ast.Store), value=condition.left
+            )
+            condition.comparators[0] = ast.NamedExpr(
+                target=name(RIGHT, ast.Store), value=condition.comparators[0]
+            )
+        else:
+            args.extend(ast.Constant(value=None) for _ in range(3))
+        if node.msg is not None:
+            args.append(node.msg)
+        call = ast.Call(func=name(HOOK), args=args, keywords=[])
+        branch = ast.If(
+            test=condition, body=[ast.Pass()], orelse=[ast.Raise(exc=call, cause=None)]
+        )
+        if not capture:
+            return ast.copy_location(branch, node)
+        # Clear both temporaries even if evaluating a side raises or is cancelled.
+        clear = ast.Assign(
+            targets=[name(RIGHT, ast.Store), name(LEFT, ast.Store)],
+            value=ast.Constant(value=None),
+        )
+        return ast.copy_location(
+            ast.Try(body=[branch], handlers=[], orelse=[], finalbody=[clear]), node
+        )
+
+
+def load(module, loader, path, mode):
+    if mode != "native":
+        if not __debug__:
+            raise RuntimeError("native assertions disabled by -O")
+        FILES.add(str(path))
+        loader.exec_module(module)
+        return
+    with tokenize.open(path) as source:
+        tree = ast.parse(source.read(), filename=str(path))
+    tree = ast.fix_missing_locations(Rewrite().visit(tree))
+    code = compile(tree, str(path), "exec", dont_inherit=True)
+    module.__dict__[HOOK] = failure
+    exec(code, module.__dict__)
+
+
+def from_statement(exc):
+    if isinstance(exc, AssertionFailure):
+        return True
+    tb = exc.__traceback__
+    while tb.tb_next:
+        tb = tb.tb_next
+    code = tb.tb_frame.f_code
+    if (
+        code.co_filename not in FILES
+        or dis.opname[code.co_code[tb.tb_lasti]] != "RAISE_VARARGS"
+    ):
+        return False
+    # Narrow native control to an assert statement in a collected file.
+    location = next(
+        i.positions for i in dis.get_instructions(code) if i.offset == tb.tb_lasti
+    )
+    with tokenize.open(code.co_filename) as source:
+        tree = ast.parse(source.read())
+    return any(
+        isinstance(n, ast.Assert)
+        and (n.lineno, n.col_offset)
+        <= (location.lineno, location.col_offset)
+        < (n.end_lineno, n.end_col_offset)
+        for n in ast.walk(tree)
+    )

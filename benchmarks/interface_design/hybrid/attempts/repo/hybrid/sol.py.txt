@@ -1,0 +1,84 @@
+from collections.abc import Generator
+
+from hybrid import assert_eq, assert_is_none, assert_raises, cases, fixture, test
+
+from subject import Duplicate, Store
+
+
+@fixture(scope="session")
+def session_store() -> Generator[Store]:
+    store = Store()
+    try:
+        yield store
+    finally:
+        store.close()
+
+
+@fixture
+def transaction_store() -> Generator[Store]:
+    store = session_store()
+    store.begin()
+    try:
+        yield store
+    finally:
+        store.rollback()
+
+
+def create_user(store: Store, address: str) -> int:
+    assert_is_none(store.find(address))
+    return store.create(address)
+
+
+@cases
+def test_address_round_trip(insert_address: str, canonical: str, lookup: str) -> None:
+    store = transaction_store()
+    user_id = create_user(store, insert_address)
+
+    assert_eq(store.find(canonical), user_id)
+    assert_eq(store.find(lookup), user_id)
+
+
+test_address_round_trip.case(
+    "alice", "  Alice@Example.COM\t", "alice@example.com", "\tALICE@example.com  "
+)
+test_address_round_trip.case(
+    "bob", "\nBOB@Example.NET ", "bob@example.net", "  Bob@EXAMPLE.net\n"
+)
+test_address_round_trip.case(
+    "support-plus-tag",
+    " Support+TAG@Example.ORG\n",
+    "support+tag@example.org",
+    "\tSUPPORT+tag@EXAMPLE.org ",
+)
+
+
+@test
+def test_duplicate_does_not_replace_user_or_prevent_new_writes() -> None:
+    store = transaction_store()
+    original_id = create_user(store, "alice@example.com")
+
+    with assert_raises(Duplicate) as caught:
+        store.create("\tALICE@Example.COM ")
+
+    assert_eq(type(caught.exception), Duplicate)
+    assert_eq(str(caught.exception), "email taken")
+    assert_eq(store.find("alice@example.com"), original_id)
+
+    other_id = create_user(store, "bob@example.net")
+    assert_eq(store.find("bob@example.net"), other_id)
+    assert_eq(store.find("alice@example.com"), original_id)
+
+
+@test
+def test_delete_removes_only_the_requested_user() -> None:
+    store = transaction_store()
+    removed_id = create_user(store, "alice@example.com")
+    retained_id = create_user(store, "bob@example.net")
+    assert_eq(store.find("alice@example.com"), removed_id)
+    assert_eq(store.find("bob@example.net"), retained_id)
+
+    store.delete(removed_id)
+
+    assert_is_none(store.find(" Alice@EXAMPLE.com "))
+    assert_eq(store.find("bob@example.net"), retained_id)
+    assert_is_none(store.find("missing@example.org"))

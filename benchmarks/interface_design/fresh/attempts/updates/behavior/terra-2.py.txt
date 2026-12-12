@@ -1,0 +1,52 @@
+import asyncio
+
+from probe import assert_blocked
+from snektest import assert_eq, test
+from subject import Updates
+
+
+@test()
+async def test_revisions_latest_and_independent_topics() -> None:
+    feed = Updates()
+    assert_eq(feed.publish("alpha", "one"), 1)
+    assert_eq(feed.publish("alpha", "two"), 2)
+    assert_eq(feed.publish("beta", "other"), 1)
+    assert_eq(await asyncio.wait_for(feed.read("alpha", 0), 1), (2, "two"))
+    assert_eq(await asyncio.wait_for(feed.read("alpha", 1), 1), (2, "two"))
+    assert_eq(await asyncio.wait_for(feed.read("alpha", 0), 1), (2, "two"))
+    assert_eq(await asyncio.wait_for(feed.read("beta", 0), 1), (1, "other"))
+    assert_eq(feed.publish("alpha", "two"), 3)
+    assert_eq(await asyncio.wait_for(feed.read("alpha", 2), 1), (3, "two"))
+
+
+@test()
+async def test_wait_rechecks_unrelated_and_requires_strictly_newer() -> None:
+    feed = Updates()
+    assert_eq(feed.publish("topic", "first"), 1)
+    checked = asyncio.Event()
+    async with assert_blocked(feed.read("topic", 2, checked=checked.set), until=checked) as job:
+        checked.clear()
+        assert_eq(feed.publish("other", "noise"), 1)
+        await job.still_blocked(until=checked)
+        checked.clear()
+        assert_eq(feed.publish("topic", "second"), 2)
+        await job.still_blocked(until=checked)
+        assert_eq(feed.publish("topic", "third"), 3)
+        assert_eq(await job.completes(), (3, "third"))
+
+
+@test()
+async def test_multiple_readers_cancellation_and_coalescing() -> None:
+    feed = Updates()
+    first_checked = asyncio.Event()
+    second_checked = asyncio.Event()
+    third_checked = asyncio.Event()
+    async with assert_blocked(feed.read("x", 0, checked=first_checked.set), until=first_checked) as first:
+        async with assert_blocked(feed.read("x", 0, checked=second_checked.set), until=second_checked) as second:
+            async with assert_blocked(feed.read("x", 0, checked=third_checked.set), until=third_checked) as third:
+                await first.cancel()
+                assert_eq(feed.publish("x", "old"), 1)
+                assert_eq(feed.publish("x", "new"), 2)
+                assert_eq(await second.completes(), (2, "new"))
+                assert_eq(await third.completes(), (2, "new"))
+    assert_eq(await asyncio.wait_for(feed.read("x", 0), 1), (2, "new"))

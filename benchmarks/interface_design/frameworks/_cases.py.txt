@@ -1,0 +1,42 @@
+"""Adapt bound calls to a single stock Param axis."""
+
+lazy from collections.abc import Callable, Coroutine
+lazy from functools import wraps
+lazy from inspect import signature
+lazy from typing import Any, Protocol
+
+lazy from snektest import Param
+lazy from snektest import test as stock_test
+
+type TestBody = Callable[..., Coroutine[None, None, None] | None]
+type Variant = tuple[tuple[Any, ...], dict[str, Any]]
+
+
+class RegisteredCases[**P](Protocol):
+    def case(self, name: str, /, *args: P.args, **kwargs: P.kwargs) -> None: ...
+
+
+def register_cases(
+    func: TestBody, context: Callable[[], object] | None = None
+) -> TestBody:
+    sig = signature(func)
+    variants: list[Param[Variant]] = []
+
+    @wraps(func)
+    def run(variant: Variant) -> Coroutine[None, None, None] | None:
+        args, kwargs = variant
+        if context is not None:
+            return func(context(), *args, **kwargs)
+        return func(*args, **kwargs)
+
+    def case(name: str, /, *args: Any, **kwargs: Any) -> None:
+        prefix = () if context is None else (None,)
+        bound = sig.bind(*prefix, *args, **kwargs)
+        variant = (bound.args[len(prefix) :], bound.kwargs)
+        candidate = [*variants, Param(value=variant, name=name)]
+        # Stock Snektest snapshots and validates the whole axis at decoration time.
+        stock_test(candidate)(run)
+        variants[:] = candidate
+
+    vars(run)["case"] = case
+    return run

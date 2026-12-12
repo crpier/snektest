@@ -1,0 +1,11 @@
+lazy from snektest import test_schema
+lazy from test_service import event, server
+
+
+def bad_headers() -> dict[str, str]:
+    event("error")
+    raise ValueError("missing account")
+
+
+@test_schema("api.json", base_url=server, headers=bad_headers)
+async def test_bad_headers() -> None: ...

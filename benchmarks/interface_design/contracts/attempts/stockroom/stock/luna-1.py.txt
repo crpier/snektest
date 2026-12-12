@@ -1,0 +1,54 @@
+from snektest import assert_eq, assert_raises, test
+
+from subject import Conflict, Stockroom
+
+
+@test()
+def test_move_transfers_units_and_replays_original_receipt() -> None:
+    initial = {"north": 8, "south": 3}
+    room = Stockroom(initial)
+    initial["north"] = 0
+
+    receipt = room.move("shipment-1", "north", "south", 5)
+
+    assert_eq(receipt, 8)
+    assert_eq(room.count("north"), 3)
+    assert_eq(room.count("south"), 8)
+    assert_eq(room.move("shipment-1", "north", "south", 5), 8)
+    assert_eq(room.count("north"), 3)
+    assert_eq(room.count("south"), 8)
+
+
+@test()
+def test_conflicting_replay_does_not_change_stock() -> None:
+    room = Stockroom({"source": 10, "destination": 1, "other": 4})
+    room.move("key", "source", "destination", 3)
+    before = (room.count("source"), room.count("destination"), room.count("other"))
+
+    with assert_raises(Conflict):
+        room.move("key", "source", "other", 3)
+
+    assert_eq(
+        (room.count("source"), room.count("destination"), room.count("other")),
+        before,
+    )
+
+
+@test()
+def test_rejected_moves_are_atomic_and_do_not_bind_the_key() -> None:
+    room = Stockroom({"source": 5, "destination": 2})
+
+    for source, target, units in (
+        ("source", "source", 1),
+        ("source", "destination", 0),
+        ("source", "destination", -2),
+        ("source", "destination", 6),
+    ):
+        before = (room.count("source"), room.count("destination"))
+        with assert_raises(ValueError):
+            room.move("reusable", source, target, units)
+        assert_eq((room.count("source"), room.count("destination")), before)
+
+    assert_eq(room.move("reusable", "source", "destination", 4), 6)
+    assert_eq(room.count("source"), 1)
+    assert_eq(room.count("destination"), 6)

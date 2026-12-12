@@ -1,0 +1,1080 @@
+{
+  "all": {
+    "standard": 20,
+    "behavior": 20,
+    "wins": 3,
+    "ties": 13,
+    "losses": 2,
+    "sign_test": 1.0
+  },
+  "both_valid": {
+    "standard": 20,
+    "behavior": 19,
+    "wins": 2,
+    "ties": 9,
+    "losses": 2,
+    "sign_test": 1.0
+  },
+  "sessions": [
+    {
+      "task": "repo",
+      "framework": "classic",
+      "model": "terra",
+      "arm": "standard",
+      "first_check": "0 0",
+      "lines": 72,
+      "ty": "accepted",
+      "reference": [
+        "pass",
+        "pass"
+      ],
+      "valid": true,
+      "checks": {
+        "drop_next": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_duplicate_preserves_original_and_transaction"
+          ],
+          "isolated": "test_solution.py::test_duplicate_preserves_original_and_transaction"
+        },
+        "lose_existing": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_duplicate_preserves_original_and_transaction"
+          ],
+          "isolated": "test_solution.py::test_duplicate_preserves_original_and_transaction"
+        }
+      },
+      "score": 2
+    },
+    {
+      "task": "repo",
+      "framework": "classic",
+      "model": "terra",
+      "arm": "behavior",
+      "first_check": "0 0",
+      "lines": 84,
+      "ty": "accepted",
+      "reference": [
+        "pass",
+        "pass"
+      ],
+      "valid": true,
+      "checks": {
+        "drop_next": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_duplicate_preserves_original_and_transaction"
+          ],
+          "isolated": "test_solution.py::test_duplicate_preserves_original_and_transaction"
+        },
+        "lose_existing": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_duplicate_preserves_original_and_transaction"
+          ],
+          "isolated": "test_solution.py::test_duplicate_preserves_original_and_transaction"
+        }
+      },
+      "score": 2
+    },
+    {
+      "task": "repo",
+      "framework": "plan",
+      "model": "terra",
+      "arm": "behavior",
+      "first_check": "0 0",
+      "lines": 74,
+      "ty": "accepted",
+      "reference": [
+        "pass",
+        "pass"
+      ],
+      "valid": true,
+      "checks": {
+        "drop_next": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_duplicate_preserves_transaction"
+          ],
+          "isolated": "test_solution.py::test_duplicate_preserves_transaction"
+        },
+        "lose_existing": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_duplicate_preserves_transaction"
+          ],
+          "isolated": "test_solution.py::test_duplicate_preserves_transaction"
+        }
+      },
+      "score": 2
+    },
+    {
+      "task": "repo",
+      "framework": "plan",
+      "model": "terra",
+      "arm": "standard",
+      "first_check": "0 0",
+      "lines": 73,
+      "ty": "accepted",
+      "reference": [
+        "pass",
+        "pass"
+      ],
+      "valid": true,
+      "checks": {
+        "drop_next": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_duplicate_preserves_original_and_transaction"
+          ],
+          "isolated": "test_solution.py::test_duplicate_preserves_original_and_transaction"
+        },
+        "lose_existing": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_duplicate_preserves_original_and_transaction"
+          ],
+          "isolated": "test_solution.py::test_duplicate_preserves_original_and_transaction"
+        }
+      },
+      "score": 2
+    },
+    {
+      "task": "pool",
+      "framework": "classic",
+      "model": "terra",
+      "arm": "standard",
+      "first_check": "0 0",
+      "lines": 86,
+      "ty": "accepted",
+      "reference": [
+        "pass",
+        "pass"
+      ],
+      "valid": true,
+      "checks": {
+        "spare_on_cancel": {
+          "signal": "not_reproduced",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_cancel_waiter_and_reuse"
+          ],
+          "isolated": null
+        },
+        "spare_on_foreign": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_foreign_release_preserves_lease"
+          ],
+          "isolated": "test_solution.py::test_foreign_release_preserves_lease"
+        }
+      },
+      "score": 1
+    },
+    {
+      "task": "pool",
+      "framework": "classic",
+      "model": "terra",
+      "arm": "behavior",
+      "first_check": "0 0",
+      "lines": 80,
+      "ty": "accepted",
+      "reference": [
+        "pass",
+        "pass"
+      ],
+      "valid": true,
+      "checks": {
+        "spare_on_cancel": {
+          "signal": "not_reproduced",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_cancelled_waiter_allows_fresh_reuse"
+          ],
+          "isolated": null
+        },
+        "spare_on_foreign": {
+          "signal": "survived",
+          "reached": true,
+          "assertions": [],
+          "isolated": null
+        }
+      },
+      "score": 0
+    },
+    {
+      "task": "repo",
+      "framework": "classic",
+      "model": "sol",
+      "arm": "standard",
+      "first_check": "0 0",
+      "lines": 97,
+      "ty": "accepted",
+      "reference": [
+        "pass",
+        "pass"
+      ],
+      "valid": true,
+      "checks": {
+        "drop_next": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_duplicate_preserves_original_and_allows_further_writes"
+          ],
+          "isolated": "test_solution.py::test_duplicate_preserves_original_and_allows_further_writes"
+        },
+        "lose_existing": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_duplicate_preserves_original_and_allows_further_writes"
+          ],
+          "isolated": "test_solution.py::test_duplicate_preserves_original_and_allows_further_writes"
+        }
+      },
+      "score": 2
+    },
+    {
+      "task": "repo",
+      "framework": "classic",
+      "model": "sol",
+      "arm": "behavior",
+      "first_check": "0 0",
+      "lines": 88,
+      "ty": "accepted",
+      "reference": [
+        "pass",
+        "pass"
+      ],
+      "valid": true,
+      "checks": {
+        "drop_next": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_duplicate_preserves_transaction[exact]",
+            "test_solution.py::test_duplicate_preserves_transaction[normalized]"
+          ],
+          "isolated": "test_solution.py::test_duplicate_preserves_transaction[exact]"
+        },
+        "lose_existing": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_duplicate_preserves_transaction[exact]",
+            "test_solution.py::test_duplicate_preserves_transaction[normalized]"
+          ],
+          "isolated": "test_solution.py::test_duplicate_preserves_transaction[exact]"
+        }
+      },
+      "score": 2
+    },
+    {
+      "task": "pool",
+      "framework": "plan",
+      "model": "luna",
+      "arm": "standard",
+      "first_check": "1 2",
+      "lines": 97,
+      "ty": "no-matching-overload",
+      "reference": [
+        "invalid",
+        "invalid"
+      ],
+      "valid": false,
+      "checks": {},
+      "score": 0
+    },
+    {
+      "task": "pool",
+      "framework": "plan",
+      "model": "luna",
+      "arm": "behavior",
+      "first_check": "0 1",
+      "lines": 106,
+      "ty": "accepted",
+      "reference": [
+        "pass",
+        "pass"
+      ],
+      "valid": true,
+      "checks": {
+        "spare_on_cancel": {
+          "signal": "incidental",
+          "reached": true,
+          "assertions": [],
+          "isolated": null
+        },
+        "spare_on_foreign": {
+          "signal": "survived",
+          "reached": true,
+          "assertions": [],
+          "isolated": null
+        }
+      },
+      "score": 0
+    },
+    {
+      "task": "pool",
+      "framework": "classic",
+      "model": "luna",
+      "arm": "behavior",
+      "first_check": "0 0",
+      "lines": 107,
+      "ty": "accepted",
+      "reference": [
+        "pass",
+        "pass"
+      ],
+      "valid": true,
+      "checks": {
+        "spare_on_cancel": {
+          "signal": "not_reproduced",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_foreign_release_preserves_the_outstanding_lease"
+          ],
+          "isolated": null
+        },
+        "spare_on_foreign": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_foreign_release_preserves_the_outstanding_lease"
+          ],
+          "isolated": "test_solution.py::test_foreign_release_preserves_the_outstanding_lease"
+        }
+      },
+      "score": 1
+    },
+    {
+      "task": "pool",
+      "framework": "classic",
+      "model": "luna",
+      "arm": "standard",
+      "first_check": "1 1",
+      "lines": 102,
+      "ty": "accepted",
+      "reference": [
+        "failure",
+        "failure"
+      ],
+      "valid": false,
+      "checks": {},
+      "score": 0
+    },
+    {
+      "task": "repo",
+      "framework": "hybrid",
+      "model": "luna",
+      "arm": "standard",
+      "first_check": "0 0",
+      "lines": 68,
+      "ty": "accepted",
+      "reference": [
+        "pass",
+        "pass"
+      ],
+      "valid": true,
+      "checks": {
+        "drop_next": {
+          "signal": "not_reproduced",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_delete_removes_only_requested_user"
+          ],
+          "isolated": null
+        },
+        "lose_existing": {
+          "signal": "survived",
+          "reached": true,
+          "assertions": [],
+          "isolated": null
+        }
+      },
+      "score": 0
+    },
+    {
+      "task": "repo",
+      "framework": "hybrid",
+      "model": "luna",
+      "arm": "behavior",
+      "first_check": "1 2",
+      "lines": 73,
+      "ty": "missing-argument",
+      "reference": [
+        "error",
+        "error"
+      ],
+      "valid": false,
+      "checks": {},
+      "score": 0
+    },
+    {
+      "task": "repo",
+      "framework": "hybrid",
+      "model": "terra",
+      "arm": "standard",
+      "first_check": "0 0",
+      "lines": 73,
+      "ty": "accepted",
+      "reference": [
+        "pass",
+        "pass"
+      ],
+      "valid": true,
+      "checks": {
+        "drop_next": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_duplicate_preserves_original_and_transaction"
+          ],
+          "isolated": "test_solution.py::test_duplicate_preserves_original_and_transaction"
+        },
+        "lose_existing": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_duplicate_preserves_original_and_transaction"
+          ],
+          "isolated": "test_solution.py::test_duplicate_preserves_original_and_transaction"
+        }
+      },
+      "score": 2
+    },
+    {
+      "task": "repo",
+      "framework": "hybrid",
+      "model": "terra",
+      "arm": "behavior",
+      "first_check": "0 0",
+      "lines": 73,
+      "ty": "accepted",
+      "reference": [
+        "pass",
+        "pass"
+      ],
+      "valid": true,
+      "checks": {
+        "drop_next": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_duplicate_preserves_transaction"
+          ],
+          "isolated": "test_solution.py::test_duplicate_preserves_transaction"
+        },
+        "lose_existing": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_duplicate_preserves_transaction"
+          ],
+          "isolated": "test_solution.py::test_duplicate_preserves_transaction"
+        }
+      },
+      "score": 2
+    },
+    {
+      "task": "repo",
+      "framework": "plan",
+      "model": "sol",
+      "arm": "standard",
+      "first_check": "0 0",
+      "lines": 77,
+      "ty": "accepted",
+      "reference": [
+        "pass",
+        "pass"
+      ],
+      "valid": true,
+      "checks": {
+        "drop_next": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_duplicate_preserves_original_and_allows_more_writes"
+          ],
+          "isolated": "test_solution.py::test_duplicate_preserves_original_and_allows_more_writes"
+        },
+        "lose_existing": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_duplicate_preserves_original_and_allows_more_writes"
+          ],
+          "isolated": "test_solution.py::test_duplicate_preserves_original_and_allows_more_writes"
+        }
+      },
+      "score": 2
+    },
+    {
+      "task": "repo",
+      "framework": "plan",
+      "model": "sol",
+      "arm": "behavior",
+      "first_check": "0 0",
+      "lines": 77,
+      "ty": "accepted",
+      "reference": [
+        "pass",
+        "pass"
+      ],
+      "valid": true,
+      "checks": {
+        "drop_next": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_duplicate_preserves_original_and_allows_further_inserts"
+          ],
+          "isolated": "test_solution.py::test_duplicate_preserves_original_and_allows_further_inserts"
+        },
+        "lose_existing": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_duplicate_preserves_original_and_allows_further_inserts"
+          ],
+          "isolated": "test_solution.py::test_duplicate_preserves_original_and_allows_further_inserts"
+        }
+      },
+      "score": 2
+    },
+    {
+      "task": "repo",
+      "framework": "hybrid",
+      "model": "sol",
+      "arm": "behavior",
+      "first_check": "0 0",
+      "lines": 79,
+      "ty": "accepted",
+      "reference": [
+        "pass",
+        "pass"
+      ],
+      "valid": true,
+      "checks": {
+        "drop_next": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_duplicate_preserves_original_and_allows_another_insert"
+          ],
+          "isolated": "test_solution.py::test_duplicate_preserves_original_and_allows_another_insert"
+        },
+        "lose_existing": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_duplicate_preserves_original_and_allows_another_insert"
+          ],
+          "isolated": "test_solution.py::test_duplicate_preserves_original_and_allows_another_insert"
+        }
+      },
+      "score": 2
+    },
+    {
+      "task": "repo",
+      "framework": "hybrid",
+      "model": "sol",
+      "arm": "standard",
+      "first_check": "0 0",
+      "lines": 89,
+      "ty": "accepted",
+      "reference": [
+        "pass",
+        "pass"
+      ],
+      "valid": true,
+      "checks": {
+        "drop_next": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_duplicate_preserves_original_and_allows_more_writes"
+          ],
+          "isolated": "test_solution.py::test_duplicate_preserves_original_and_allows_more_writes"
+        },
+        "lose_existing": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_duplicate_preserves_original_and_allows_more_writes"
+          ],
+          "isolated": "test_solution.py::test_duplicate_preserves_original_and_allows_more_writes"
+        }
+      },
+      "score": 2
+    },
+    {
+      "task": "pool",
+      "framework": "classic",
+      "model": "sol",
+      "arm": "behavior",
+      "first_check": "0 0",
+      "lines": 110,
+      "ty": "accepted",
+      "reference": [
+        "pass",
+        "pass"
+      ],
+      "valid": true,
+      "checks": {
+        "spare_on_cancel": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_cancelled_waiter_leaves_slot_reusable"
+          ],
+          "isolated": "test_solution.py::test_cancelled_waiter_leaves_slot_reusable"
+        },
+        "spare_on_foreign": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_foreign_release_does_not_free_real_lease"
+          ],
+          "isolated": "test_solution.py::test_foreign_release_does_not_free_real_lease"
+        }
+      },
+      "score": 2
+    },
+    {
+      "task": "pool",
+      "framework": "classic",
+      "model": "sol",
+      "arm": "standard",
+      "first_check": "0 0",
+      "lines": 110,
+      "ty": "accepted",
+      "reference": [
+        "pass",
+        "pass"
+      ],
+      "valid": true,
+      "checks": {
+        "spare_on_cancel": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_cancelling_a_waiter_preserves_the_lease_and_slot"
+          ],
+          "isolated": "test_solution.py::test_cancelling_a_waiter_preserves_the_lease_and_slot"
+        },
+        "spare_on_foreign": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_foreign_release_is_rejected_without_displacing_the_lease"
+          ],
+          "isolated": "test_solution.py::test_foreign_release_is_rejected_without_displacing_the_lease"
+        }
+      },
+      "score": 2
+    },
+    {
+      "task": "pool",
+      "framework": "hybrid",
+      "model": "terra",
+      "arm": "standard",
+      "first_check": "0 0",
+      "lines": 98,
+      "ty": "accepted",
+      "reference": [
+        "pass",
+        "pass"
+      ],
+      "valid": true,
+      "checks": {
+        "spare_on_cancel": {
+          "signal": "not_reproduced",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_cancelled_waiter_preserves_lease"
+          ],
+          "isolated": null
+        },
+        "spare_on_foreign": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_foreign_release_does_not_displace_lease"
+          ],
+          "isolated": "test_solution.py::test_foreign_release_does_not_displace_lease"
+        }
+      },
+      "score": 1
+    },
+    {
+      "task": "pool",
+      "framework": "hybrid",
+      "model": "terra",
+      "arm": "behavior",
+      "first_check": "0 0",
+      "lines": 103,
+      "ty": "accepted",
+      "reference": [
+        "pass",
+        "pass"
+      ],
+      "valid": true,
+      "checks": {
+        "spare_on_cancel": {
+          "signal": "timeout",
+          "reached": true,
+          "assertions": [],
+          "isolated": null
+        },
+        "spare_on_foreign": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_foreign_release_preserves_lease"
+          ],
+          "isolated": "test_solution.py::test_foreign_release_preserves_lease"
+        }
+      },
+      "score": 1
+    },
+    {
+      "task": "repo",
+      "framework": "classic",
+      "model": "luna",
+      "arm": "standard",
+      "first_check": "1 1",
+      "lines": 98,
+      "ty": "accepted",
+      "reference": [
+        "pass",
+        "pass"
+      ],
+      "valid": true,
+      "checks": {
+        "drop_next": {
+          "signal": "survived",
+          "reached": true,
+          "assertions": [],
+          "isolated": null
+        },
+        "lose_existing": {
+          "signal": "survived",
+          "reached": true,
+          "assertions": [],
+          "isolated": null
+        }
+      },
+      "score": 0
+    },
+    {
+      "task": "repo",
+      "framework": "classic",
+      "model": "luna",
+      "arm": "behavior",
+      "first_check": "1 1",
+      "lines": 81,
+      "ty": "unresolved-reference",
+      "reference": [
+        "error",
+        "error"
+      ],
+      "valid": false,
+      "checks": {},
+      "score": 0
+    },
+    {
+      "task": "pool",
+      "framework": "plan",
+      "model": "terra",
+      "arm": "behavior",
+      "first_check": "0 0",
+      "lines": 103,
+      "ty": "accepted",
+      "reference": [
+        "pass",
+        "pass"
+      ],
+      "valid": true,
+      "checks": {
+        "spare_on_cancel": {
+          "signal": "timeout",
+          "reached": true,
+          "assertions": [],
+          "isolated": null
+        },
+        "spare_on_foreign": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_foreign_release_does_not_displace_lease"
+          ],
+          "isolated": "test_solution.py::test_foreign_release_does_not_displace_lease"
+        }
+      },
+      "score": 1
+    },
+    {
+      "task": "pool",
+      "framework": "plan",
+      "model": "terra",
+      "arm": "standard",
+      "first_check": "0 0",
+      "lines": 85,
+      "ty": "accepted",
+      "reference": [
+        "pass",
+        "pass"
+      ],
+      "valid": true,
+      "checks": {
+        "spare_on_cancel": {
+          "signal": "timeout",
+          "reached": true,
+          "assertions": [],
+          "isolated": null
+        },
+        "spare_on_foreign": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_foreign_release_preserves_lease"
+          ],
+          "isolated": "test_solution.py::test_foreign_release_preserves_lease"
+        }
+      },
+      "score": 1
+    },
+    {
+      "task": "pool",
+      "framework": "hybrid",
+      "model": "luna",
+      "arm": "standard",
+      "first_check": "1 2",
+      "lines": 87,
+      "ty": "invalid-context-manager",
+      "reference": [
+        "invalid",
+        "invalid"
+      ],
+      "valid": false,
+      "checks": {},
+      "score": 0
+    },
+    {
+      "task": "pool",
+      "framework": "hybrid",
+      "model": "luna",
+      "arm": "behavior",
+      "first_check": "1 2",
+      "lines": 95,
+      "ty": "missing-argument",
+      "reference": [
+        "error",
+        "error"
+      ],
+      "valid": false,
+      "checks": {},
+      "score": 0
+    },
+    {
+      "task": "pool",
+      "framework": "plan",
+      "model": "sol",
+      "arm": "standard",
+      "first_check": "0 0",
+      "lines": 98,
+      "ty": "accepted",
+      "reference": [
+        "pass",
+        "pass"
+      ],
+      "valid": true,
+      "checks": {
+        "spare_on_cancel": {
+          "signal": "not_reproduced",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_foreign_release_preserves_the_real_lease"
+          ],
+          "isolated": null
+        },
+        "spare_on_foreign": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_foreign_release_preserves_the_real_lease"
+          ],
+          "isolated": "test_solution.py::test_foreign_release_preserves_the_real_lease"
+        }
+      },
+      "score": 1
+    },
+    {
+      "task": "pool",
+      "framework": "plan",
+      "model": "sol",
+      "arm": "behavior",
+      "first_check": "0 0",
+      "lines": 104,
+      "ty": "accepted",
+      "reference": [
+        "pass",
+        "pass"
+      ],
+      "valid": true,
+      "checks": {
+        "spare_on_cancel": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_cancelling_waiter_preserves_slot_for_next_lease"
+          ],
+          "isolated": "test_solution.py::test_cancelling_waiter_preserves_slot_for_next_lease"
+        },
+        "spare_on_foreign": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_rejecting_foreign_connection_preserves_real_lease"
+          ],
+          "isolated": "test_solution.py::test_rejecting_foreign_connection_preserves_real_lease"
+        }
+      },
+      "score": 2
+    },
+    {
+      "task": "pool",
+      "framework": "hybrid",
+      "model": "sol",
+      "arm": "standard",
+      "first_check": "1 0",
+      "lines": 102,
+      "ty": "accepted",
+      "reference": [
+        "pass",
+        "pass"
+      ],
+      "valid": true,
+      "checks": {
+        "spare_on_cancel": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_cancelled_waiter_does_not_consume_the_slot"
+          ],
+          "isolated": "test_solution.py::test_cancelled_waiter_does_not_consume_the_slot"
+        },
+        "spare_on_foreign": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_foreign_release_preserves_the_real_lease"
+          ],
+          "isolated": "test_solution.py::test_foreign_release_preserves_the_real_lease"
+        }
+      },
+      "score": 2
+    },
+    {
+      "task": "pool",
+      "framework": "hybrid",
+      "model": "sol",
+      "arm": "behavior",
+      "first_check": "0 0",
+      "lines": 96,
+      "ty": "accepted",
+      "reference": [
+        "pass",
+        "pass"
+      ],
+      "valid": true,
+      "checks": {
+        "spare_on_cancel": {
+          "signal": "incidental",
+          "reached": true,
+          "assertions": [],
+          "isolated": null
+        },
+        "spare_on_foreign": {
+          "signal": "incidental",
+          "reached": true,
+          "assertions": [],
+          "isolated": null
+        }
+      },
+      "score": 0
+    },
+    {
+      "task": "repo",
+      "framework": "plan",
+      "model": "luna",
+      "arm": "standard",
+      "first_check": "0 0",
+      "lines": 78,
+      "ty": "accepted",
+      "reference": [
+        "pass",
+        "pass"
+      ],
+      "valid": true,
+      "checks": {
+        "drop_next": {
+          "signal": "survived",
+          "reached": true,
+          "assertions": [],
+          "isolated": null
+        },
+        "lose_existing": {
+          "signal": "survived",
+          "reached": true,
+          "assertions": [],
+          "isolated": null
+        }
+      },
+      "score": 0
+    },
+    {
+      "task": "repo",
+      "framework": "plan",
+      "model": "luna",
+      "arm": "behavior",
+      "first_check": "1 1",
+      "lines": 65,
+      "ty": "accepted",
+      "reference": [
+        "pass",
+        "pass"
+      ],
+      "valid": true,
+      "checks": {
+        "drop_next": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_duplicate_is_reported_without_corrupting_original"
+          ],
+          "isolated": "test_solution.py::test_duplicate_is_reported_without_corrupting_original"
+        },
+        "lose_existing": {
+          "signal": "survived",
+          "reached": true,
+          "assertions": [],
+          "isolated": null
+        }
+      },
+      "score": 1
+    }
+  ]
+}

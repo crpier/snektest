@@ -1,0 +1,107 @@
+import asyncio
+from collections.abc import AsyncGenerator
+
+from snektest import assert_eq, assert_is_not_none, assert_true, fixture, load_fixture, test
+
+from subject import Connection, Pool
+
+
+@fixture(scope="session")
+async def shared_pool() -> AsyncGenerator[Pool]:
+    pool = Pool()
+    await pool.open()
+    try:
+        yield pool
+    finally:
+        await pool.close()
+
+
+@fixture
+async def leased_connection() -> AsyncGenerator[list[Connection]]:
+    pool = await load_fixture(shared_pool())
+    connection = await pool.acquire()
+    lease = [connection]
+    try:
+        yield lease
+    finally:
+        pool.release(lease[0])
+
+
+@test()
+async def test_second_acquire_waits_for_exclusive_lease() -> None:
+    pool = await load_fixture(shared_pool())
+    first = await pool.acquire()
+    pool.waiting.clear()
+    contender = asyncio.create_task(pool.acquire())
+    try:
+        await asyncio.wait_for(pool.waiting.wait(), timeout=1.0)
+        pool.release(first)
+        second = await asyncio.wait_for(contender, timeout=1.0)
+        assert_true(second is not first)
+        pool.release(second)
+    finally:
+        if not contender.done():
+            contender.cancel()
+        try:
+            await contender
+        except asyncio.CancelledError:
+            pass
+        if pool.waiting.is_set():
+            # The contender may have been cancelled before acquiring; the original
+            # lease is returned by the normal path above.
+            pass
+
+
+@test()
+async def test_cancelled_waiter_does_not_consume_slot() -> None:
+    pool = await load_fixture(shared_pool())
+    first = await pool.acquire()
+    pool.waiting.clear()
+    contender = asyncio.create_task(pool.acquire())
+    try:
+        await asyncio.wait_for(pool.waiting.wait(), timeout=1.0)
+        contender.cancel()
+        try:
+            await contender
+        except asyncio.CancelledError:
+            pass
+        else:
+            raise RuntimeError("waiting acquire unexpectedly succeeded")
+
+        pool.release(first)
+        reused = await asyncio.wait_for(pool.acquire(), timeout=1.0)
+        assert_true(reused is not first)
+        pool.release(reused)
+    finally:
+        if not contender.done():
+            contender.cancel()
+            try:
+                await contender
+            except asyncio.CancelledError:
+                pass
+
+
+@test()
+async def test_foreign_release_preserves_the_outstanding_lease() -> None:
+    pool = await load_fixture(shared_pool())
+    lease = await load_fixture(leased_connection())
+    connection = assert_is_not_none(lease[0])
+    try:
+        pool.release(Connection())
+    except ValueError as error:
+        assert_eq(str(error), "not leased")
+    else:
+        raise RuntimeError("foreign connection was accepted")
+
+    pool.waiting.clear()
+    contender = asyncio.create_task(pool.acquire())
+    try:
+        await asyncio.wait_for(pool.waiting.wait(), timeout=1.0)
+        assert_true(not contender.done())
+    finally:
+        contender.cancel()
+        try:
+            await contender
+        except asyncio.CancelledError:
+            pass
+    assert_true(connection is lease[0])

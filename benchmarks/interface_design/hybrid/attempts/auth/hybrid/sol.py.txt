@@ -1,0 +1,30 @@
+from hybrid import assert_eq, each, using
+
+from subject import Action, Role, authorize
+
+
+ACTIVE_PERMISSIONS: dict[tuple[Role, bool], tuple[Action, ...]] = {
+    ("admin", False): ("read", "write", "delete"),
+    ("admin", True): ("read", "write", "delete"),
+    ("editor", False): ("read", "write"),
+    ("editor", True): ("read", "write", "delete"),
+    ("viewer", False): ("read",),
+    ("viewer", True): ("read",),
+}
+
+ADMIN: Role = "admin"
+EDITOR: Role = "editor"
+VIEWER: Role = "viewer"
+READ: Action = "read"
+WRITE: Action = "write"
+DELETE: Action = "delete"
+
+
+@using(each(admin=ADMIN, editor=EDITOR, viewer=VIEWER)).and_(
+    each(read=READ, write=WRITE, delete=DELETE)
+).and_(each(owner=True, non_owner=False)).and_(
+    each(active=False, suspended=True)
+).test
+def test_authorize(role: Role, action: Action, owner: bool, suspended: bool) -> None:
+    expected = not suspended and action in ACTIVE_PERMISSIONS[role, owner]
+    assert_eq(authorize(role, action, owner=owner, suspended=suspended), expected)

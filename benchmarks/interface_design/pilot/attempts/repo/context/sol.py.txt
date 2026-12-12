@@ -1,0 +1,76 @@
+from collections.abc import Generator
+
+from context import Case, Session, cases, fixture, test
+from snektest import assert_eq, assert_is_none, assert_raises, assert_true
+from subject import Duplicate, Store
+
+
+@fixture
+def session_store(ctx: Session) -> Generator[Store]:
+    store = Store()
+    try:
+        yield store
+    finally:
+        store.close()
+
+
+@fixture
+def transactional_store(ctx: Case) -> Generator[Store]:
+    store = session_store(ctx)
+    store.begin()
+    try:
+        yield store
+    finally:
+        store.rollback()
+
+
+def create_user(store: Store, email: str) -> int:
+    assert_is_none(store.find(email))
+    return store.create(email)
+
+
+@cases
+def test_normalized_round_trip(ctx: Case, email: str, supplied: str) -> None:
+    store = transactional_store(ctx)
+    user_id = create_user(store, supplied)
+
+    assert_eq(store.find(email), user_id)
+    assert_eq(store.find(f"\t{email.upper()} \n"), user_id)
+
+
+test_normalized_round_trip.case("alice", "alice@example.org", " Alice@EXAMPLE.org ")
+test_normalized_round_trip.case("bob-plus-tag", "bob+news@example.net", "\tBob+News@Example.NET\n")
+test_normalized_round_trip.case("carol-subdomain", "carol@team.example.com", "\nCAROL@Team.Example.com\t")
+
+
+@test
+def test_duplicate_preserves_original_and_allows_another_insert(ctx: Case) -> None:
+    store = transactional_store(ctx)
+    original_id = create_user(store, "owner@example.org")
+
+    with assert_raises(Duplicate) as caught:
+        store.create(" Owner@EXAMPLE.ORG\t")
+
+    assert_true(type(caught.exception) is Duplicate)
+    assert_eq(str(caught.exception), "email taken")
+    assert_eq(store.find("owner@example.org"), original_id)
+
+    other_id = create_user(store, "other@example.org")
+    assert_eq(store.find("other@example.org"), other_id)
+    assert_eq(store.find("owner@example.org"), original_id)
+
+
+@test
+def test_delete_removes_only_the_requested_user(ctx: Case) -> None:
+    store = transactional_store(ctx)
+    first_id = create_user(store, "first@example.org")
+    target_id = create_user(store, "target@example.org")
+    last_id = create_user(store, "last@example.org")
+    assert_eq(store.find("target@example.org"), target_id)
+
+    store.delete(target_id)
+
+    assert_is_none(store.find("target@example.org"))
+    assert_eq(store.find("first@example.org"), first_id)
+    assert_eq(store.find("last@example.org"), last_id)
+    assert_is_none(store.find("never-created@example.org"))

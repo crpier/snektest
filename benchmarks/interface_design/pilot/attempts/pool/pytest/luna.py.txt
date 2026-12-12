@@ -1,0 +1,88 @@
+import asyncio
+from collections.abc import AsyncGenerator
+
+import pytest
+
+from subject import Connection, Pool
+
+
+@pytest.fixture(scope="session")
+async def pool() -> AsyncGenerator[Pool]:
+    value = Pool()
+    await value.open()
+    try:
+        yield value
+    finally:
+        await value.close()
+
+
+@pytest.fixture
+async def lease(pool: Pool) -> AsyncGenerator[Connection]:
+    connection = await pool.acquire()
+    try:
+        yield connection
+    finally:
+        pool.release(connection)
+
+
+@pytest.mark.asyncio
+async def test_second_acquire_waits_for_exclusive_lease(
+    pool: Pool, lease: Connection
+) -> None:
+    pool.waiting.clear()
+    contender = asyncio.create_task(pool.acquire())
+    try:
+        await asyncio.wait_for(pool.waiting.wait(), timeout=1)
+        assert not contender.done()
+        assert not contender.done()
+    finally:
+        if not contender.done():
+            contender.cancel()
+        try:
+            await contender
+        except asyncio.CancelledError:
+            pass
+
+
+@pytest.mark.asyncio
+async def test_cancelled_waiter_does_not_consume_slot(pool: Pool) -> None:
+    held = await pool.acquire()
+    pool.waiting.clear()
+    waiter = asyncio.create_task(pool.acquire())
+    held_released = False
+    try:
+        await asyncio.wait_for(pool.waiting.wait(), timeout=1)
+        waiter.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await waiter
+        pool.release(held)
+        held_released = True
+        reused = await asyncio.wait_for(pool.acquire(), timeout=1)
+        assert reused is not held
+        pool.release(reused)
+    finally:
+        if not waiter.done():
+            waiter.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await waiter
+        if not held_released:
+            pool.release(held)
+
+
+@pytest.mark.asyncio
+async def test_foreign_release_preserves_current_lease(
+    pool: Pool, lease: Connection
+) -> None:
+    with pytest.raises(ValueError) as caught:
+        pool.release(Connection())
+    assert str(caught.value) == "not leased"
+
+    pool.waiting.clear()
+    contender = asyncio.create_task(pool.acquire())
+    try:
+        await asyncio.wait_for(pool.waiting.wait(), timeout=1)
+        assert not contender.done()
+    finally:
+        contender.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await contender

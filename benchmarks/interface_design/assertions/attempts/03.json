@@ -1,0 +1,13 @@
+{
+  "job": [
+    "catalog",
+    "sol",
+    "fluent"
+  ],
+  "checks": [
+    {
+      "source": "from expect import expect\nfrom snektest import assert_raises, test\nfrom subject import Catalog, Item\n\n\n@test()\ndef test_find_normalizes_sku_without_changing_the_item() -> None:\n    catalog = Catalog()\n    item = Item(sku=\"  aB-17  \", cents=107, labels=(\"fragile\", \"sale\"))\n    catalog.add(item)\n\n    found = expect(catalog.find(\"AB-17\")).not_none()\n    expect(found).is_same(item)\n    expect(found.sku).equals(\"  aB-17  \")\n    expect(found.cents).equals(107)\n    expect(found.labels).contains(\"fragile\")\n    expect(catalog.find(\"  ab-17  \")).is_same(item)\n    expect(catalog.find(\"AB-18\")).is_none()\n\n\n@test()\ndef test_quote_returns_an_integer_for_stock_and_a_string_for_missing_stock() -> None:\n    catalog = Catalog()\n    catalog.add(Item(sku=\"AB-17\", cents=107, labels=()))\n\n    total = expect(catalog.quote(\"  ab-17  \", 1)).instance_of(int)\n    expect(type(total)).is_same(int)\n    expect(total).equals(107)\n    expect(total + 1).equals(108)\n\n    unavailable = expect(catalog.quote(\"AB-18\", 1)).instance_of(str)\n    expect(unavailable).equals(\"unavailable\")\n\n\n@test()\ndef test_quote_discounts_the_whole_sale_order_starting_at_three_units() -> None:\n    catalog = Catalog()\n    catalog.add(Item(sku=\"SALE-17\", cents=107, labels=(\"fragile\", \"sale\")))\n    catalog.add(Item(sku=\"REG-17\", cents=107, labels=(\"fragile\",)))\n\n    expect(catalog.quote(\"SALE-17\", 2)).equals(214)\n    expect(catalog.quote(\"SALE-17\", 3)).equals(288)\n    expect(catalog.quote(\"SALE-17\", 4)).equals(385)\n    expect(catalog.quote(\"REG-17\", 3)).equals(321)\n\n\n@test()\ndef test_quote_rejects_zero_quantity() -> None:\n    catalog = Catalog()\n    catalog.add(Item(sku=\"AB-17\", cents=107, labels=()))\n\n    with assert_raises(ValueError) as caught:\n        catalog.quote(\"AB-17\", 0)\n\n    expect(str(caught.exception)).equals(\"invalid quantity: 0\")\n",
+      "exit": "0 0"
+    }
+  ]
+}

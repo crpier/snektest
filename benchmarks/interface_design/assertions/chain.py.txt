@@ -1,0 +1,37 @@
+class ChainedRewrite(Rewrite):
+    def visit_Assert(self, node):
+        condition = node.test
+        if not isinstance(condition, ast.Compare) or not 1 < len(condition.ops) <= 8:
+            return super().visit_Assert(node)
+        # Each successful comparison leaves its RHS in RIGHT, the next LHS.
+        # Execute one branch per link, no repeat evaluation or eager RHS.
+        expression = ast.unparse(condition)[:400]
+        branch = ast.Pass()
+        for index in reversed(range(len(condition.ops))):
+            op = condition.ops[index]
+            left = condition.left if index == 0 else name(RIGHT)
+            right = condition.comparators[index]
+            compare = ast.Compare(
+                left=ast.NamedExpr(target=name(LEFT, ast.Store), value=left),
+                ops=[op],
+                comparators=[ast.NamedExpr(target=name(RIGHT, ast.Store), value=right)],
+            )
+            args = [
+                ast.Constant(value=expression),
+                ast.Constant(value=OPS[type(op)]),
+                name(LEFT),
+                name(RIGHT),
+            ]
+            if node.msg is not None:
+                args.append(node.msg)
+            call = ast.Call(func=name(HOOK), args=args, keywords=[])
+            branch = ast.If(
+                test=compare, body=[branch], orelse=[ast.Raise(exc=call, cause=None)]
+            )
+        clear = ast.Assign(
+            targets=[name(RIGHT, ast.Store), name(LEFT, ast.Store)],
+            value=ast.Constant(value=None),
+        )
+        return ast.copy_location(
+            ast.Try(body=[branch], handlers=[], orelse=[], finalbody=[clear]), node
+        )

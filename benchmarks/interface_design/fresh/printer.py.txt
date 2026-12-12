@@ -1,0 +1,22 @@
+import asyncio
+from collections.abc import Callable
+
+from snektest import assert_eq, assert_false, test
+
+
+class Printer:
+    def __init__(self) -> None:
+        self.gate = asyncio.Event()
+
+    async def print_page(self, *, checked: Callable[[], None]) -> str:
+        checked()
+        await self.gate.wait()
+        return "printed"
+
+    def resume(self) -> None:
+        self.gate.set()
+
+
+@test()
+async def test_print() -> None:
+    printer = Printer()

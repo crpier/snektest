@@ -1,0 +1,26 @@
+{
+  "insert": [
+    "VALUES (?)\", (email.strip().lower(),",
+    "VALUES (?)\", (email.lower(),"
+  ],
+  "lookup": [
+    "email=?\", (email.strip().lower(),",
+    "email=?\", (email.strip(),"
+  ],
+  "duplicate": [
+    "raise Duplicate",
+    "raise ValueError"
+  ],
+  "message": [
+    "email taken",
+    "taken"
+  ],
+  "delete": [
+    "WHERE rowid=?",
+    "WHERE rowid IS NOT NULL AND ? IS NOT NULL"
+  ],
+  "missing": [
+    "None if row",
+    "0 if row"
+  ]
+}

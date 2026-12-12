@@ -1,0 +1,58 @@
+from snektest import assert_eq, assert_raises, test
+
+from subject import Conflict, Stockroom
+
+
+@test()
+def test_successful_transfer_conserves_stock_and_replays_original_receipt() -> None:
+    stockroom = Stockroom({"north": 14, "south": 3, "reserve": 8})
+    total_before = sum(stockroom.count(name) for name in ("north", "south", "reserve"))
+
+    receipt = stockroom.move("shipment-1", "north", "south", 5)
+
+    assert_eq(receipt, 8)
+    assert_eq(stockroom.count("north"), 9)
+    assert_eq(stockroom.count("south"), 8)
+    assert_eq(stockroom.count("reserve"), 8)
+    assert_eq(sum(stockroom.count(name) for name in ("north", "south", "reserve")), total_before)
+    assert_eq(stockroom.move("shipment-1", "north", "south", 5), receipt)
+    assert_eq(stockroom.count("north"), 9)
+    assert_eq(stockroom.count("south"), 8)
+
+
+@test()
+def test_rejected_moves_preserve_bins_and_do_not_bind_keys() -> None:
+    stockroom = Stockroom({"origin": 4, "destination": 7, "other": 2})
+
+    def snapshot() -> tuple[int, int, int]:
+        return stockroom.count("origin"), stockroom.count("destination"), stockroom.count("other")
+
+    cases: tuple[tuple[str, str, str, int], ...] = (
+        ("same-bin", "origin", "origin", 1),
+        ("zero", "origin", "destination", 0),
+        ("negative", "origin", "destination", -2),
+        ("short", "origin", "destination", 5),
+    )
+    for key, source, target, units in cases:
+        before = snapshot()
+        with assert_raises(ValueError):
+            stockroom.move(key, source, target, units)
+        assert_eq(snapshot(), before)
+
+    receipt = stockroom.move("short", "origin", "destination", 3)
+    assert_eq(receipt, 10)
+    assert_eq(snapshot(), (1, 10, 2))
+
+
+@test()
+def test_successful_key_cannot_be_reused_for_another_request() -> None:
+    stockroom = Stockroom({"a": 10, "b": 1, "c": 6})
+    assert_eq(stockroom.move("fixed", "a", "b", 2), 3)
+    before = (stockroom.count("a"), stockroom.count("b"), stockroom.count("c"))
+
+    with assert_raises(Conflict):
+        stockroom.move("fixed", "a", "c", 2)
+
+    assert_eq((stockroom.count("a"), stockroom.count("b"), stockroom.count("c")), before)
+    assert_eq(stockroom.move("fixed", "a", "b", 2), 3)
+    assert_eq((stockroom.count("a"), stockroom.count("b"), stockroom.count("c")), before)

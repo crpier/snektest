@@ -1,0 +1,72 @@
+from collections.abc import Generator
+
+import pytest
+
+from subject import Duplicate, Store
+
+
+@pytest.fixture(scope="session")
+def store() -> Generator[Store, None, None]:
+    instance = Store()
+    try:
+        yield instance
+    finally:
+        instance.close()
+
+
+@pytest.fixture
+def transaction(store: Store) -> Generator[Store, None, None]:
+    store.begin()
+    try:
+        yield store
+    finally:
+        store.rollback()
+
+
+def create_user(store: Store, email: str) -> int:
+    return store.create(email)
+
+
+@pytest.mark.parametrize(
+    ("email", "query"),
+    [
+        pytest.param("alice@example.com", "alice@example.com", id="alice"),
+        pytest.param("bob@example.org", "bob@example.org", id="bob"),
+        pytest.param("carol@example.net", "carol@example.net", id="carol"),
+    ],
+)
+def test_create_and_find_round_trip(email: str, query: str, transaction: Store) -> None:
+    user_id = create_user(transaction, email)
+
+    assert user_id > 0
+    assert transaction.find(query) == user_id
+
+
+def test_create_and_find_normalize_whitespace_and_case(transaction: Store) -> None:
+    user_id = create_user(transaction, "  Alice.Smith@Example.COM  ")
+
+    assert transaction.find(" alice.smith@example.com ") == user_id
+    assert transaction.find("ALICE.SMITH@EXAMPLE.COM") == user_id
+
+
+def test_duplicate_email_preserves_original_user(transaction: Store) -> None:
+    original_id = create_user(transaction, "  Alice@example.com ")
+
+    with pytest.raises(Duplicate) as caught:
+        create_user(transaction, "ALICE@EXAMPLE.COM")
+
+    assert type(caught.value) is Duplicate
+    assert str(caught.value) == "email taken"
+    assert transaction.find("alice@example.com") == original_id
+    assert transaction.find("other@example.com") is None
+
+
+def test_delete_removes_only_requested_user(transaction: Store) -> None:
+    first_id = create_user(transaction, "first@example.com")
+    second_id = create_user(transaction, "second@example.com")
+
+    transaction.delete(first_id)
+
+    assert transaction.find("first@example.com") is None
+    assert transaction.find("second@example.com") == second_id
+    assert transaction.find("missing@example.com") is None

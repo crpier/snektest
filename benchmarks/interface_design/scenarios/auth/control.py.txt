@@ -1,0 +1,17 @@
+from hybrid import assert_eq, each, using
+from subject import Action, Role, authorize
+
+POLICY: dict[Role, tuple[str, str]] = {
+    "admin": ("rwd", "rwd"),
+    "editor": ("rw", "rwd"),
+    "viewer": ("r", "r"),
+}
+
+
+@using(each(admin="admin", editor="editor", viewer="viewer")).and_(
+    each(read="read", write="write", delete="delete")
+).and_(each(mine=True, theirs=False)).and_(each(banned=True, active=False)).test
+def test_decision(role: Role, action: Action, owner: bool, suspended: bool) -> None:
+    result = authorize(role, action, owner=owner, suspended=suspended)
+    expected = not suspended and action[0] in POLICY[role][owner]
+    assert_eq(result, expected)

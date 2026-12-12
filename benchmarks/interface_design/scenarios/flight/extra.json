@@ -1,0 +1,6 @@
+{
+  "redundant": [
+    "            return result",
+    "            _hit()\n            await compute()\n            return result"
+  ]
+}

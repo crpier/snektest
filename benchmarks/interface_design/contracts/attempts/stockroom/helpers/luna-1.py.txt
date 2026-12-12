@@ -1,0 +1,54 @@
+from snektest import assert_eq, assert_raises, test
+from probe import assert_conserved, assert_unchanged
+from subject import Conflict, Stockroom
+
+
+@test()
+def test_successful_moves_conserve_stock_and_receipt_is_idempotent() -> None:
+    room = Stockroom({"north": 9, "south": 2, "reserve": 4})
+
+    with assert_conserved(lambda: room.count("north") + room.count("south") + room.count("reserve")):
+        assert_eq(room.move("ship-1", "north", "south", 3), 5)
+
+    assert_eq((room.count("north"), room.count("south"), room.count("reserve")), (6, 5, 4))
+    with assert_unchanged(lambda: (room.count("north"), room.count("south"), room.count("reserve"))):
+        assert_eq(room.move("ship-1", "north", "south", 3), 5)
+
+    assert_eq(room.move("ship-2", "south", "reserve", 2), 6)
+    assert_eq((room.count("north"), room.count("south"), room.count("reserve")), (6, 3, 6))
+
+
+@test()
+def test_rejected_moves_preserve_bins_and_do_not_bind_key() -> None:
+    room = Stockroom({"source": 5, "target": 1, "other": 7})
+
+    with assert_unchanged(lambda: (room.count("source"), room.count("target"), room.count("other"))):
+        with assert_raises(ValueError):
+            room.move("bad", "source", "source", 1)
+
+    with assert_unchanged(lambda: (room.count("source"), room.count("target"), room.count("other"))):
+        with assert_raises(ValueError):
+            room.move("bad", "source", "target", 0)
+
+    with assert_unchanged(lambda: (room.count("source"), room.count("target"), room.count("other"))):
+        with assert_raises(ValueError):
+            room.move("bad", "source", "target", 6)
+
+    assert_eq(room.move("bad", "source", "target", 4), 5)
+    assert_eq((room.count("source"), room.count("target"), room.count("other")), (1, 5, 7))
+
+
+@test()
+def test_successful_key_rejects_changed_request_without_affecting_stock() -> None:
+    room = Stockroom({"a": 8, "b": 0, "c": 3})
+    assert_eq(room.move("receipt", "a", "b", 2), 2)
+
+    with assert_unchanged(lambda: (room.count("a"), room.count("b"), room.count("c"))):
+        with assert_raises(Conflict):
+            room.move("receipt", "a", "b", 3)
+
+    with assert_unchanged(lambda: (room.count("a"), room.count("b"), room.count("c"))):
+        with assert_raises(Conflict):
+            room.move("receipt", "a", "c", 2)
+
+    assert_eq((room.count("a"), room.count("b"), room.count("c")), (6, 2, 3))

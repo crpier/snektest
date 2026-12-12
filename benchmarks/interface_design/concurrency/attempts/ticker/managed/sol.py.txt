@@ -1,0 +1,53 @@
+from probe import test_task
+from snektest import assert_eq, assert_true, test
+from subject import Limiter
+
+
+@test()
+async def test_cancellation_does_not_restore_spent_credit() -> None:
+    limiter = Limiter()
+    limiter.attempted.clear()
+    async with test_task(limiter.acquire()) as initial:
+        await initial.wait_for(limiter.attempted)
+        assert_eq(await initial.result(), 0)
+        assert_true(limiter.attempted.is_set())
+
+    limiter.attempted.clear()
+    async with test_task(limiter.acquire()) as abandoned:
+        await abandoned.wait_for(limiter.attempted)
+        abandoned.assert_pending()
+        await abandoned.cancel()
+        assert_true(limiter.attempted.is_set())
+
+    limiter.attempted.clear()
+    async with test_task(limiter.acquire()) as successor:
+        await successor.wait_for(limiter.attempted)
+        successor.assert_pending()
+        limiter.advance()
+        assert_eq(await successor.result(), 1)
+
+
+@test()
+async def test_idle_advances_leave_only_one_permit() -> None:
+    limiter = Limiter()
+    for _ in range(3):
+        limiter.advance()
+
+    limiter.attempted.clear()
+    async with test_task(limiter.acquire()) as first:
+        await first.wait_for(limiter.attempted)
+        assert_eq(await first.result(), 3)
+
+    limiter.attempted.clear()
+    async with test_task(limiter.acquire()) as second:
+        await second.wait_for(limiter.attempted)
+        second.assert_pending()
+        limiter.advance()
+        assert_eq(await second.result(), 4)
+
+    limiter.attempted.clear()
+    async with test_task(limiter.acquire()) as third:
+        await third.wait_for(limiter.attempted)
+        third.assert_pending()
+        limiter.advance()
+        assert_eq(await third.result(), 5)

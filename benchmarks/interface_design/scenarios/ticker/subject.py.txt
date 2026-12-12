@@ -1,0 +1,27 @@
+import asyncio
+
+
+class Limiter:
+    """Manual-clock rate limiter. No background timers."""
+
+    def __init__(self) -> None:
+        self.attempted = asyncio.Event()
+        self._tick = 0
+        self._credit = 1
+        self._ready = asyncio.Event()
+
+    def advance(self) -> None:
+        self._tick += 1
+        self._credit = 1
+        self._ready.set()
+
+    async def acquire(self) -> int:
+        self.attempted.set()
+        while not self._credit:
+            self._ready.clear()
+            try:
+                await self._ready.wait()
+            except asyncio.CancelledError:
+                raise
+        self._credit -= 1
+        return self._tick

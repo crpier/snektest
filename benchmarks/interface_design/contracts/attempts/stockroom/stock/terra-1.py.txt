@@ -1,0 +1,44 @@
+from snektest import assert_eq, assert_raises, test
+
+from subject import Conflict, Stockroom
+
+
+@test()
+def test_transfers_and_original_receipts() -> None:
+    room = Stockroom({"a": 10, "b": 2, "c": 1})
+    assert_eq(room.move("one", "a", "b", 4), 6)
+    assert_eq((room.count("a"), room.count("b"), room.count("c")), (6, 6, 1))
+    assert_eq(room.move("two", "b", "c", 3), 4)
+    assert_eq(room.move("one", "a", "b", 4), 6)
+    assert_eq((room.count("a"), room.count("b"), room.count("c")), (6, 3, 4))
+    assert_eq(room.move("three", "a", "c", 6), 10)
+    assert_eq((room.count("a"), room.count("b"), room.count("c")), (0, 3, 10))
+
+
+@test()
+def test_conflicting_keys_do_not_change_stock() -> None:
+    room = Stockroom({"a": 8, "b": 0, "c": 2})
+    assert_eq(room.move("key", "a", "b", 3), 3)
+    for source, target, units in (("c", "b", 3), ("a", "c", 3), ("a", "b", 2)):
+        before = (room.count("a"), room.count("b"), room.count("c"))
+        with assert_raises(Conflict):
+            room.move("key", source, target, units)
+        assert_eq((room.count("a"), room.count("b"), room.count("c")), before)
+    assert_eq(room.move("key", "a", "b", 3), 3)
+
+
+@test()
+def test_rejections_leave_stock_and_key_available() -> None:
+    room = Stockroom({"a": 5, "b": 1})
+    for key, source, target, units in (
+        ("same", "a", "a", 1),
+        ("zero", "a", "b", 0),
+        ("negative", "a", "b", -1),
+        ("large", "a", "b", 6),
+    ):
+        before = (room.count("a"), room.count("b"))
+        with assert_raises(ValueError):
+            room.move(key, source, target, units)
+        assert_eq((room.count("a"), room.count("b")), before)
+        assert_eq(room.move(key, "a", "b", 1), before[1] + 1)
+    assert_eq((room.count("a"), room.count("b")), (1, 5))

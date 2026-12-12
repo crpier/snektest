@@ -1,0 +1,14 @@
+{
+  "spare": [
+    "            raise",
+    "            _hit()\n            saved = self._queue.get_nowait()\n            self._queue = asyncio.Queue(maxsize=2)\n            self._queue.put_nowait(saved)\n            raise"
+  ],
+  "payload": [
+    "await self._queue.put(value)",
+    "full = self._queue.full()\n            if full:\n                _hit()\n            await self._queue.put(value + \"!\" if full else value)"
+  ],
+  "swallow": [
+    "            raise",
+    "            _hit()\n            return"
+  ]
+}

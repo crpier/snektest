@@ -1,0 +1,26 @@
+from collections.abc import AsyncGenerator, Callable, Coroutine, Generator
+from typing import Literal, Protocol, overload
+
+from _cases import RegisteredCases
+
+type _TestResult = Coroutine[None, None, None] | None
+
+def test[R: _TestResult](func: Callable[[], R], /) -> Callable[[], R]: ...
+def cases[**P](func: Callable[P, _TestResult], /) -> RegisteredCases[P]: ...
+
+class _SessionDecorator(Protocol):
+    @overload
+    def __call__[T](self, func: Callable[[], Generator[T]], /) -> Callable[[], T]: ...
+    @overload
+    def __call__[T](
+        self, func: Callable[[], AsyncGenerator[T]], /
+    ) -> Callable[[], Coroutine[None, None, T]]: ...
+
+@overload
+def fixture[**P, T](func: Callable[P, Generator[T]], /) -> Callable[P, T]: ...
+@overload
+def fixture[**P, T](
+    func: Callable[P, AsyncGenerator[T]], /
+) -> Callable[P, Coroutine[None, None, T]]: ...
+@overload
+def fixture(*, scope: Literal["session"]) -> _SessionDecorator: ...

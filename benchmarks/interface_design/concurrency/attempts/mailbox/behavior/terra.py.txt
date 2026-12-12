@@ -1,0 +1,40 @@
+import asyncio
+
+from probe import assert_blocked
+from snektest import assert_eq, assert_false, assert_raises, assert_true, test
+
+from subject import Mailbox
+
+
+@test()
+async def test_cancelled_put_preserves_slot_and_replacement_progresses() -> None:
+    mailbox = Mailbox()
+    assert_false(mailbox.attempted.is_set())
+    await asyncio.wait_for(mailbox.put("original"), timeout=1.0)
+    assert_true(mailbox.attempted.is_set())
+
+    mailbox.attempted.clear()
+    async with assert_blocked(mailbox.put("cancelled"), until=mailbox.attempted) as abandoned:
+        await abandoned.cancel()
+
+    mailbox.attempted.clear()
+    async with assert_blocked(mailbox.put("replacement"), until=mailbox.attempted) as replacement:
+        assert_eq(await asyncio.wait_for(mailbox.take(), timeout=1.0), "original")
+        assert_eq(await replacement.completes(), None)
+    assert_eq(await asyncio.wait_for(mailbox.take(), timeout=1.0), "replacement")
+    with assert_raises(TimeoutError):
+        await asyncio.wait_for(mailbox.take(), timeout=0.1)
+
+
+@test()
+async def test_waiting_put_completes_only_after_original_is_taken() -> None:
+    mailbox = Mailbox()
+    await asyncio.wait_for(mailbox.put("first"), timeout=1.0)
+    mailbox.attempted.clear()
+    async with assert_blocked(mailbox.put("second"), until=mailbox.attempted) as producer:
+        assert_true(mailbox.attempted.is_set())
+        assert_eq(await asyncio.wait_for(mailbox.take(), timeout=1.0), "first")
+        assert_eq(await producer.completes(), None)
+    assert_eq(await asyncio.wait_for(mailbox.take(), timeout=1.0), "second")
+    with assert_raises(TimeoutError):
+        await asyncio.wait_for(mailbox.take(), timeout=0.1)

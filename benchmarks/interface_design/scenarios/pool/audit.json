@@ -1,0 +1,6 @@
+{
+  "    async def open(self) -> None:": "        _record(\"open\")",
+  "            raise RuntimeError(\"lease outstanding\")": "        _record(\"close\")",
+  "        return self._active": "        _record(\"acquire\")",
+  "        self._active = None": "        _record(\"release\")"
+}

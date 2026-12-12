@@ -1,0 +1,84 @@
+import asyncio
+from collections.abc import Callable
+
+from probe import assert_blocked
+from snektest import assert_eq, assert_raises, assert_true, test
+from subject import Credits
+
+
+@test()
+async def test_invalid_amounts_leave_credits_unchanged() -> None:
+    account = Credits()
+    account.add(5)
+
+    async with asyncio.timeout(1):
+        for invalid in (0, -3):
+            with assert_raises(ValueError):
+                account.add(invalid)
+            with assert_raises(ValueError):
+                await account.spend(invalid)
+
+        spending_task = asyncio.current_task()
+        checks: list[bool] = []
+
+        def checked() -> None:
+            checks.append(asyncio.current_task() is spending_task)
+
+        assert_eq(await account.spend(4, checked=checked), 1)
+        assert_true(bool(checks) and all(checks))
+        assert_eq(await account.spend(1), 0)
+
+
+@test()
+async def test_deposits_wake_all_waiters_even_when_neither_can_spend() -> None:
+    account = Credits()
+    async with (
+        assert_blocked(lambda check: account.spend(5, checked=check)) as large,
+        assert_blocked(lambda check: account.spend(3, checked=check)) as small,
+    ):
+        async with large.still_blocked(), small.still_blocked():
+            account.add(2)
+
+        async with large.still_blocked():
+            account.add(2)
+            assert_eq(await small.completes(), 1)
+
+        account.add(4)
+        assert_eq(await large.completes(), 0)
+
+
+@test()
+async def test_competing_spends_cannot_both_use_the_same_credits() -> None:
+    account = Credits()
+    completed: asyncio.Queue[int] = asyncio.Queue()
+
+    async def spend_two(checked: Callable[[], None]) -> int:
+        remaining = await account.spend(2, checked=checked)
+        completed.put_nowait(remaining)
+        return remaining
+
+    async with assert_blocked(spend_two) as first, assert_blocked(spend_two) as second:
+        account.add(3)
+        async with asyncio.timeout(1):
+            assert_eq(await completed.get(), 1)
+        assert_true(completed.empty())
+
+        account.add(1)
+        balances = [await first.completes(), await second.completes()]
+        assert_eq(sorted(balances), [0, 1])
+
+
+@test()
+async def test_cancelling_a_waiter_preserves_funds_for_other_jobs() -> None:
+    account = Credits()
+    account.add(2)
+    async with (
+        assert_blocked(lambda check: account.spend(5, checked=check)) as cancelled,
+        assert_blocked(lambda check: account.spend(4, checked=check)) as survivor,
+    ):
+        await cancelled.cancel()
+        account.add(3)
+        assert_eq(await survivor.completes(), 1)
+
+    async with asyncio.timeout(1):
+        assert_eq(await account.spend(1), 0)

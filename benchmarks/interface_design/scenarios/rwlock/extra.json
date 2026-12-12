@@ -1,0 +1,6 @@
+{
+  "writers": [
+    "                if self._readers == 0 and not self._writer:",
+    "                if self._writer:\n                    _hit()\n                if self._readers == 0:"
+  ]
+}

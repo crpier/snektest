@@ -1,0 +1,85 @@
+import asyncio
+
+from snektest import assert_eq, assert_false, assert_raises, test
+
+from subject import Credits
+
+
+@test()
+async def test_validation_and_accounting() -> None:
+    account = Credits()
+    for amount in (0, -1, -100):
+        with assert_raises(ValueError):
+            account.add(amount)
+        with assert_raises(ValueError):
+            await account.spend(amount)
+    async with asyncio.timeout(2):
+        account.add(10)
+        assert_eq(await account.spend(4), 6)
+        assert_eq(await account.spend(6), 0)
+
+
+@test()
+async def test_waiters_wake_and_smaller_job_can_overtake() -> None:
+    account = Credits()
+    big_checked = asyncio.Event()
+    small_checked = asyncio.Event()
+    async with asyncio.timeout(2), asyncio.TaskGroup() as group:
+        big = group.create_task(account.spend(5, checked=big_checked.set))
+        small = group.create_task(account.spend(3, checked=small_checked.set))
+        await big_checked.wait()
+        await small_checked.wait()
+        assert_false(big.done())
+        assert_false(small.done())
+        big_checked.clear()
+        small_checked.clear()
+        account.add(2)
+        await big_checked.wait()
+        await small_checked.wait()
+        assert_false(big.done())
+        assert_false(small.done())
+        big_checked.clear()
+        account.add(1)
+        assert_eq(await small, 0)
+        await big_checked.wait()
+        assert_false(big.done())
+        account.add(7)
+        assert_eq(await big, 2)
+        assert_eq(await account.spend(2), 0)
+
+
+@test()
+async def test_cancelled_waiter_has_no_financial_effect() -> None:
+    account = Credits()
+    checked = asyncio.Event()
+    async with asyncio.timeout(2), asyncio.TaskGroup() as group:
+        account.add(2)
+        job = group.create_task(account.spend(3, checked=checked.set))
+        await checked.wait()
+        assert_false(job.done())
+        job.cancel()
+        with assert_raises(asyncio.CancelledError):
+            await job
+        account.add(1)
+        assert_eq(await account.spend(3), 0)
+
+
+@test()
+async def test_competing_jobs_never_overspend() -> None:
+    account = Credits()
+    first_checked = asyncio.Event()
+    second_checked = asyncio.Event()
+    async with asyncio.timeout(2), asyncio.TaskGroup() as group:
+        first = group.create_task(account.spend(4, checked=first_checked.set))
+        second = group.create_task(account.spend(4, checked=second_checked.set))
+        await first_checked.wait()
+        await second_checked.wait()
+        first_checked.clear()
+        second_checked.clear()
+        account.add(4)
+        await first_checked.wait()
+        await second_checked.wait()
+        assert_eq(int(first.done()) + int(second.done()), 1)
+        account.add(5)
+        assert_eq(sorted([await first, await second]), [0, 1])
+        assert_eq(await account.spend(1), 0)

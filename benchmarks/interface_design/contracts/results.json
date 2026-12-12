@@ -1,0 +1,5131 @@
+{
+  "nonresponses": {
+    "stockroom/helpers/sol-2": "Our servers are currently overloaded. Please try again later."
+  },
+  "sessions": [
+    {
+      "task": "stockroom",
+      "arm": "helpers",
+      "model": "terra-1",
+      "first_check": "0 0",
+      "ty": "accepted",
+      "reference": [
+        "pass",
+        "pass"
+      ],
+      "valid": true,
+      "helper_import": true,
+      "lines": 56,
+      "cases": 3,
+      "faults": {
+        "rejected": {
+          "witness": "test_solution.py::test_rejected_moves_do_not_bind_keys_or_change_stock",
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_transfers_conserve_stock_and_receipts_remain_original"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_conflicts_preserve_stock_and_original_key"
+              ],
+              "reached": false
+            },
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_rejected_moves_do_not_bind_keys_or_change_stock"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "conflict": {
+          "witness": "test_solution.py::test_conflicts_preserve_stock_and_original_key",
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_transfers_conserve_stock_and_receipts_remain_original"
+              ],
+              "reached": false
+            },
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_conflicts_preserve_stock_and_original_key"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "receipt": {
+          "witness": "test_solution.py::test_transfers_conserve_stock_and_receipts_remain_original",
+          "observations": [
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_transfers_conserve_stock_and_receipts_remain_original"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "drift": {
+          "witness": "test_solution.py::test_transfers_conserve_stock_and_receipts_remain_original",
+          "observations": [
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_transfers_conserve_stock_and_receipts_remain_original"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "isolation": {
+          "witness": "test_solution.py::test_transfers_conserve_stock_and_receipts_remain_original",
+          "observations": [
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_transfers_conserve_stock_and_receipts_remain_original"
+              ],
+              "reached": true
+            }
+          ]
+        }
+      },
+      "discovery": {
+        "rejected": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_rejected_moves_do_not_bind_keys_or_change_stock"
+          ],
+          "reached": true
+        },
+        "conflict": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_conflicts_preserve_stock_and_original_key"
+          ],
+          "reached": true
+        },
+        "receipt": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_transfers_conserve_stock_and_receipts_remain_original"
+          ],
+          "reached": true
+        },
+        "drift": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_transfers_conserve_stock_and_receipts_remain_original"
+          ],
+          "reached": true
+        },
+        "isolation": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_transfers_conserve_stock_and_receipts_remain_original"
+          ],
+          "reached": true
+        }
+      },
+      "exploratory": {},
+      "score": 5
+    },
+    {
+      "task": "stockroom",
+      "arm": "stock",
+      "model": "terra-1",
+      "first_check": "0 0",
+      "ty": "accepted",
+      "reference": [
+        "pass",
+        "pass"
+      ],
+      "valid": true,
+      "helper_import": false,
+      "lines": 44,
+      "cases": 3,
+      "faults": {
+        "rejected": {
+          "witness": "test_solution.py::test_rejections_leave_stock_and_key_available",
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_transfers_and_original_receipts"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_conflicting_keys_do_not_change_stock"
+              ],
+              "reached": false
+            },
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_rejections_leave_stock_and_key_available"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "conflict": {
+          "witness": "test_solution.py::test_conflicting_keys_do_not_change_stock",
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_transfers_and_original_receipts"
+              ],
+              "reached": false
+            },
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_conflicting_keys_do_not_change_stock"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "receipt": {
+          "witness": "test_solution.py::test_transfers_and_original_receipts",
+          "observations": [
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_transfers_and_original_receipts"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "drift": {
+          "witness": "test_solution.py::test_transfers_and_original_receipts",
+          "observations": [
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_transfers_and_original_receipts"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "isolation": {
+          "witness": "test_solution.py::test_transfers_and_original_receipts",
+          "observations": [
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_transfers_and_original_receipts"
+              ],
+              "reached": true
+            }
+          ]
+        }
+      },
+      "discovery": {
+        "rejected": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_rejections_leave_stock_and_key_available"
+          ],
+          "reached": true
+        },
+        "conflict": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_conflicting_keys_do_not_change_stock"
+          ],
+          "reached": true
+        },
+        "receipt": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_transfers_and_original_receipts"
+          ],
+          "reached": true
+        },
+        "drift": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_transfers_and_original_receipts"
+          ],
+          "reached": true
+        },
+        "isolation": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_transfers_and_original_receipts"
+          ],
+          "reached": true
+        }
+      },
+      "exploratory": {},
+      "score": 5
+    },
+    {
+      "task": "stockroom",
+      "arm": "checklist",
+      "model": "terra-1",
+      "first_check": "0 0",
+      "ty": "accepted",
+      "reference": [
+        "pass",
+        "pass"
+      ],
+      "valid": true,
+      "helper_import": false,
+      "lines": 44,
+      "cases": 3,
+      "faults": {
+        "rejected": {
+          "witness": "test_solution.py::test_rejected_moves_do_not_bind_keys",
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_transfers_and_original_receipts"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_conflicts_preserve_stock_and_original_key"
+              ],
+              "reached": false
+            },
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_rejected_moves_do_not_bind_keys"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "conflict": {
+          "witness": "test_solution.py::test_conflicts_preserve_stock_and_original_key",
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_transfers_and_original_receipts"
+              ],
+              "reached": false
+            },
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_conflicts_preserve_stock_and_original_key"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "receipt": {
+          "witness": "test_solution.py::test_transfers_and_original_receipts",
+          "observations": [
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_transfers_and_original_receipts"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "drift": {
+          "witness": "test_solution.py::test_transfers_and_original_receipts",
+          "observations": [
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_transfers_and_original_receipts"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "isolation": {
+          "witness": "test_solution.py::test_transfers_and_original_receipts",
+          "observations": [
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_transfers_and_original_receipts"
+              ],
+              "reached": true
+            }
+          ]
+        }
+      },
+      "discovery": {
+        "rejected": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_rejected_moves_do_not_bind_keys"
+          ],
+          "reached": true
+        },
+        "conflict": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_conflicts_preserve_stock_and_original_key"
+          ],
+          "reached": true
+        },
+        "receipt": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_transfers_and_original_receipts"
+          ],
+          "reached": true
+        },
+        "drift": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_transfers_and_original_receipts"
+          ],
+          "reached": true
+        },
+        "isolation": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_transfers_and_original_receipts"
+          ],
+          "reached": true
+        }
+      },
+      "exploratory": {},
+      "score": 5
+    },
+    {
+      "task": "stockroom",
+      "arm": "checklist",
+      "model": "sol-1",
+      "first_check": "0 0",
+      "ty": "accepted",
+      "reference": [
+        "pass",
+        "pass"
+      ],
+      "valid": true,
+      "helper_import": false,
+      "lines": 78,
+      "cases": 5,
+      "faults": {
+        "rejected": {
+          "witness": "test_solution.py::test_invalid_moves_leave_stock_and_keys_available",
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_move_debits_source_and_returns_updated_destination_count"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_replay_returns_original_receipt_after_stock_changes"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_changing_any_request_field_conflicts_without_rebinding"
+              ],
+              "reached": false
+            },
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_invalid_moves_leave_stock_and_keys_available"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "conflict": {
+          "witness": "test_solution.py::test_changing_any_request_field_conflicts_without_rebinding",
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_move_debits_source_and_returns_updated_destination_count"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_replay_returns_original_receipt_after_stock_changes"
+              ],
+              "reached": false
+            },
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_changing_any_request_field_conflicts_without_rebinding"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "receipt": {
+          "witness": "test_solution.py::test_replay_returns_original_receipt_after_stock_changes",
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_move_debits_source_and_returns_updated_destination_count"
+              ],
+              "reached": false
+            },
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_replay_returns_original_receipt_after_stock_changes"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "drift": {
+          "witness": "test_solution.py::test_move_debits_source_and_returns_updated_destination_count",
+          "observations": [
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_move_debits_source_and_returns_updated_destination_count"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "isolation": {
+          "witness": "test_solution.py::test_move_debits_source_and_returns_updated_destination_count",
+          "observations": [
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_move_debits_source_and_returns_updated_destination_count"
+              ],
+              "reached": true
+            }
+          ]
+        }
+      },
+      "discovery": {
+        "rejected": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_invalid_moves_leave_stock_and_keys_available"
+          ],
+          "reached": true
+        },
+        "conflict": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_changing_any_request_field_conflicts_without_rebinding"
+          ],
+          "reached": true
+        },
+        "receipt": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_replay_returns_original_receipt_after_stock_changes"
+          ],
+          "reached": true
+        },
+        "drift": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_move_debits_source_and_returns_updated_destination_count"
+          ],
+          "reached": true
+        },
+        "isolation": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_move_debits_source_and_returns_updated_destination_count"
+          ],
+          "reached": true
+        }
+      },
+      "exploratory": {},
+      "score": 5
+    },
+    {
+      "task": "stockroom",
+      "arm": "helpers",
+      "model": "sol-1",
+      "first_check": "0 0",
+      "ty": "accepted",
+      "reference": [
+        "pass",
+        "pass"
+      ],
+      "valid": true,
+      "helper_import": true,
+      "lines": 78,
+      "cases": 4,
+      "faults": {
+        "rejected": {
+          "witness": "test_solution.py::test_invalid_transfers_preserve_balances_and_leave_keys_available",
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_distinct_keys_transfer_and_replays_return_historical_receipts"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_changing_any_part_of_a_bound_request_conflicts"
+              ],
+              "reached": false
+            },
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_invalid_transfers_preserve_balances_and_leave_keys_available"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "conflict": {
+          "witness": "test_solution.py::test_changing_any_part_of_a_bound_request_conflicts",
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_distinct_keys_transfer_and_replays_return_historical_receipts"
+              ],
+              "reached": false
+            },
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_changing_any_part_of_a_bound_request_conflicts"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "receipt": {
+          "witness": "test_solution.py::test_distinct_keys_transfer_and_replays_return_historical_receipts",
+          "observations": [
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_distinct_keys_transfer_and_replays_return_historical_receipts"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "drift": {
+          "witness": "test_solution.py::test_distinct_keys_transfer_and_replays_return_historical_receipts",
+          "observations": [
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_distinct_keys_transfer_and_replays_return_historical_receipts"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "isolation": {
+          "witness": "test_solution.py::test_distinct_keys_transfer_and_replays_return_historical_receipts",
+          "observations": [
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_distinct_keys_transfer_and_replays_return_historical_receipts"
+              ],
+              "reached": true
+            }
+          ]
+        }
+      },
+      "discovery": {
+        "rejected": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_invalid_transfers_preserve_balances_and_leave_keys_available"
+          ],
+          "reached": true
+        },
+        "conflict": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_changing_any_part_of_a_bound_request_conflicts"
+          ],
+          "reached": true
+        },
+        "receipt": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_distinct_keys_transfer_and_replays_return_historical_receipts"
+          ],
+          "reached": true
+        },
+        "drift": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_distinct_keys_transfer_and_replays_return_historical_receipts"
+          ],
+          "reached": true
+        },
+        "isolation": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_distinct_keys_transfer_and_replays_return_historical_receipts"
+          ],
+          "reached": true
+        }
+      },
+      "exploratory": {},
+      "score": 5
+    },
+    {
+      "task": "stockroom",
+      "arm": "stock",
+      "model": "sol-1",
+      "first_check": "0 0",
+      "ty": "accepted",
+      "reference": [
+        "pass",
+        "pass"
+      ],
+      "valid": true,
+      "helper_import": false,
+      "lines": 72,
+      "cases": 5,
+      "faults": {
+        "rejected": {
+          "witness": "test_solution.py::test_insufficient_stock_request_can_succeed_after_replenishment",
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_transfers_update_both_bins_and_return_destination_count"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_replays_return_original_receipt_without_moving_stock"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_changing_any_part_of_a_bound_request_conflicts"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_invalid_transfers_leave_stock_and_keys_unchanged"
+              ],
+              "reached": false
+            },
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_insufficient_stock_request_can_succeed_after_replenishment"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "conflict": {
+          "witness": "test_solution.py::test_changing_any_part_of_a_bound_request_conflicts",
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_transfers_update_both_bins_and_return_destination_count"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_replays_return_original_receipt_without_moving_stock"
+              ],
+              "reached": false
+            },
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_changing_any_part_of_a_bound_request_conflicts"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "receipt": {
+          "witness": "test_solution.py::test_replays_return_original_receipt_without_moving_stock",
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_transfers_update_both_bins_and_return_destination_count"
+              ],
+              "reached": false
+            },
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_replays_return_original_receipt_without_moving_stock"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "drift": {
+          "witness": "test_solution.py::test_transfers_update_both_bins_and_return_destination_count",
+          "observations": [
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_transfers_update_both_bins_and_return_destination_count"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "isolation": {
+          "witness": "test_solution.py::test_transfers_update_both_bins_and_return_destination_count",
+          "observations": [
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_transfers_update_both_bins_and_return_destination_count"
+              ],
+              "reached": true
+            }
+          ]
+        }
+      },
+      "discovery": {
+        "rejected": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_insufficient_stock_request_can_succeed_after_replenishment"
+          ],
+          "reached": true
+        },
+        "conflict": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_changing_any_part_of_a_bound_request_conflicts"
+          ],
+          "reached": true
+        },
+        "receipt": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_replays_return_original_receipt_without_moving_stock"
+          ],
+          "reached": true
+        },
+        "drift": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_transfers_update_both_bins_and_return_destination_count"
+          ],
+          "reached": true
+        },
+        "isolation": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_transfers_update_both_bins_and_return_destination_count"
+          ],
+          "reached": true
+        }
+      },
+      "exploratory": {},
+      "score": 5
+    },
+    {
+      "task": "stockroom",
+      "arm": "checklist",
+      "model": "terra-2",
+      "first_check": "0 0",
+      "ty": "accepted",
+      "reference": [
+        "pass",
+        "pass"
+      ],
+      "valid": true,
+      "helper_import": false,
+      "lines": 59,
+      "cases": 3,
+      "faults": {
+        "rejected": {
+          "witness": "test_solution.py::test_rejections_do_not_bind_keys_or_change_stock",
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_transfers_and_original_receipts"
+              ],
+              "reached": false
+            },
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_rejections_do_not_bind_keys_or_change_stock"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "conflict": {
+          "witness": "test_solution.py::test_conflicts_preserve_original_receipt_and_stock",
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_transfers_and_original_receipts"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_rejections_do_not_bind_keys_or_change_stock"
+              ],
+              "reached": false
+            },
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_conflicts_preserve_original_receipt_and_stock"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "receipt": {
+          "witness": "test_solution.py::test_transfers_and_original_receipts",
+          "observations": [
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_transfers_and_original_receipts"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "drift": {
+          "witness": "test_solution.py::test_transfers_and_original_receipts",
+          "observations": [
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_transfers_and_original_receipts"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "isolation": {
+          "witness": "test_solution.py::test_transfers_and_original_receipts",
+          "observations": [
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_transfers_and_original_receipts"
+              ],
+              "reached": true
+            }
+          ]
+        }
+      },
+      "discovery": {
+        "rejected": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_rejections_do_not_bind_keys_or_change_stock"
+          ],
+          "reached": true
+        },
+        "conflict": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_conflicts_preserve_original_receipt_and_stock"
+          ],
+          "reached": true
+        },
+        "receipt": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_transfers_and_original_receipts"
+          ],
+          "reached": true
+        },
+        "drift": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_transfers_and_original_receipts"
+          ],
+          "reached": true
+        },
+        "isolation": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_transfers_and_original_receipts"
+          ],
+          "reached": true
+        }
+      },
+      "exploratory": {},
+      "score": 5
+    },
+    {
+      "task": "stockroom",
+      "arm": "helpers",
+      "model": "terra-2",
+      "first_check": "0 0",
+      "ty": "accepted",
+      "reference": [
+        "pass",
+        "pass"
+      ],
+      "valid": true,
+      "helper_import": true,
+      "lines": 45,
+      "cases": 3,
+      "faults": {
+        "rejected": {
+          "witness": "test_solution.py::test_rejections_do_not_bind_keys_or_change_stock",
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_transfers_and_original_receipts"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_conflicts_preserve_stock_and_original_key"
+              ],
+              "reached": false
+            },
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_rejections_do_not_bind_keys_or_change_stock"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "conflict": {
+          "witness": "test_solution.py::test_conflicts_preserve_stock_and_original_key",
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_transfers_and_original_receipts"
+              ],
+              "reached": false
+            },
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_conflicts_preserve_stock_and_original_key"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "receipt": {
+          "witness": "test_solution.py::test_transfers_and_original_receipts",
+          "observations": [
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_transfers_and_original_receipts"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "drift": {
+          "witness": "test_solution.py::test_transfers_and_original_receipts",
+          "observations": [
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_transfers_and_original_receipts"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "isolation": {
+          "witness": "test_solution.py::test_transfers_and_original_receipts",
+          "observations": [
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_transfers_and_original_receipts"
+              ],
+              "reached": true
+            }
+          ]
+        }
+      },
+      "discovery": {
+        "rejected": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_rejections_do_not_bind_keys_or_change_stock"
+          ],
+          "reached": true
+        },
+        "conflict": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_conflicts_preserve_stock_and_original_key"
+          ],
+          "reached": true
+        },
+        "receipt": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_transfers_and_original_receipts"
+          ],
+          "reached": true
+        },
+        "drift": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_transfers_and_original_receipts"
+          ],
+          "reached": true
+        },
+        "isolation": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_transfers_and_original_receipts"
+          ],
+          "reached": true
+        }
+      },
+      "exploratory": {},
+      "score": 5
+    },
+    {
+      "task": "stockroom",
+      "arm": "stock",
+      "model": "terra-2",
+      "first_check": "0 0",
+      "ty": "accepted",
+      "reference": [
+        "pass",
+        "pass"
+      ],
+      "valid": true,
+      "helper_import": false,
+      "lines": 48,
+      "cases": 3,
+      "faults": {
+        "rejected": {
+          "witness": "test_solution.py::test_rejected_moves_do_not_bind_keys_or_modify_stock",
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_transfer_and_original_receipt_after_later_moves"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_conflicting_requests_do_not_change_stock_or_receipt"
+              ],
+              "reached": false
+            },
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_rejected_moves_do_not_bind_keys_or_modify_stock"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "conflict": {
+          "witness": "test_solution.py::test_conflicting_requests_do_not_change_stock_or_receipt",
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_transfer_and_original_receipt_after_later_moves"
+              ],
+              "reached": false
+            },
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_conflicting_requests_do_not_change_stock_or_receipt"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "receipt": {
+          "witness": "test_solution.py::test_transfer_and_original_receipt_after_later_moves",
+          "observations": [
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_transfer_and_original_receipt_after_later_moves"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "drift": {
+          "witness": "test_solution.py::test_transfer_and_original_receipt_after_later_moves",
+          "observations": [
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_transfer_and_original_receipt_after_later_moves"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "isolation": {
+          "witness": "test_solution.py::test_transfer_and_original_receipt_after_later_moves",
+          "observations": [
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_transfer_and_original_receipt_after_later_moves"
+              ],
+              "reached": true
+            }
+          ]
+        }
+      },
+      "discovery": {
+        "rejected": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_rejected_moves_do_not_bind_keys_or_modify_stock"
+          ],
+          "reached": true
+        },
+        "conflict": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_conflicting_requests_do_not_change_stock_or_receipt"
+          ],
+          "reached": true
+        },
+        "receipt": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_transfer_and_original_receipt_after_later_moves"
+          ],
+          "reached": true
+        },
+        "drift": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_transfer_and_original_receipt_after_later_moves"
+          ],
+          "reached": true
+        },
+        "isolation": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_transfer_and_original_receipt_after_later_moves"
+          ],
+          "reached": true
+        }
+      },
+      "exploratory": {},
+      "score": 5
+    },
+    {
+      "task": "stockroom",
+      "arm": "stock",
+      "model": "luna-2",
+      "first_check": "0 0",
+      "ty": "accepted",
+      "reference": [
+        "pass",
+        "pass"
+      ],
+      "valid": true,
+      "helper_import": false,
+      "lines": 61,
+      "cases": 3,
+      "faults": {
+        "rejected": {
+          "witness": "test_solution.py::test_rejected_moves_do_not_change_stock_or_reserve_their_keys",
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_count_and_successful_moves_update_only_the_requested_bins"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_successful_keys_are_idempotent_and_reject_changed_requests"
+              ],
+              "reached": false
+            },
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_rejected_moves_do_not_change_stock_or_reserve_their_keys"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "conflict": {
+          "witness": null,
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_count_and_successful_moves_update_only_the_requested_bins"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_successful_keys_are_idempotent_and_reject_changed_requests"
+              ],
+              "reached": true
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_rejected_moves_do_not_change_stock_or_reserve_their_keys"
+              ],
+              "reached": false
+            }
+          ]
+        },
+        "receipt": {
+          "witness": null,
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_count_and_successful_moves_update_only_the_requested_bins"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_successful_keys_are_idempotent_and_reject_changed_requests"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_rejected_moves_do_not_change_stock_or_reserve_their_keys"
+              ],
+              "reached": false
+            }
+          ]
+        },
+        "drift": {
+          "witness": "test_solution.py::test_count_and_successful_moves_update_only_the_requested_bins",
+          "observations": [
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_count_and_successful_moves_update_only_the_requested_bins"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "isolation": {
+          "witness": "test_solution.py::test_count_and_successful_moves_update_only_the_requested_bins",
+          "observations": [
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_count_and_successful_moves_update_only_the_requested_bins"
+              ],
+              "reached": true
+            }
+          ]
+        }
+      },
+      "discovery": {
+        "rejected": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_rejected_moves_do_not_change_stock_or_reserve_their_keys"
+          ],
+          "reached": true
+        },
+        "conflict": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_successful_keys_are_idempotent_and_reject_changed_requests"
+          ],
+          "reached": true
+        },
+        "receipt": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_count_and_successful_moves_update_only_the_requested_bins",
+            "test_solution.py::test_successful_keys_are_idempotent_and_reject_changed_requests",
+            "test_solution.py::test_rejected_moves_do_not_change_stock_or_reserve_their_keys"
+          ],
+          "reached": false
+        },
+        "drift": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_count_and_successful_moves_update_only_the_requested_bins"
+          ],
+          "reached": true
+        },
+        "isolation": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_count_and_successful_moves_update_only_the_requested_bins"
+          ],
+          "reached": true
+        }
+      },
+      "exploratory": {},
+      "score": 3
+    },
+    {
+      "task": "stockroom",
+      "arm": "helpers",
+      "model": "luna-2",
+      "first_check": "0 1",
+      "ty": "accepted",
+      "reference": [
+        "error",
+        "error"
+      ],
+      "valid": false,
+      "helper_import": true,
+      "lines": 59,
+      "cases": 2,
+      "faults": {},
+      "discovery": {},
+      "exploratory": {},
+      "score": 0
+    },
+    {
+      "task": "stockroom",
+      "arm": "checklist",
+      "model": "luna-2",
+      "first_check": "0 0",
+      "ty": "accepted",
+      "reference": [
+        "pass",
+        "pass"
+      ],
+      "valid": true,
+      "helper_import": false,
+      "lines": 52,
+      "cases": 3,
+      "faults": {
+        "rejected": {
+          "witness": "test_solution.py::test_rejections_preserve_stock_and_do_not_bind_key",
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_successful_move_conserves_stock_and_returns_destination_count"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_successful_key_is_idempotent_and_rejects_changed_request"
+              ],
+              "reached": false
+            },
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_rejections_preserve_stock_and_do_not_bind_key"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "conflict": {
+          "witness": null,
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_successful_move_conserves_stock_and_returns_destination_count"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_successful_key_is_idempotent_and_rejects_changed_request"
+              ],
+              "reached": true
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_rejections_preserve_stock_and_do_not_bind_key"
+              ],
+              "reached": false
+            }
+          ]
+        },
+        "receipt": {
+          "witness": null,
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_successful_move_conserves_stock_and_returns_destination_count"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_successful_key_is_idempotent_and_rejects_changed_request"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_rejections_preserve_stock_and_do_not_bind_key"
+              ],
+              "reached": false
+            }
+          ]
+        },
+        "drift": {
+          "witness": "test_solution.py::test_successful_move_conserves_stock_and_returns_destination_count",
+          "observations": [
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_successful_move_conserves_stock_and_returns_destination_count"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "isolation": {
+          "witness": "test_solution.py::test_successful_move_conserves_stock_and_returns_destination_count",
+          "observations": [
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_successful_move_conserves_stock_and_returns_destination_count"
+              ],
+              "reached": true
+            }
+          ]
+        }
+      },
+      "discovery": {
+        "rejected": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_rejections_preserve_stock_and_do_not_bind_key"
+          ],
+          "reached": true
+        },
+        "conflict": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_successful_key_is_idempotent_and_rejects_changed_request"
+          ],
+          "reached": true
+        },
+        "receipt": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_successful_move_conserves_stock_and_returns_destination_count",
+            "test_solution.py::test_successful_key_is_idempotent_and_rejects_changed_request",
+            "test_solution.py::test_rejections_preserve_stock_and_do_not_bind_key"
+          ],
+          "reached": false
+        },
+        "drift": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_successful_move_conserves_stock_and_returns_destination_count"
+          ],
+          "reached": true
+        },
+        "isolation": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_successful_move_conserves_stock_and_returns_destination_count"
+          ],
+          "reached": true
+        }
+      },
+      "exploratory": {},
+      "score": 3
+    },
+    {
+      "task": "stockroom",
+      "arm": "helpers",
+      "model": "luna-1",
+      "first_check": "0 0",
+      "ty": "accepted",
+      "reference": [
+        "pass",
+        "pass"
+      ],
+      "valid": true,
+      "helper_import": true,
+      "lines": 54,
+      "cases": 3,
+      "faults": {
+        "rejected": {
+          "witness": "test_solution.py::test_rejected_moves_preserve_bins_and_do_not_bind_key",
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_successful_moves_conserve_stock_and_receipt_is_idempotent"
+              ],
+              "reached": false
+            },
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_rejected_moves_preserve_bins_and_do_not_bind_key"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "conflict": {
+          "witness": "test_solution.py::test_successful_key_rejects_changed_request_without_affecting_stock",
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_successful_moves_conserve_stock_and_receipt_is_idempotent"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_rejected_moves_preserve_bins_and_do_not_bind_key"
+              ],
+              "reached": false
+            },
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_successful_key_rejects_changed_request_without_affecting_stock"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "receipt": {
+          "witness": null,
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_successful_moves_conserve_stock_and_receipt_is_idempotent"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_rejected_moves_preserve_bins_and_do_not_bind_key"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_successful_key_rejects_changed_request_without_affecting_stock"
+              ],
+              "reached": false
+            }
+          ]
+        },
+        "drift": {
+          "witness": "test_solution.py::test_successful_moves_conserve_stock_and_receipt_is_idempotent",
+          "observations": [
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_successful_moves_conserve_stock_and_receipt_is_idempotent"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "isolation": {
+          "witness": "test_solution.py::test_successful_moves_conserve_stock_and_receipt_is_idempotent",
+          "observations": [
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_successful_moves_conserve_stock_and_receipt_is_idempotent"
+              ],
+              "reached": true
+            }
+          ]
+        }
+      },
+      "discovery": {
+        "rejected": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_rejected_moves_preserve_bins_and_do_not_bind_key"
+          ],
+          "reached": true
+        },
+        "conflict": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_successful_key_rejects_changed_request_without_affecting_stock"
+          ],
+          "reached": true
+        },
+        "receipt": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_successful_moves_conserve_stock_and_receipt_is_idempotent",
+            "test_solution.py::test_rejected_moves_preserve_bins_and_do_not_bind_key",
+            "test_solution.py::test_successful_key_rejects_changed_request_without_affecting_stock"
+          ],
+          "reached": false
+        },
+        "drift": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_successful_moves_conserve_stock_and_receipt_is_idempotent"
+          ],
+          "reached": true
+        },
+        "isolation": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_successful_moves_conserve_stock_and_receipt_is_idempotent"
+          ],
+          "reached": true
+        }
+      },
+      "exploratory": {},
+      "score": 4
+    },
+    {
+      "task": "stockroom",
+      "arm": "stock",
+      "model": "luna-1",
+      "first_check": "0 0",
+      "ty": "accepted",
+      "reference": [
+        "pass",
+        "pass"
+      ],
+      "valid": true,
+      "helper_import": false,
+      "lines": 54,
+      "cases": 3,
+      "faults": {
+        "rejected": {
+          "witness": "test_solution.py::test_rejected_moves_are_atomic_and_do_not_bind_the_key",
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_move_transfers_units_and_replays_original_receipt"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_conflicting_replay_does_not_change_stock"
+              ],
+              "reached": false
+            },
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_rejected_moves_are_atomic_and_do_not_bind_the_key"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "conflict": {
+          "witness": null,
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_move_transfers_units_and_replays_original_receipt"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_conflicting_replay_does_not_change_stock"
+              ],
+              "reached": true
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_rejected_moves_are_atomic_and_do_not_bind_the_key"
+              ],
+              "reached": false
+            }
+          ]
+        },
+        "receipt": {
+          "witness": null,
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_move_transfers_units_and_replays_original_receipt"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_conflicting_replay_does_not_change_stock"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_rejected_moves_are_atomic_and_do_not_bind_the_key"
+              ],
+              "reached": false
+            }
+          ]
+        },
+        "drift": {
+          "witness": "test_solution.py::test_move_transfers_units_and_replays_original_receipt",
+          "observations": [
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_move_transfers_units_and_replays_original_receipt"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "isolation": {
+          "witness": null,
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_move_transfers_units_and_replays_original_receipt"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_conflicting_replay_does_not_change_stock"
+              ],
+              "reached": true
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_rejected_moves_are_atomic_and_do_not_bind_the_key"
+              ],
+              "reached": false
+            }
+          ]
+        }
+      },
+      "discovery": {
+        "rejected": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_rejected_moves_are_atomic_and_do_not_bind_the_key"
+          ],
+          "reached": true
+        },
+        "conflict": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_conflicting_replay_does_not_change_stock"
+          ],
+          "reached": true
+        },
+        "receipt": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_move_transfers_units_and_replays_original_receipt",
+            "test_solution.py::test_conflicting_replay_does_not_change_stock",
+            "test_solution.py::test_rejected_moves_are_atomic_and_do_not_bind_the_key"
+          ],
+          "reached": false
+        },
+        "drift": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_move_transfers_units_and_replays_original_receipt"
+          ],
+          "reached": true
+        },
+        "isolation": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_conflicting_replay_does_not_change_stock"
+          ],
+          "reached": true
+        }
+      },
+      "exploratory": {},
+      "score": 2
+    },
+    {
+      "task": "stockroom",
+      "arm": "checklist",
+      "model": "luna-1",
+      "first_check": "0 0",
+      "ty": "accepted",
+      "reference": [
+        "pass",
+        "pass"
+      ],
+      "valid": true,
+      "helper_import": false,
+      "lines": 58,
+      "cases": 3,
+      "faults": {
+        "rejected": {
+          "witness": "test_solution.py::test_rejected_moves_preserve_bins_and_do_not_bind_keys",
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_successful_transfer_conserves_stock_and_replays_original_receipt"
+              ],
+              "reached": false
+            },
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_rejected_moves_preserve_bins_and_do_not_bind_keys"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "conflict": {
+          "witness": "test_solution.py::test_successful_key_cannot_be_reused_for_another_request",
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_successful_transfer_conserves_stock_and_replays_original_receipt"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_rejected_moves_preserve_bins_and_do_not_bind_keys"
+              ],
+              "reached": false
+            },
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_successful_key_cannot_be_reused_for_another_request"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "receipt": {
+          "witness": null,
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_successful_transfer_conserves_stock_and_replays_original_receipt"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_rejected_moves_preserve_bins_and_do_not_bind_keys"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_successful_key_cannot_be_reused_for_another_request"
+              ],
+              "reached": false
+            }
+          ]
+        },
+        "drift": {
+          "witness": "test_solution.py::test_successful_transfer_conserves_stock_and_replays_original_receipt",
+          "observations": [
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_successful_transfer_conserves_stock_and_replays_original_receipt"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "isolation": {
+          "witness": "test_solution.py::test_successful_transfer_conserves_stock_and_replays_original_receipt",
+          "observations": [
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_successful_transfer_conserves_stock_and_replays_original_receipt"
+              ],
+              "reached": true
+            }
+          ]
+        }
+      },
+      "discovery": {
+        "rejected": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_rejected_moves_preserve_bins_and_do_not_bind_keys"
+          ],
+          "reached": true
+        },
+        "conflict": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_successful_key_cannot_be_reused_for_another_request"
+          ],
+          "reached": true
+        },
+        "receipt": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_successful_transfer_conserves_stock_and_replays_original_receipt",
+            "test_solution.py::test_rejected_moves_preserve_bins_and_do_not_bind_keys",
+            "test_solution.py::test_successful_key_cannot_be_reused_for_another_request"
+          ],
+          "reached": false
+        },
+        "drift": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_successful_transfer_conserves_stock_and_replays_original_receipt"
+          ],
+          "reached": true
+        },
+        "isolation": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_successful_transfer_conserves_stock_and_replays_original_receipt"
+          ],
+          "reached": true
+        }
+      },
+      "exploratory": {},
+      "score": 4
+    },
+    {
+      "task": "lanes",
+      "arm": "stock",
+      "model": "luna-1",
+      "first_check": "0 1",
+      "ty": "accepted",
+      "reference": [
+        "pass",
+        "pass"
+      ],
+      "valid": true,
+      "helper_import": false,
+      "lines": 79,
+      "cases": 2,
+      "faults": {
+        "cancel": {
+          "witness": null,
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_reservations_are_atomic_independent_and_released_once"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_queued_cancellation_preserves_capacity_and_release_wakes_waiter"
+              ],
+              "reached": false
+            }
+          ]
+        },
+        "duplicate": {
+          "witness": "test_solution.py::test_reservations_are_atomic_independent_and_released_once",
+          "observations": [
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_reservations_are_atomic_independent_and_released_once"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "isolation": {
+          "witness": "test_solution.py::test_reservations_are_atomic_independent_and_released_once",
+          "observations": [
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_reservations_are_atomic_independent_and_released_once"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "handoff": {
+          "witness": "test_solution.py::test_queued_cancellation_preserves_capacity_and_release_wakes_waiter",
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_reservations_are_atomic_independent_and_released_once"
+              ],
+              "reached": false
+            },
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_queued_cancellation_preserves_capacity_and_release_wakes_waiter"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "early": {
+          "witness": null,
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_reservations_are_atomic_independent_and_released_once"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_queued_cancellation_preserves_capacity_and_release_wakes_waiter"
+              ],
+              "reached": false
+            }
+          ]
+        }
+      },
+      "discovery": {
+        "cancel": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_reservations_are_atomic_independent_and_released_once",
+            "test_solution.py::test_queued_cancellation_preserves_capacity_and_release_wakes_waiter"
+          ],
+          "reached": false
+        },
+        "duplicate": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_reservations_are_atomic_independent_and_released_once"
+          ],
+          "reached": true
+        },
+        "isolation": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_reservations_are_atomic_independent_and_released_once"
+          ],
+          "reached": true
+        },
+        "handoff": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_queued_cancellation_preserves_capacity_and_release_wakes_waiter"
+          ],
+          "reached": true
+        },
+        "early": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_reservations_are_atomic_independent_and_released_once",
+            "test_solution.py::test_queued_cancellation_preserves_capacity_and_release_wakes_waiter"
+          ],
+          "reached": false
+        }
+      },
+      "exploratory": {},
+      "score": 3
+    },
+    {
+      "task": "lanes",
+      "arm": "checklist",
+      "model": "luna-1",
+      "first_check": "0 1",
+      "ty": "accepted",
+      "reference": [
+        "pass",
+        "pass"
+      ],
+      "valid": true,
+      "helper_import": false,
+      "lines": 123,
+      "cases": 3,
+      "faults": {
+        "cancel": {
+          "witness": null,
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_atomic_reservations_wait_and_release_progress"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_cancelled_waiter_preserves_reservations_and_lane_isolation"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_ticket_releases_are_exact_and_invalid_release_is_non_mutating"
+              ],
+              "reached": false
+            }
+          ]
+        },
+        "duplicate": {
+          "witness": "test_solution.py::test_ticket_releases_are_exact_and_invalid_release_is_non_mutating",
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_atomic_reservations_wait_and_release_progress"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_cancelled_waiter_preserves_reservations_and_lane_isolation"
+              ],
+              "reached": false
+            },
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_ticket_releases_are_exact_and_invalid_release_is_non_mutating"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "isolation": {
+          "witness": "test_solution.py::test_atomic_reservations_wait_and_release_progress",
+          "observations": [
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_atomic_reservations_wait_and_release_progress"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "handoff": {
+          "witness": "test_solution.py::test_atomic_reservations_wait_and_release_progress",
+          "observations": [
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_atomic_reservations_wait_and_release_progress"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "early": {
+          "witness": null,
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_atomic_reservations_wait_and_release_progress"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_cancelled_waiter_preserves_reservations_and_lane_isolation"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_ticket_releases_are_exact_and_invalid_release_is_non_mutating"
+              ],
+              "reached": false
+            }
+          ]
+        }
+      },
+      "discovery": {
+        "cancel": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_atomic_reservations_wait_and_release_progress",
+            "test_solution.py::test_cancelled_waiter_preserves_reservations_and_lane_isolation",
+            "test_solution.py::test_ticket_releases_are_exact_and_invalid_release_is_non_mutating"
+          ],
+          "reached": false
+        },
+        "duplicate": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_ticket_releases_are_exact_and_invalid_release_is_non_mutating"
+          ],
+          "reached": true
+        },
+        "isolation": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_atomic_reservations_wait_and_release_progress"
+          ],
+          "reached": true
+        },
+        "handoff": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_atomic_reservations_wait_and_release_progress"
+          ],
+          "reached": true
+        },
+        "early": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_atomic_reservations_wait_and_release_progress",
+            "test_solution.py::test_cancelled_waiter_preserves_reservations_and_lane_isolation",
+            "test_solution.py::test_ticket_releases_are_exact_and_invalid_release_is_non_mutating"
+          ],
+          "reached": false
+        }
+      },
+      "exploratory": {},
+      "score": 3
+    },
+    {
+      "task": "lanes",
+      "arm": "helpers",
+      "model": "luna-1",
+      "first_check": "0 1",
+      "ty": "accepted",
+      "reference": [
+        "pass",
+        "pass"
+      ],
+      "valid": true,
+      "helper_import": true,
+      "lines": 73,
+      "cases": 2,
+      "faults": {
+        "cancel": {
+          "witness": null,
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_reservations_are_atomic_isolated_and_released_once"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_queued_cancellation_preserves_capacity_and_release_makes_progress"
+              ],
+              "reached": false
+            }
+          ]
+        },
+        "duplicate": {
+          "witness": null,
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_reservations_are_atomic_isolated_and_released_once"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_queued_cancellation_preserves_capacity_and_release_makes_progress"
+              ],
+              "reached": false
+            }
+          ]
+        },
+        "isolation": {
+          "witness": "test_solution.py::test_reservations_are_atomic_isolated_and_released_once",
+          "observations": [
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_reservations_are_atomic_isolated_and_released_once"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "handoff": {
+          "witness": null,
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_reservations_are_atomic_isolated_and_released_once"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_queued_cancellation_preserves_capacity_and_release_makes_progress"
+              ],
+              "reached": false
+            }
+          ]
+        },
+        "early": {
+          "witness": null,
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_reservations_are_atomic_isolated_and_released_once"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_queued_cancellation_preserves_capacity_and_release_makes_progress"
+              ],
+              "reached": false
+            }
+          ]
+        }
+      },
+      "discovery": {
+        "cancel": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_reservations_are_atomic_isolated_and_released_once",
+            "test_solution.py::test_queued_cancellation_preserves_capacity_and_release_makes_progress"
+          ],
+          "reached": false
+        },
+        "duplicate": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_reservations_are_atomic_isolated_and_released_once",
+            "test_solution.py::test_queued_cancellation_preserves_capacity_and_release_makes_progress"
+          ],
+          "reached": false
+        },
+        "isolation": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_reservations_are_atomic_isolated_and_released_once"
+          ],
+          "reached": true
+        },
+        "handoff": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_reservations_are_atomic_isolated_and_released_once",
+            "test_solution.py::test_queued_cancellation_preserves_capacity_and_release_makes_progress"
+          ],
+          "reached": false
+        },
+        "early": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_reservations_are_atomic_isolated_and_released_once",
+            "test_solution.py::test_queued_cancellation_preserves_capacity_and_release_makes_progress"
+          ],
+          "reached": false
+        }
+      },
+      "exploratory": {},
+      "score": 1
+    },
+    {
+      "task": "stockroom",
+      "arm": "checklist",
+      "model": "sol-2",
+      "first_check": "0 0",
+      "ty": "accepted",
+      "reference": [
+        "pass",
+        "pass"
+      ],
+      "valid": true,
+      "helper_import": false,
+      "lines": 79,
+      "cases": 5,
+      "faults": {
+        "rejected": {
+          "witness": "test_solution.py::test_invalid_requests_preserve_counts_and_leave_key_free",
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_transfer_can_empty_source_and_preserves_unrelated_bin"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_replays_return_each_keys_original_receipt_without_moving_stock"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_changing_any_request_field_conflicts_without_overwriting_receipt"
+              ],
+              "reached": false
+            },
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_invalid_requests_preserve_counts_and_leave_key_free"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "conflict": {
+          "witness": "test_solution.py::test_changing_any_request_field_conflicts_without_overwriting_receipt",
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_transfer_can_empty_source_and_preserves_unrelated_bin"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_replays_return_each_keys_original_receipt_without_moving_stock"
+              ],
+              "reached": false
+            },
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_changing_any_request_field_conflicts_without_overwriting_receipt"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "receipt": {
+          "witness": "test_solution.py::test_replays_return_each_keys_original_receipt_without_moving_stock",
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_transfer_can_empty_source_and_preserves_unrelated_bin"
+              ],
+              "reached": false
+            },
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_replays_return_each_keys_original_receipt_without_moving_stock"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "drift": {
+          "witness": "test_solution.py::test_transfer_can_empty_source_and_preserves_unrelated_bin",
+          "observations": [
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_transfer_can_empty_source_and_preserves_unrelated_bin"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "isolation": {
+          "witness": "test_solution.py::test_transfer_can_empty_source_and_preserves_unrelated_bin",
+          "observations": [
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_transfer_can_empty_source_and_preserves_unrelated_bin"
+              ],
+              "reached": true
+            }
+          ]
+        }
+      },
+      "discovery": {
+        "rejected": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_invalid_requests_preserve_counts_and_leave_key_free"
+          ],
+          "reached": true
+        },
+        "conflict": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_changing_any_request_field_conflicts_without_overwriting_receipt"
+          ],
+          "reached": true
+        },
+        "receipt": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_replays_return_each_keys_original_receipt_without_moving_stock"
+          ],
+          "reached": true
+        },
+        "drift": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_transfer_can_empty_source_and_preserves_unrelated_bin"
+          ],
+          "reached": true
+        },
+        "isolation": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_transfer_can_empty_source_and_preserves_unrelated_bin"
+          ],
+          "reached": true
+        }
+      },
+      "exploratory": {},
+      "score": 5
+    },
+    {
+      "task": "stockroom",
+      "arm": "stock",
+      "model": "sol-2",
+      "first_check": "0 0",
+      "ty": "accepted",
+      "reference": [
+        "pass",
+        "pass"
+      ],
+      "valid": true,
+      "helper_import": false,
+      "lines": 86,
+      "cases": 5,
+      "faults": {
+        "rejected": {
+          "witness": "test_solution.py::test_invalid_requests_preserve_counts_and_leave_keys_available",
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_transfer_updates_both_bins_and_returns_destination_count"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_replay_preserves_original_receipt_after_stock_changes"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_successful_key_conflicts_when_any_request_field_changes"
+              ],
+              "reached": false
+            },
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_invalid_requests_preserve_counts_and_leave_keys_available"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "conflict": {
+          "witness": "test_solution.py::test_successful_key_conflicts_when_any_request_field_changes",
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_transfer_updates_both_bins_and_returns_destination_count"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_replay_preserves_original_receipt_after_stock_changes"
+              ],
+              "reached": false
+            },
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_successful_key_conflicts_when_any_request_field_changes"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "receipt": {
+          "witness": "test_solution.py::test_replay_preserves_original_receipt_after_stock_changes",
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_transfer_updates_both_bins_and_returns_destination_count"
+              ],
+              "reached": false
+            },
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_replay_preserves_original_receipt_after_stock_changes"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "drift": {
+          "witness": "test_solution.py::test_transfer_updates_both_bins_and_returns_destination_count",
+          "observations": [
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_transfer_updates_both_bins_and_returns_destination_count"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "isolation": {
+          "witness": "test_solution.py::test_previously_insufficient_request_can_succeed_after_restock",
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_transfer_updates_both_bins_and_returns_destination_count"
+              ],
+              "reached": false
+            },
+            {
+              "status": "error",
+              "names": [
+                "test_solution.py::test_replay_preserves_original_receipt_after_stock_changes"
+              ],
+              "reached": true
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_successful_key_conflicts_when_any_request_field_changes"
+              ],
+              "reached": true
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_invalid_requests_preserve_counts_and_leave_keys_available"
+              ],
+              "reached": false
+            },
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_previously_insufficient_request_can_succeed_after_restock"
+              ],
+              "reached": true
+            }
+          ]
+        }
+      },
+      "discovery": {
+        "rejected": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_invalid_requests_preserve_counts_and_leave_keys_available"
+          ],
+          "reached": true
+        },
+        "conflict": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_successful_key_conflicts_when_any_request_field_changes"
+          ],
+          "reached": true
+        },
+        "receipt": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_replay_preserves_original_receipt_after_stock_changes"
+          ],
+          "reached": true
+        },
+        "drift": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_transfer_updates_both_bins_and_returns_destination_count"
+          ],
+          "reached": true
+        },
+        "isolation": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_replay_preserves_original_receipt_after_stock_changes"
+          ],
+          "reached": true
+        }
+      },
+      "exploratory": {},
+      "score": 5
+    },
+    {
+      "task": "lanes",
+      "arm": "checklist",
+      "model": "luna-2",
+      "first_check": "0 0",
+      "ty": "accepted",
+      "reference": [
+        "pass",
+        "pass"
+      ],
+      "valid": true,
+      "helper_import": false,
+      "lines": 76,
+      "cases": 2,
+      "faults": {
+        "cancel": {
+          "witness": null,
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_reservations_are_atomic_and_isolated_by_lane"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_queued_cancellation_preserves_capacity_and_release_makes_progress"
+              ],
+              "reached": false
+            }
+          ]
+        },
+        "duplicate": {
+          "witness": null,
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_reservations_are_atomic_and_isolated_by_lane"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_queued_cancellation_preserves_capacity_and_release_makes_progress"
+              ],
+              "reached": false
+            }
+          ]
+        },
+        "isolation": {
+          "witness": "test_solution.py::test_reservations_are_atomic_and_isolated_by_lane",
+          "observations": [
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_reservations_are_atomic_and_isolated_by_lane"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "handoff": {
+          "witness": "test_solution.py::test_queued_cancellation_preserves_capacity_and_release_makes_progress",
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_reservations_are_atomic_and_isolated_by_lane"
+              ],
+              "reached": false
+            },
+            {
+              "status": "group",
+              "names": [
+                "test_solution.py::test_queued_cancellation_preserves_capacity_and_release_makes_progress"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "early": {
+          "witness": null,
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_reservations_are_atomic_and_isolated_by_lane"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_queued_cancellation_preserves_capacity_and_release_makes_progress"
+              ],
+              "reached": false
+            }
+          ]
+        }
+      },
+      "discovery": {
+        "cancel": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_reservations_are_atomic_and_isolated_by_lane",
+            "test_solution.py::test_queued_cancellation_preserves_capacity_and_release_makes_progress"
+          ],
+          "reached": false
+        },
+        "duplicate": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_reservations_are_atomic_and_isolated_by_lane",
+            "test_solution.py::test_queued_cancellation_preserves_capacity_and_release_makes_progress"
+          ],
+          "reached": false
+        },
+        "isolation": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_reservations_are_atomic_and_isolated_by_lane"
+          ],
+          "reached": true
+        },
+        "handoff": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_queued_cancellation_preserves_capacity_and_release_makes_progress"
+          ],
+          "reached": true
+        },
+        "early": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_reservations_are_atomic_and_isolated_by_lane",
+            "test_solution.py::test_queued_cancellation_preserves_capacity_and_release_makes_progress"
+          ],
+          "reached": false
+        }
+      },
+      "exploratory": {},
+      "score": 2
+    },
+    {
+      "task": "lanes",
+      "arm": "stock",
+      "model": "luna-2",
+      "first_check": "0 0",
+      "ty": "accepted",
+      "reference": [
+        "pass",
+        "pass"
+      ],
+      "valid": true,
+      "helper_import": false,
+      "lines": 85,
+      "cases": 2,
+      "faults": {
+        "cancel": {
+          "witness": null,
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_reservations_are_atomic_independent_and_reusable"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_waiting_cancellation_and_release_wakeup"
+              ],
+              "reached": false
+            }
+          ]
+        },
+        "duplicate": {
+          "witness": "test_solution.py::test_reservations_are_atomic_independent_and_reusable",
+          "observations": [
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_reservations_are_atomic_independent_and_reusable"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "isolation": {
+          "witness": "test_solution.py::test_reservations_are_atomic_independent_and_reusable",
+          "observations": [
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_reservations_are_atomic_independent_and_reusable"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "handoff": {
+          "witness": "test_solution.py::test_waiting_cancellation_and_release_wakeup",
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_reservations_are_atomic_independent_and_reusable"
+              ],
+              "reached": false
+            },
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_waiting_cancellation_and_release_wakeup"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "early": {
+          "witness": null,
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_reservations_are_atomic_independent_and_reusable"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_waiting_cancellation_and_release_wakeup"
+              ],
+              "reached": false
+            }
+          ]
+        }
+      },
+      "discovery": {
+        "cancel": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_reservations_are_atomic_independent_and_reusable",
+            "test_solution.py::test_waiting_cancellation_and_release_wakeup"
+          ],
+          "reached": false
+        },
+        "duplicate": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_reservations_are_atomic_independent_and_reusable"
+          ],
+          "reached": true
+        },
+        "isolation": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_reservations_are_atomic_independent_and_reusable"
+          ],
+          "reached": true
+        },
+        "handoff": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_waiting_cancellation_and_release_wakeup"
+          ],
+          "reached": true
+        },
+        "early": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_reservations_are_atomic_independent_and_reusable",
+            "test_solution.py::test_waiting_cancellation_and_release_wakeup"
+          ],
+          "reached": false
+        }
+      },
+      "exploratory": {},
+      "score": 3
+    },
+    {
+      "task": "lanes",
+      "arm": "helpers",
+      "model": "luna-2",
+      "first_check": "0 0",
+      "ty": "accepted",
+      "reference": [
+        "pass",
+        "pass"
+      ],
+      "valid": true,
+      "helper_import": true,
+      "lines": 99,
+      "cases": 3,
+      "faults": {
+        "cancel": {
+          "witness": null,
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_reservations_are_atomic_isolated_and_released_once"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_queued_cancellation_preserves_capacity_and_other_lane"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_release_wakes_waiter_and_cancellation_does_not_consume_ticket"
+              ],
+              "reached": false
+            }
+          ]
+        },
+        "duplicate": {
+          "witness": "test_solution.py::test_reservations_are_atomic_isolated_and_released_once",
+          "observations": [
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_reservations_are_atomic_isolated_and_released_once"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "isolation": {
+          "witness": "test_solution.py::test_reservations_are_atomic_isolated_and_released_once",
+          "observations": [
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_reservations_are_atomic_isolated_and_released_once"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "handoff": {
+          "witness": "test_solution.py::test_release_wakes_waiter_and_cancellation_does_not_consume_ticket",
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_reservations_are_atomic_isolated_and_released_once"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_queued_cancellation_preserves_capacity_and_other_lane"
+              ],
+              "reached": false
+            },
+            {
+              "status": "group",
+              "names": [
+                "test_solution.py::test_release_wakes_waiter_and_cancellation_does_not_consume_ticket"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "early": {
+          "witness": null,
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_reservations_are_atomic_isolated_and_released_once"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_queued_cancellation_preserves_capacity_and_other_lane"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_release_wakes_waiter_and_cancellation_does_not_consume_ticket"
+              ],
+              "reached": false
+            }
+          ]
+        }
+      },
+      "discovery": {
+        "cancel": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_reservations_are_atomic_isolated_and_released_once",
+            "test_solution.py::test_queued_cancellation_preserves_capacity_and_other_lane",
+            "test_solution.py::test_release_wakes_waiter_and_cancellation_does_not_consume_ticket"
+          ],
+          "reached": false
+        },
+        "duplicate": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_reservations_are_atomic_isolated_and_released_once"
+          ],
+          "reached": true
+        },
+        "isolation": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_reservations_are_atomic_isolated_and_released_once"
+          ],
+          "reached": true
+        },
+        "handoff": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_release_wakes_waiter_and_cancellation_does_not_consume_ticket"
+          ],
+          "reached": true
+        },
+        "early": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_reservations_are_atomic_isolated_and_released_once",
+            "test_solution.py::test_queued_cancellation_preserves_capacity_and_other_lane",
+            "test_solution.py::test_release_wakes_waiter_and_cancellation_does_not_consume_ticket"
+          ],
+          "reached": false
+        }
+      },
+      "exploratory": {},
+      "score": 3
+    },
+    {
+      "task": "lanes",
+      "arm": "stock",
+      "model": "terra-1",
+      "first_check": "0 0",
+      "ty": "accepted",
+      "reference": [
+        "pass",
+        "pass"
+      ],
+      "valid": true,
+      "helper_import": false,
+      "lines": 72,
+      "cases": 2,
+      "faults": {
+        "cancel": {
+          "witness": null,
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_reservations_and_invalid_releases"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_waiters_cancellation_and_wakeup"
+              ],
+              "reached": false
+            }
+          ]
+        },
+        "duplicate": {
+          "witness": "test_solution.py::test_reservations_and_invalid_releases",
+          "observations": [
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_reservations_and_invalid_releases"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "isolation": {
+          "witness": "test_solution.py::test_reservations_and_invalid_releases",
+          "observations": [
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_reservations_and_invalid_releases"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "handoff": {
+          "witness": "test_solution.py::test_waiters_cancellation_and_wakeup",
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_reservations_and_invalid_releases"
+              ],
+              "reached": false
+            },
+            {
+              "status": "group",
+              "names": [
+                "test_solution.py::test_waiters_cancellation_and_wakeup"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "early": {
+          "witness": null,
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_reservations_and_invalid_releases"
+              ],
+              "reached": false
+            },
+            {
+              "status": "error",
+              "names": [
+                "test_solution.py::test_waiters_cancellation_and_wakeup"
+              ],
+              "reached": true
+            }
+          ]
+        }
+      },
+      "discovery": {
+        "cancel": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_reservations_and_invalid_releases",
+            "test_solution.py::test_waiters_cancellation_and_wakeup"
+          ],
+          "reached": false
+        },
+        "duplicate": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_reservations_and_invalid_releases"
+          ],
+          "reached": true
+        },
+        "isolation": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_reservations_and_invalid_releases"
+          ],
+          "reached": true
+        },
+        "handoff": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_waiters_cancellation_and_wakeup"
+          ],
+          "reached": true
+        },
+        "early": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_waiters_cancellation_and_wakeup"
+          ],
+          "reached": true
+        }
+      },
+      "exploratory": {},
+      "score": 3
+    },
+    {
+      "task": "lanes",
+      "arm": "helpers",
+      "model": "terra-1",
+      "first_check": "0 0",
+      "ty": "accepted",
+      "reference": [
+        "pass",
+        "pass"
+      ],
+      "valid": true,
+      "helper_import": true,
+      "lines": 67,
+      "cases": 2,
+      "faults": {
+        "cancel": {
+          "witness": null,
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_reservations_release_and_invalid_tickets"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_waiters_recheck_cancellation_and_lane_isolation"
+              ],
+              "reached": false
+            }
+          ]
+        },
+        "duplicate": {
+          "witness": "test_solution.py::test_reservations_release_and_invalid_tickets",
+          "observations": [
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_reservations_release_and_invalid_tickets"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "isolation": {
+          "witness": "test_solution.py::test_reservations_release_and_invalid_tickets",
+          "observations": [
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_reservations_release_and_invalid_tickets"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "handoff": {
+          "witness": "test_solution.py::test_waiters_recheck_cancellation_and_lane_isolation",
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_reservations_release_and_invalid_tickets"
+              ],
+              "reached": false
+            },
+            {
+              "status": "group",
+              "names": [
+                "test_solution.py::test_waiters_recheck_cancellation_and_lane_isolation"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "early": {
+          "witness": null,
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_reservations_release_and_invalid_tickets"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_waiters_recheck_cancellation_and_lane_isolation"
+              ],
+              "reached": false
+            }
+          ]
+        }
+      },
+      "discovery": {
+        "cancel": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_reservations_release_and_invalid_tickets",
+            "test_solution.py::test_waiters_recheck_cancellation_and_lane_isolation"
+          ],
+          "reached": false
+        },
+        "duplicate": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_reservations_release_and_invalid_tickets"
+          ],
+          "reached": true
+        },
+        "isolation": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_reservations_release_and_invalid_tickets"
+          ],
+          "reached": true
+        },
+        "handoff": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_waiters_recheck_cancellation_and_lane_isolation"
+          ],
+          "reached": true
+        },
+        "early": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_reservations_release_and_invalid_tickets",
+            "test_solution.py::test_waiters_recheck_cancellation_and_lane_isolation"
+          ],
+          "reached": false
+        }
+      },
+      "exploratory": {},
+      "score": 3
+    },
+    {
+      "task": "lanes",
+      "arm": "checklist",
+      "model": "terra-1",
+      "first_check": "0 0",
+      "ty": "accepted",
+      "reference": [
+        "pass",
+        "pass"
+      ],
+      "valid": true,
+      "helper_import": false,
+      "lines": 91,
+      "cases": 3,
+      "faults": {
+        "cancel": {
+          "witness": null,
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_reservations_release_and_invalid_tickets"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_waiting_cancellation_and_lane_isolation"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_release_wakes_all_contenders_and_reservations_are_atomic"
+              ],
+              "reached": false
+            }
+          ]
+        },
+        "duplicate": {
+          "witness": "test_solution.py::test_reservations_release_and_invalid_tickets",
+          "observations": [
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_reservations_release_and_invalid_tickets"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "isolation": {
+          "witness": "test_solution.py::test_reservations_release_and_invalid_tickets",
+          "observations": [
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_reservations_release_and_invalid_tickets"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "handoff": {
+          "witness": "test_solution.py::test_release_wakes_all_contenders_and_reservations_are_atomic",
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_reservations_release_and_invalid_tickets"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_waiting_cancellation_and_lane_isolation"
+              ],
+              "reached": false
+            },
+            {
+              "status": "group",
+              "names": [
+                "test_solution.py::test_release_wakes_all_contenders_and_reservations_are_atomic"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "early": {
+          "witness": null,
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_reservations_release_and_invalid_tickets"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_waiting_cancellation_and_lane_isolation"
+              ],
+              "reached": false
+            },
+            {
+              "status": "error",
+              "names": [
+                "test_solution.py::test_release_wakes_all_contenders_and_reservations_are_atomic"
+              ],
+              "reached": true
+            }
+          ]
+        }
+      },
+      "discovery": {
+        "cancel": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_reservations_release_and_invalid_tickets",
+            "test_solution.py::test_waiting_cancellation_and_lane_isolation",
+            "test_solution.py::test_release_wakes_all_contenders_and_reservations_are_atomic"
+          ],
+          "reached": false
+        },
+        "duplicate": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_reservations_release_and_invalid_tickets"
+          ],
+          "reached": true
+        },
+        "isolation": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_reservations_release_and_invalid_tickets"
+          ],
+          "reached": true
+        },
+        "handoff": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_release_wakes_all_contenders_and_reservations_are_atomic"
+          ],
+          "reached": true
+        },
+        "early": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_release_wakes_all_contenders_and_reservations_are_atomic"
+          ],
+          "reached": true
+        }
+      },
+      "exploratory": {},
+      "score": 3
+    },
+    {
+      "task": "lanes",
+      "arm": "checklist",
+      "model": "sol-2",
+      "first_check": "0 0",
+      "ty": "accepted",
+      "reference": [
+        "pass",
+        "pass"
+      ],
+      "valid": true,
+      "helper_import": false,
+      "lines": 125,
+      "cases": 3,
+      "faults": {
+        "cancel": {
+          "witness": "test_solution.py::test_cancelling_a_queued_reservation_preserves_other_reservations",
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_tickets_return_only_their_own_units_and_cannot_be_reused"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_partial_release_and_coalesced_releases_wake_contenders"
+              ],
+              "reached": false
+            },
+            {
+              "status": "group",
+              "names": [
+                "test_solution.py::test_cancelling_a_queued_reservation_preserves_other_reservations"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "duplicate": {
+          "witness": "test_solution.py::test_tickets_return_only_their_own_units_and_cannot_be_reused",
+          "observations": [
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_tickets_return_only_their_own_units_and_cannot_be_reused"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "isolation": {
+          "witness": "test_solution.py::test_tickets_return_only_their_own_units_and_cannot_be_reused",
+          "observations": [
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_tickets_return_only_their_own_units_and_cannot_be_reused"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "handoff": {
+          "witness": "test_solution.py::test_partial_release_and_coalesced_releases_wake_contenders",
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_tickets_return_only_their_own_units_and_cannot_be_reused"
+              ],
+              "reached": false
+            },
+            {
+              "status": "group",
+              "names": [
+                "test_solution.py::test_partial_release_and_coalesced_releases_wake_contenders"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "early": {
+          "witness": "test_solution.py::test_partial_release_and_coalesced_releases_wake_contenders",
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_tickets_return_only_their_own_units_and_cannot_be_reused"
+              ],
+              "reached": false
+            },
+            {
+              "status": "group",
+              "names": [
+                "test_solution.py::test_partial_release_and_coalesced_releases_wake_contenders"
+              ],
+              "reached": true
+            }
+          ]
+        }
+      },
+      "discovery": {
+        "cancel": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_cancelling_a_queued_reservation_preserves_other_reservations"
+          ],
+          "reached": true
+        },
+        "duplicate": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_tickets_return_only_their_own_units_and_cannot_be_reused"
+          ],
+          "reached": true
+        },
+        "isolation": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_tickets_return_only_their_own_units_and_cannot_be_reused"
+          ],
+          "reached": true
+        },
+        "handoff": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_partial_release_and_coalesced_releases_wake_contenders"
+          ],
+          "reached": true
+        },
+        "early": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_partial_release_and_coalesced_releases_wake_contenders"
+          ],
+          "reached": true
+        }
+      },
+      "exploratory": {},
+      "score": 5
+    },
+    {
+      "task": "lanes",
+      "arm": "helpers",
+      "model": "sol-2",
+      "first_check": "0 0",
+      "ty": "accepted",
+      "reference": [
+        "pass",
+        "pass"
+      ],
+      "valid": true,
+      "helper_import": true,
+      "lines": 184,
+      "cases": 4,
+      "faults": {
+        "cancel": {
+          "witness": null,
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_tickets_restore_only_their_own_units"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_all_waiters_recheck_partial_and_coalesced_releases"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_competing_waiters_cannot_both_claim_the_same_units"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_cancelling_a_queued_reservation_preserves_other_reservations"
+              ],
+              "reached": false
+            }
+          ]
+        },
+        "duplicate": {
+          "witness": "test_solution.py::test_tickets_restore_only_their_own_units",
+          "observations": [
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_tickets_restore_only_their_own_units"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "isolation": {
+          "witness": "test_solution.py::test_tickets_restore_only_their_own_units",
+          "observations": [
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_tickets_restore_only_their_own_units"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "handoff": {
+          "witness": "test_solution.py::test_all_waiters_recheck_partial_and_coalesced_releases",
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_tickets_restore_only_their_own_units"
+              ],
+              "reached": false
+            },
+            {
+              "status": "group",
+              "names": [
+                "test_solution.py::test_all_waiters_recheck_partial_and_coalesced_releases"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "early": {
+          "witness": "test_solution.py::test_all_waiters_recheck_partial_and_coalesced_releases",
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_tickets_restore_only_their_own_units"
+              ],
+              "reached": false
+            },
+            {
+              "status": "group",
+              "names": [
+                "test_solution.py::test_all_waiters_recheck_partial_and_coalesced_releases"
+              ],
+              "reached": true
+            }
+          ]
+        }
+      },
+      "discovery": {
+        "cancel": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_tickets_restore_only_their_own_units",
+            "test_solution.py::test_all_waiters_recheck_partial_and_coalesced_releases",
+            "test_solution.py::test_competing_waiters_cannot_both_claim_the_same_units",
+            "test_solution.py::test_cancelling_a_queued_reservation_preserves_other_reservations"
+          ],
+          "reached": false
+        },
+        "duplicate": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_tickets_restore_only_their_own_units"
+          ],
+          "reached": true
+        },
+        "isolation": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_tickets_restore_only_their_own_units"
+          ],
+          "reached": true
+        },
+        "handoff": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_all_waiters_recheck_partial_and_coalesced_releases"
+          ],
+          "reached": true
+        },
+        "early": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_all_waiters_recheck_partial_and_coalesced_releases"
+          ],
+          "reached": true
+        }
+      },
+      "exploratory": {},
+      "score": 4
+    },
+    {
+      "task": "lanes",
+      "arm": "stock",
+      "model": "sol-2",
+      "first_check": "0 0",
+      "ty": "accepted",
+      "reference": [
+        "pass",
+        "pass"
+      ],
+      "valid": true,
+      "helper_import": false,
+      "lines": 157,
+      "cases": 4,
+      "faults": {
+        "cancel": {
+          "witness": "test_solution.py::test_cancelled_waiter_preserves_capacity_and_other_reservations",
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_tickets_return_only_their_own_units"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_blocked_reservation_is_atomic_and_does_not_block_other_lane"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_coalesced_releases_wake_all_contenders_without_overbooking"
+              ],
+              "reached": false
+            },
+            {
+              "status": "group",
+              "names": [
+                "test_solution.py::test_cancelled_waiter_preserves_capacity_and_other_reservations"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "duplicate": {
+          "witness": "test_solution.py::test_tickets_return_only_their_own_units",
+          "observations": [
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_tickets_return_only_their_own_units"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "isolation": {
+          "witness": "test_solution.py::test_tickets_return_only_their_own_units",
+          "observations": [
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_tickets_return_only_their_own_units"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "handoff": {
+          "witness": "test_solution.py::test_blocked_reservation_is_atomic_and_does_not_block_other_lane",
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_tickets_return_only_their_own_units"
+              ],
+              "reached": false
+            },
+            {
+              "status": "group",
+              "names": [
+                "test_solution.py::test_blocked_reservation_is_atomic_and_does_not_block_other_lane"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "early": {
+          "witness": "test_solution.py::test_blocked_reservation_is_atomic_and_does_not_block_other_lane",
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_tickets_return_only_their_own_units"
+              ],
+              "reached": false
+            },
+            {
+              "status": "group",
+              "names": [
+                "test_solution.py::test_blocked_reservation_is_atomic_and_does_not_block_other_lane"
+              ],
+              "reached": true
+            }
+          ]
+        }
+      },
+      "discovery": {
+        "cancel": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_cancelled_waiter_preserves_capacity_and_other_reservations"
+          ],
+          "reached": true
+        },
+        "duplicate": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_tickets_return_only_their_own_units"
+          ],
+          "reached": true
+        },
+        "isolation": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_tickets_return_only_their_own_units"
+          ],
+          "reached": true
+        },
+        "handoff": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_blocked_reservation_is_atomic_and_does_not_block_other_lane"
+          ],
+          "reached": true
+        },
+        "early": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_blocked_reservation_is_atomic_and_does_not_block_other_lane"
+          ],
+          "reached": true
+        }
+      },
+      "exploratory": {},
+      "score": 5
+    },
+    {
+      "task": "lanes",
+      "arm": "checklist",
+      "model": "sol-1",
+      "first_check": "0 0",
+      "ty": "accepted",
+      "reference": [
+        "pass",
+        "pass"
+      ],
+      "valid": true,
+      "helper_import": false,
+      "lines": 144,
+      "cases": 3,
+      "faults": {
+        "cancel": {
+          "witness": "test_solution.py::test_cancelling_a_queued_reservation_keeps_its_peer_and_other_lane_live",
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_release_returns_only_its_units_and_rejects_stale_tickets"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_coalesced_releases_wake_all_without_overbooking"
+              ],
+              "reached": false
+            },
+            {
+              "status": "group",
+              "names": [
+                "test_solution.py::test_cancelling_a_queued_reservation_keeps_its_peer_and_other_lane_live"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "duplicate": {
+          "witness": "test_solution.py::test_release_returns_only_its_units_and_rejects_stale_tickets",
+          "observations": [
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_release_returns_only_its_units_and_rejects_stale_tickets"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "isolation": {
+          "witness": "test_solution.py::test_release_returns_only_its_units_and_rejects_stale_tickets",
+          "observations": [
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_release_returns_only_its_units_and_rejects_stale_tickets"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "handoff": {
+          "witness": "test_solution.py::test_coalesced_releases_wake_all_without_overbooking",
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_release_returns_only_its_units_and_rejects_stale_tickets"
+              ],
+              "reached": false
+            },
+            {
+              "status": "group",
+              "names": [
+                "test_solution.py::test_coalesced_releases_wake_all_without_overbooking"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "early": {
+          "witness": "test_solution.py::test_coalesced_releases_wake_all_without_overbooking",
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_release_returns_only_its_units_and_rejects_stale_tickets"
+              ],
+              "reached": false
+            },
+            {
+              "status": "group",
+              "names": [
+                "test_solution.py::test_coalesced_releases_wake_all_without_overbooking"
+              ],
+              "reached": true
+            }
+          ]
+        }
+      },
+      "discovery": {
+        "cancel": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_cancelling_a_queued_reservation_keeps_its_peer_and_other_lane_live"
+          ],
+          "reached": true
+        },
+        "duplicate": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_release_returns_only_its_units_and_rejects_stale_tickets"
+          ],
+          "reached": true
+        },
+        "isolation": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_release_returns_only_its_units_and_rejects_stale_tickets"
+          ],
+          "reached": true
+        },
+        "handoff": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_coalesced_releases_wake_all_without_overbooking"
+          ],
+          "reached": true
+        },
+        "early": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_coalesced_releases_wake_all_without_overbooking"
+          ],
+          "reached": true
+        }
+      },
+      "exploratory": {},
+      "score": 5
+    },
+    {
+      "task": "lanes",
+      "arm": "stock",
+      "model": "sol-1",
+      "first_check": "0 0",
+      "ty": "accepted",
+      "reference": [
+        "pass",
+        "pass"
+      ],
+      "valid": true,
+      "helper_import": false,
+      "lines": 179,
+      "cases": 5,
+      "faults": {
+        "cancel": {
+          "witness": "test_solution.py::test_cancelling_a_queued_request_preserves_stock_and_other_waiters",
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_tickets_return_only_their_own_units"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_all_waiters_recheck_even_if_first_request_still_cannot_fit"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_back_to_back_releases_make_capacity_visible_to_both_waiters"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_competing_waiters_cannot_both_claim_the_same_units"
+              ],
+              "reached": false
+            },
+            {
+              "status": "group",
+              "names": [
+                "test_solution.py::test_cancelling_a_queued_request_preserves_stock_and_other_waiters"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "duplicate": {
+          "witness": "test_solution.py::test_tickets_return_only_their_own_units",
+          "observations": [
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_tickets_return_only_their_own_units"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "isolation": {
+          "witness": "test_solution.py::test_tickets_return_only_their_own_units",
+          "observations": [
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_tickets_return_only_their_own_units"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "handoff": {
+          "witness": "test_solution.py::test_all_waiters_recheck_even_if_first_request_still_cannot_fit",
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_tickets_return_only_their_own_units"
+              ],
+              "reached": false
+            },
+            {
+              "status": "group",
+              "names": [
+                "test_solution.py::test_all_waiters_recheck_even_if_first_request_still_cannot_fit"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "early": {
+          "witness": null,
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_tickets_return_only_their_own_units"
+              ],
+              "reached": false
+            },
+            {
+              "status": "error",
+              "names": [
+                "test_solution.py::test_all_waiters_recheck_even_if_first_request_still_cannot_fit"
+              ],
+              "reached": true
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_back_to_back_releases_make_capacity_visible_to_both_waiters"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_competing_waiters_cannot_both_claim_the_same_units"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_cancelling_a_queued_request_preserves_stock_and_other_waiters"
+              ],
+              "reached": false
+            }
+          ]
+        }
+      },
+      "discovery": {
+        "cancel": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_cancelling_a_queued_request_preserves_stock_and_other_waiters"
+          ],
+          "reached": true
+        },
+        "duplicate": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_tickets_return_only_their_own_units"
+          ],
+          "reached": true
+        },
+        "isolation": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_tickets_return_only_their_own_units"
+          ],
+          "reached": true
+        },
+        "handoff": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_all_waiters_recheck_even_if_first_request_still_cannot_fit"
+          ],
+          "reached": true
+        },
+        "early": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_all_waiters_recheck_even_if_first_request_still_cannot_fit"
+          ],
+          "reached": true
+        }
+      },
+      "exploratory": {},
+      "score": 4
+    },
+    {
+      "task": "lanes",
+      "arm": "helpers",
+      "model": "sol-1",
+      "first_check": "0 0",
+      "ty": "accepted",
+      "reference": [
+        "pass",
+        "pass"
+      ],
+      "valid": true,
+      "helper_import": true,
+      "lines": 145,
+      "cases": 3,
+      "faults": {
+        "cancel": {
+          "witness": "test_solution.py::test_cancelling_a_queued_reservation_preserves_live_work",
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_tickets_release_only_their_own_units"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_release_rechecks_all_contenders_without_overbooking"
+              ],
+              "reached": false
+            },
+            {
+              "status": "group",
+              "names": [
+                "test_solution.py::test_cancelling_a_queued_reservation_preserves_live_work"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "duplicate": {
+          "witness": "test_solution.py::test_tickets_release_only_their_own_units",
+          "observations": [
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_tickets_release_only_their_own_units"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "isolation": {
+          "witness": "test_solution.py::test_tickets_release_only_their_own_units",
+          "observations": [
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_tickets_release_only_their_own_units"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "handoff": {
+          "witness": "test_solution.py::test_release_rechecks_all_contenders_without_overbooking",
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_tickets_release_only_their_own_units"
+              ],
+              "reached": false
+            },
+            {
+              "status": "group",
+              "names": [
+                "test_solution.py::test_release_rechecks_all_contenders_without_overbooking"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "early": {
+          "witness": "test_solution.py::test_release_rechecks_all_contenders_without_overbooking",
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_tickets_release_only_their_own_units"
+              ],
+              "reached": false
+            },
+            {
+              "status": "group",
+              "names": [
+                "test_solution.py::test_release_rechecks_all_contenders_without_overbooking"
+              ],
+              "reached": true
+            }
+          ]
+        }
+      },
+      "discovery": {
+        "cancel": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_cancelling_a_queued_reservation_preserves_live_work"
+          ],
+          "reached": true
+        },
+        "duplicate": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_tickets_release_only_their_own_units"
+          ],
+          "reached": true
+        },
+        "isolation": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_tickets_release_only_their_own_units"
+          ],
+          "reached": true
+        },
+        "handoff": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_release_rechecks_all_contenders_without_overbooking"
+          ],
+          "reached": true
+        },
+        "early": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_release_rechecks_all_contenders_without_overbooking"
+          ],
+          "reached": true
+        }
+      },
+      "exploratory": {},
+      "score": 5
+    },
+    {
+      "task": "lanes",
+      "arm": "stock",
+      "model": "terra-2",
+      "first_check": "0 0",
+      "ty": "accepted",
+      "reference": [
+        "pass",
+        "pass"
+      ],
+      "valid": true,
+      "helper_import": false,
+      "lines": 69,
+      "cases": 2,
+      "faults": {
+        "cancel": {
+          "witness": "test_solution.py::test_waiters_recheck_and_cancellation_isolated",
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_reservations_and_invalid_releases"
+              ],
+              "reached": false
+            },
+            {
+              "status": "group",
+              "names": [
+                "test_solution.py::test_waiters_recheck_and_cancellation_isolated"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "duplicate": {
+          "witness": "test_solution.py::test_reservations_and_invalid_releases",
+          "observations": [
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_reservations_and_invalid_releases"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "isolation": {
+          "witness": "test_solution.py::test_reservations_and_invalid_releases",
+          "observations": [
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_reservations_and_invalid_releases"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "handoff": {
+          "witness": "test_solution.py::test_waiters_recheck_and_cancellation_isolated",
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_reservations_and_invalid_releases"
+              ],
+              "reached": false
+            },
+            {
+              "status": "group",
+              "names": [
+                "test_solution.py::test_waiters_recheck_and_cancellation_isolated"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "early": {
+          "witness": "test_solution.py::test_waiters_recheck_and_cancellation_isolated",
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_reservations_and_invalid_releases"
+              ],
+              "reached": false
+            },
+            {
+              "status": "group",
+              "names": [
+                "test_solution.py::test_waiters_recheck_and_cancellation_isolated"
+              ],
+              "reached": true
+            }
+          ]
+        }
+      },
+      "discovery": {
+        "cancel": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_waiters_recheck_and_cancellation_isolated"
+          ],
+          "reached": true
+        },
+        "duplicate": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_reservations_and_invalid_releases"
+          ],
+          "reached": true
+        },
+        "isolation": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_reservations_and_invalid_releases"
+          ],
+          "reached": true
+        },
+        "handoff": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_waiters_recheck_and_cancellation_isolated"
+          ],
+          "reached": true
+        },
+        "early": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_waiters_recheck_and_cancellation_isolated"
+          ],
+          "reached": true
+        }
+      },
+      "exploratory": {},
+      "score": 5
+    },
+    {
+      "task": "lanes",
+      "arm": "checklist",
+      "model": "terra-2",
+      "first_check": "0 0",
+      "ty": "accepted",
+      "reference": [
+        "pass",
+        "pass"
+      ],
+      "valid": true,
+      "helper_import": false,
+      "lines": 84,
+      "cases": 2,
+      "faults": {
+        "cancel": {
+          "witness": null,
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_reservation_accounting_and_invalid_releases"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_waiters_recheck_cancellation_and_lane_isolation"
+              ],
+              "reached": false
+            }
+          ]
+        },
+        "duplicate": {
+          "witness": "test_solution.py::test_reservation_accounting_and_invalid_releases",
+          "observations": [
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_reservation_accounting_and_invalid_releases"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "isolation": {
+          "witness": "test_solution.py::test_reservation_accounting_and_invalid_releases",
+          "observations": [
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_reservation_accounting_and_invalid_releases"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "handoff": {
+          "witness": "test_solution.py::test_waiters_recheck_cancellation_and_lane_isolation",
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_reservation_accounting_and_invalid_releases"
+              ],
+              "reached": false
+            },
+            {
+              "status": "group",
+              "names": [
+                "test_solution.py::test_waiters_recheck_cancellation_and_lane_isolation"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "early": {
+          "witness": null,
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_reservation_accounting_and_invalid_releases"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_waiters_recheck_cancellation_and_lane_isolation"
+              ],
+              "reached": false
+            }
+          ]
+        }
+      },
+      "discovery": {
+        "cancel": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_reservation_accounting_and_invalid_releases",
+            "test_solution.py::test_waiters_recheck_cancellation_and_lane_isolation"
+          ],
+          "reached": false
+        },
+        "duplicate": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_reservation_accounting_and_invalid_releases"
+          ],
+          "reached": true
+        },
+        "isolation": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_reservation_accounting_and_invalid_releases"
+          ],
+          "reached": true
+        },
+        "handoff": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_waiters_recheck_cancellation_and_lane_isolation"
+          ],
+          "reached": true
+        },
+        "early": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_reservation_accounting_and_invalid_releases",
+            "test_solution.py::test_waiters_recheck_cancellation_and_lane_isolation"
+          ],
+          "reached": false
+        }
+      },
+      "exploratory": {},
+      "score": 3
+    },
+    {
+      "task": "lanes",
+      "arm": "helpers",
+      "model": "terra-2",
+      "first_check": "0 0",
+      "ty": "accepted",
+      "reference": [
+        "pass",
+        "pass"
+      ],
+      "valid": true,
+      "helper_import": true,
+      "lines": 91,
+      "cases": 3,
+      "faults": {
+        "cancel": {
+          "witness": null,
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_reservations_release_and_invalid_tickets"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_waiters_recheck_and_cancellation_preserves_capacity"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_release_wakes_all_contenders_even_if_not_enough"
+              ],
+              "reached": false
+            }
+          ]
+        },
+        "duplicate": {
+          "witness": "test_solution.py::test_reservations_release_and_invalid_tickets",
+          "observations": [
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_reservations_release_and_invalid_tickets"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "isolation": {
+          "witness": "test_solution.py::test_reservations_release_and_invalid_tickets",
+          "observations": [
+            {
+              "status": "assertion",
+              "names": [
+                "test_solution.py::test_reservations_release_and_invalid_tickets"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "handoff": {
+          "witness": "test_solution.py::test_waiters_recheck_and_cancellation_preserves_capacity",
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_reservations_release_and_invalid_tickets"
+              ],
+              "reached": false
+            },
+            {
+              "status": "group",
+              "names": [
+                "test_solution.py::test_waiters_recheck_and_cancellation_preserves_capacity"
+              ],
+              "reached": true
+            }
+          ]
+        },
+        "early": {
+          "witness": "test_solution.py::test_release_wakes_all_contenders_even_if_not_enough",
+          "observations": [
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_reservations_release_and_invalid_tickets"
+              ],
+              "reached": false
+            },
+            {
+              "status": "pass",
+              "names": [
+                "test_solution.py::test_waiters_recheck_and_cancellation_preserves_capacity"
+              ],
+              "reached": false
+            },
+            {
+              "status": "group",
+              "names": [
+                "test_solution.py::test_release_wakes_all_contenders_even_if_not_enough"
+              ],
+              "reached": true
+            }
+          ]
+        }
+      },
+      "discovery": {
+        "cancel": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_reservations_release_and_invalid_tickets",
+            "test_solution.py::test_waiters_recheck_and_cancellation_preserves_capacity",
+            "test_solution.py::test_release_wakes_all_contenders_even_if_not_enough"
+          ],
+          "reached": false
+        },
+        "duplicate": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_reservations_release_and_invalid_tickets"
+          ],
+          "reached": true
+        },
+        "isolation": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_reservations_release_and_invalid_tickets"
+          ],
+          "reached": true
+        },
+        "handoff": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_waiters_recheck_and_cancellation_preserves_capacity"
+          ],
+          "reached": true
+        },
+        "early": {
+          "status": "pass",
+          "names": [
+            "test_solution.py::test_release_wakes_all_contenders_even_if_not_enough"
+          ],
+          "reached": true
+        }
+      },
+      "exploratory": {},
+      "score": 4
+    }
+  ]
+}

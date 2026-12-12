@@ -1,0 +1,56 @@
+from probe import assert_conserved, assert_unchanged
+from snektest import assert_eq, assert_raises, test
+from subject import Conflict, Stockroom
+
+
+@test()
+def test_transfers_conserve_stock_and_receipts_remain_original() -> None:
+    initial = {"a": 10, "b": 3, "c": 7}
+    room = Stockroom(initial)
+    initial["a"] = 100
+    assert_eq(room.count("a"), 10)
+    with assert_conserved(lambda: room.count("a") + room.count("b") + room.count("c")):
+        assert_eq(room.move("one", "a", "b", 4), 7)
+        assert_eq((room.count("a"), room.count("b"), room.count("c")), (6, 7, 7))
+        assert_eq(room.move("two", "b", "c", 2), 9)
+        assert_eq((room.count("a"), room.count("b"), room.count("c")), (6, 5, 9))
+        with assert_unchanged(lambda: (room.count("a"), room.count("b"), room.count("c"))):
+            assert_eq(room.move("one", "a", "b", 4), 7)
+            assert_eq(room.move("two", "b", "c", 2), 9)
+
+
+@test()
+def test_conflicts_preserve_stock_and_original_key() -> None:
+    room = Stockroom({"a": 8, "b": 2, "c": 1})
+    assert_eq(room.move("key", "a", "b", 3), 5)
+    with assert_unchanged(lambda: (room.count("a"), room.count("b"), room.count("c"))):
+        with assert_raises(Conflict):
+            room.move("key", "c", "b", 3)
+        with assert_raises(Conflict):
+            room.move("key", "a", "c", 3)
+        with assert_raises(Conflict):
+            room.move("key", "a", "b", 2)
+        with assert_raises(Conflict):
+            room.move("key", "a", "a", 0)
+        assert_eq(room.move("key", "a", "b", 3), 5)
+    assert_eq(room.move("other", "a", "c", 5), 6)
+    assert_eq((room.count("a"), room.count("b"), room.count("c")), (0, 5, 6))
+
+
+@test()
+def test_rejected_moves_do_not_bind_keys_or_change_stock() -> None:
+    room = Stockroom({"a": 4, "b": 1, "c": 0})
+    with assert_unchanged(lambda: (room.count("a"), room.count("b"), room.count("c"))):
+        with assert_raises(ValueError):
+            room.move("same", "a", "a", 1)
+        with assert_raises(ValueError):
+            room.move("zero", "a", "b", 0)
+        with assert_raises(ValueError):
+            room.move("negative", "a", "b", -1)
+        with assert_raises(ValueError):
+            room.move("short", "a", "b", 5)
+    assert_eq(room.move("same", "a", "b", 1), 2)
+    assert_eq(room.move("zero", "a", "b", 1), 3)
+    assert_eq(room.move("negative", "a", "c", 1), 1)
+    assert_eq(room.move("short", "a", "c", 1), 2)
+    assert_eq((room.count("a"), room.count("b"), room.count("c")), (0, 3, 2))

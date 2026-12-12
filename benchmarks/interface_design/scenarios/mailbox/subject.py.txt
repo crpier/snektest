@@ -1,0 +1,19 @@
+import asyncio
+
+
+class Mailbox:
+    """One message at a time; each put waits for a slot."""
+
+    def __init__(self) -> None:
+        self.attempted = asyncio.Event()
+        self._queue = asyncio.Queue[str](maxsize=1)
+
+    async def put(self, value: str) -> None:
+        self.attempted.set()
+        try:
+            await self._queue.put(value)
+        except asyncio.CancelledError:
+            raise
+
+    async def take(self) -> str:
+        return await self._queue.get()

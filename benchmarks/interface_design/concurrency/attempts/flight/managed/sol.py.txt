@@ -1,0 +1,98 @@
+import asyncio
+
+from probe import test_task
+from snektest import assert_eq, test
+from subject import Cache
+
+
+@test()
+async def test_same_key_shares_result_while_other_key_makes_progress() -> None:
+    cache = Cache()
+    started = asyncio.Event()
+    release = asyncio.Event()
+    primary_calls = 0
+    secondary_calls = 0
+    fallback_calls = 0
+
+    async def compute_primary() -> str:
+        nonlocal primary_calls
+        primary_calls += 1
+        started.set()
+        await release.wait()
+        return "primary value"
+
+    async def compute_secondary() -> str:
+        nonlocal secondary_calls
+        secondary_calls += 1
+        return "secondary value"
+
+    async def fallback() -> str:
+        nonlocal fallback_calls
+        fallback_calls += 1
+        return "unexpected value"
+
+    async with test_task(cache.get("primary", compute_primary)) as leader:
+        await leader.wait_for(started)
+        cache.attempted.clear()
+        async with test_task(cache.get("primary", fallback)) as follower:
+            await follower.wait_for(cache.attempted)
+            follower.assert_pending()
+            async with test_task(cache.get("secondary", compute_secondary)) as other:
+                assert_eq(await other.result(), "secondary value")
+            leader.assert_pending()
+            follower.assert_pending()
+            assert_eq((primary_calls, secondary_calls, fallback_calls), (1, 1, 0))
+
+            release.set()
+            assert_eq(await leader.result(), "primary value")
+            assert_eq(await follower.result(), "primary value")
+
+    async with test_task(cache.get("primary", fallback)) as hit:
+        assert_eq(await hit.result(), "primary value")
+    async with test_task(cache.get("secondary", fallback)) as hit:
+        assert_eq(await hit.result(), "secondary value")
+    assert_eq((primary_calls, secondary_calls, fallback_calls), (1, 1, 0))
+
+
+@test()
+async def test_cancelled_follower_does_not_disrupt_leader_or_replacement() -> None:
+    cache = Cache()
+    started = asyncio.Event()
+    release = asyncio.Event()
+    leader_calls = 0
+    fallback_calls = 0
+
+    async def compute() -> str:
+        nonlocal leader_calls
+        leader_calls += 1
+        started.set()
+        await release.wait()
+        return "shared value"
+
+    async def fallback() -> str:
+        nonlocal fallback_calls
+        fallback_calls += 1
+        return "unexpected value"
+
+    async with test_task(cache.get("key", compute)) as leader:
+        await leader.wait_for(started)
+        cache.attempted.clear()
+        async with test_task(cache.get("key", fallback)) as abandoned:
+            await abandoned.wait_for(cache.attempted)
+            abandoned.assert_pending()
+            await abandoned.cancel()
+        leader.assert_pending()
+
+        cache.attempted.clear()
+        async with test_task(cache.get("key", fallback)) as replacement:
+            await replacement.wait_for(cache.attempted)
+            replacement.assert_pending()
+            leader.assert_pending()
+            assert_eq((leader_calls, fallback_calls), (1, 0))
+            release.set()
+            assert_eq(await replacement.result(), "shared value")
+            assert_eq(await leader.result(), "shared value")
+
+    async with test_task(cache.get("key", fallback)) as hit:
+        assert_eq(await hit.result(), "shared value")
+    assert_eq((leader_calls, fallback_calls), (1, 0))

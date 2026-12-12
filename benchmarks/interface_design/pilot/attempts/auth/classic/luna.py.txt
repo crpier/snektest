@@ -1,0 +1,55 @@
+from typing import Literal
+
+from snektest import Param, assert_eq, test
+
+from subject import Action, Role, authorize
+
+Case = tuple[Role, Action, bool, bool, bool]
+
+CASES: list[Param[Case]] = [
+    Param(value=("admin", "read", False, False, True), name="admin-read-nonowner-active"),
+    Param(value=("admin", "read", True, False, True), name="admin-read-owner-active"),
+    Param(value=("admin", "read", False, True, False), name="admin-read-nonowner-suspended"),
+    Param(value=("admin", "read", True, True, False), name="admin-read-owner-suspended"),
+    Param(value=("admin", "write", False, False, True), name="admin-write-nonowner-active"),
+    Param(value=("admin", "write", True, False, True), name="admin-write-owner-active"),
+    Param(value=("admin", "write", False, True, False), name="admin-write-nonowner-suspended"),
+    Param(value=("admin", "write", True, True, False), name="admin-write-owner-suspended"),
+    Param(value=("admin", "delete", False, False, True), name="admin-delete-nonowner-active"),
+    Param(value=("admin", "delete", True, False, True), name="admin-delete-owner-active"),
+    Param(value=("admin", "delete", False, True, False), name="admin-delete-nonowner-suspended"),
+    Param(value=("admin", "delete", True, True, False), name="admin-delete-owner-suspended"),
+    Param(value=("editor", "read", False, False, True), name="editor-read-nonowner-active"),
+    Param(value=("editor", "read", True, False, True), name="editor-read-owner-active"),
+    Param(value=("editor", "read", False, True, False), name="editor-read-nonowner-suspended"),
+    Param(value=("editor", "read", True, True, False), name="editor-read-owner-suspended"),
+    Param(value=("editor", "write", False, False, True), name="editor-write-nonowner-active"),
+    Param(value=("editor", "write", True, False, True), name="editor-write-owner-active"),
+    Param(value=("editor", "write", False, True, False), name="editor-write-nonowner-suspended"),
+    Param(value=("editor", "write", True, True, False), name="editor-write-owner-suspended"),
+    Param(value=("editor", "delete", False, False, False), name="editor-delete-nonowner-active"),
+    Param(value=("editor", "delete", True, False, True), name="editor-delete-owner-active"),
+    Param(value=("editor", "delete", False, True, False), name="editor-delete-nonowner-suspended"),
+    Param(value=("editor", "delete", True, True, False), name="editor-delete-owner-suspended"),
+    Param(value=("viewer", "read", False, False, True), name="viewer-read-nonowner-active"),
+    Param(value=("viewer", "read", True, False, True), name="viewer-read-owner-active"),
+    Param(value=("viewer", "read", False, True, False), name="viewer-read-nonowner-suspended"),
+    Param(value=("viewer", "read", True, True, False), name="viewer-read-owner-suspended"),
+    Param(value=("viewer", "write", False, False, False), name="viewer-write-nonowner-active"),
+    Param(value=("viewer", "write", True, False, False), name="viewer-write-owner-active"),
+    Param(value=("viewer", "write", False, True, False), name="viewer-write-nonowner-suspended"),
+    Param(value=("viewer", "write", True, True, False), name="viewer-write-owner-suspended"),
+    Param(value=("viewer", "delete", False, False, False), name="viewer-delete-nonowner-active"),
+    Param(value=("viewer", "delete", True, False, False), name="viewer-delete-owner-active"),
+    Param(value=("viewer", "delete", False, True, False), name="viewer-delete-nonowner-suspended"),
+    Param(value=("viewer", "delete", True, True, False), name="viewer-delete-owner-suspended"),
+]
+
+
+@test(CASES)
+def test_authorization(case: Case) -> None:
+    role, action, owner, suspended, expected = case
+    assert_eq(
+        authorize(role, action, owner=owner, suspended=suspended),
+        expected,
+    )

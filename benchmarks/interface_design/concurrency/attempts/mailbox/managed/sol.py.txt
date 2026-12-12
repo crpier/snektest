@@ -1,0 +1,42 @@
+import asyncio
+
+from probe import test_task
+from snektest import assert_eq, test
+from subject import Mailbox
+
+
+@test()
+async def test_full_mailbox_waits_then_delivers_in_order() -> None:
+    mailbox = Mailbox()
+    async with asyncio.timeout(2.0):
+        await mailbox.put("first")
+        mailbox.attempted.clear()
+        async with test_task(mailbox.put("second")) as producer:
+            await producer.wait_for(mailbox.attempted)
+            producer.assert_pending()
+            assert_eq(await mailbox.take(), "first")
+            await producer.result()
+            assert_eq(await mailbox.take(), "second")
+
+
+@test()
+async def test_cancelled_put_leaves_original_message_and_slot_unchanged() -> None:
+    mailbox = Mailbox()
+    async with asyncio.timeout(2.0):
+        await mailbox.put("original")
+        mailbox.attempted.clear()
+        async with test_task(mailbox.put("abandoned")) as abandoned:
+            await abandoned.wait_for(mailbox.attempted)
+            abandoned.assert_pending()
+            await abandoned.cancel()
+
+        mailbox.attempted.clear()
+        async with test_task(mailbox.put("replacement")) as replacement:
+            await replacement.wait_for(mailbox.attempted)
+            replacement.assert_pending()
+            assert_eq(await mailbox.take(), "original")
+            await replacement.result()
+            assert_eq(await mailbox.take(), "replacement")
+
+        await mailbox.put("next")
+        assert_eq(await mailbox.take(), "next")

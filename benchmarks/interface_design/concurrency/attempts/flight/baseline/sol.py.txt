@@ -1,0 +1,122 @@
+import asyncio
+
+from snektest import assert_eq, assert_false, assert_raises, test
+from subject import Cache
+
+
+async def cancel_and_drain(tasks: list[asyncio.Task[str]]) -> None:
+    for task in tasks:
+        if not task.done():
+            task.cancel()
+    async with asyncio.timeout(2):
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+
+@test()
+async def test_same_key_shares_value_while_another_key_progresses() -> None:
+    cache = Cache()
+    started = asyncio.Event()
+    release = asyncio.Event()
+    primary_calls = 0
+    secondary_calls = 0
+    alternate_calls = 0
+    tasks: list[asyncio.Task[str]] = []
+
+    async def compute_primary() -> str:
+        nonlocal primary_calls
+        primary_calls += 1
+        started.set()
+        await release.wait()
+        return "primary value"
+
+    async def compute_secondary() -> str:
+        nonlocal secondary_calls
+        secondary_calls += 1
+        return "secondary value"
+
+    async def compute_alternate() -> str:
+        nonlocal alternate_calls
+        alternate_calls += 1
+        return "unexpected value"
+
+    try:
+        async with asyncio.timeout(2):
+            leader = asyncio.create_task(cache.get("primary", compute_primary))
+            tasks.append(leader)
+            await started.wait()
+
+            cache.attempted.clear()
+            follower = asyncio.create_task(cache.get("primary", compute_alternate))
+            tasks.append(follower)
+            await cache.attempted.wait()
+            assert_false(follower.done())
+
+            assert_eq(await cache.get("secondary", compute_secondary), "secondary value")
+            assert_false(leader.done())
+            assert_false(follower.done())
+            assert_eq(alternate_calls, 0)
+
+            release.set()
+            assert_eq(await leader, "primary value")
+            assert_eq(await follower, "primary value")
+            assert_eq(await cache.get("primary", compute_alternate), "primary value")
+            assert_eq(await cache.get("secondary", compute_alternate), "secondary value")
+            assert_eq(primary_calls, 1)
+            assert_eq(secondary_calls, 1)
+            assert_eq(alternate_calls, 0)
+    finally:
+        await cancel_and_drain(tasks)
+
+
+@test()
+async def test_cancelled_follower_does_not_prevent_a_new_follower_joining() -> None:
+    cache = Cache()
+    started = asyncio.Event()
+    release = asyncio.Event()
+    leader_calls = 0
+    alternate_calls = 0
+    tasks: list[asyncio.Task[str]] = []
+
+    async def compute_leader() -> str:
+        nonlocal leader_calls
+        leader_calls += 1
+        started.set()
+        await release.wait()
+        return "leader value"
+
+    async def compute_alternate() -> str:
+        nonlocal alternate_calls
+        alternate_calls += 1
+        return "unexpected value"
+
+    try:
+        async with asyncio.timeout(2):
+            leader = asyncio.create_task(cache.get("shared", compute_leader))
+            tasks.append(leader)
+            await started.wait()
+
+            cache.attempted.clear()
+            follower = asyncio.create_task(cache.get("shared", compute_alternate))
+            tasks.append(follower)
+            await cache.attempted.wait()
+            assert_false(follower.done())
+            follower.cancel()
+            with assert_raises(asyncio.CancelledError):
+                await follower
+            assert_false(leader.done())
+
+            cache.attempted.clear()
+            replacement = asyncio.create_task(cache.get("shared", compute_alternate))
+            tasks.append(replacement)
+            await cache.attempted.wait()
+            assert_false(replacement.done())
+            assert_eq(alternate_calls, 0)
+
+            release.set()
+            assert_eq(await leader, "leader value")
+            assert_eq(await replacement, "leader value")
+            assert_eq(await cache.get("shared", compute_alternate), "leader value")
+            assert_eq(leader_calls, 1)
+            assert_eq(alternate_calls, 0)
+    finally:
+        await cancel_and_drain(tasks)

@@ -1,0 +1,115 @@
+"""Non-pooled harder faults and second-round diagnostic controls."""
+
+import json
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from controls import control, diagnosis
+from run import PYTHON, catches, clean, invoke, logs, measure, run, status
+from stage import HERE, TEST, assignments, install, replace
+
+
+def witnesses(task):
+    with TemporaryDirectory() as tmp:
+        folder = Path(tmp)
+        install(folder, "helpers")
+        (folder / TEST).write_text((HERE / task / "witness.py.txt").read_text())
+        reference = (HERE / task / "subject.py.txt").read_text()
+        if not clean(run(folder, reference)):
+            raise ValueError(task)
+        for label, old, new in json.loads((HERE / task / "extra.json").read_text()):
+            if reference.count(old) != 1 or not catches(
+                folder, reference, reference.replace(old, new)
+            ).startswith(TEST + "::"):
+                raise ValueError(label)
+
+
+def stress(arm):
+    with TemporaryDirectory() as tmp:
+        folder = Path(tmp)
+        install(folder, arm)
+        source = (HERE / "stress.py.txt").read_text()
+        if arm == "context":
+            source = (
+                source.replace(
+                    "assert 0 < await usage() < unexpected()",
+                    "value = await usage()\n    assert_lt(0, value)\n    assert_lt(value, unexpected())",
+                )
+                .replace(
+                    'assert load() == b"p"*300+b"\\x99", "snapshot"',
+                    'assert_eq(load(), b"p"*300+b"\\x99", msg="snapshot")',
+                )
+                .replace(
+                    'assert load() and load().endswith(b"9")',
+                    'from snektest import assert_true\n    assert_true(load() and load().endswith(b"9"))',
+                )
+            )
+        (folder / TEST).write_text(source)
+        tests = status(folder, TEST)
+        messages = [case["exception"]["message"] for case in tests]
+        if (
+            len(tests) != 3
+            or any(case["status"] != "failed" for case in tests)
+            or "-173" not in messages[0]
+            or not all(term in messages[1] for term in ("snapshot", "0x97", "300"))
+        ):
+            raise RuntimeError(arm, messages)
+        # A non-collected helper imported by a test is outside the experiment's loader.
+        (folder / "support.py").write_text("def check(): assert 1 == 2\n")
+        (folder / TEST).write_text(
+            "from snektest import test\nfrom support import check\n@test()\ndef test_imported(): check()\n"
+        )
+        imported = [
+            status(folder, TEST, optimized=o)[0]["status"] for o in (False, True)
+        ]
+        # Separate defensive control: reject optimized collection before importing any user code.
+        replace(
+            folder / "snektest" / "collection.py",
+            '    with activity("collection"):',
+            """    if not __debug__:
+        raise CollectionError("test collection requires assertions enabled")
+    with activity("collection"):""",
+        )
+        (folder / TEST).write_text(
+            'from pathlib import Path\nPath("started").touch()\n'
+            + (folder / TEST).read_text()
+        )
+        for flags in ([], ["-n", "1"]):
+            rc, out = invoke(
+                folder, folder, [PYTHON, "-O", "-m", "snektest", *flags, TEST]
+            )
+            if (
+                rc != 2
+                or "requires assertions enabled" not in out
+                or (folder / "started").exists()
+            ):
+                raise RuntimeError(rc, out)
+        return {
+            "messages": messages,
+            "imported": imported,
+            "guarded": "refused local and worker before test import",
+        }
+
+
+if __name__ == "__main__":
+    folder = Path(sys.argv[1])
+    for task in ("queue", "catalog"):
+        witnesses(task)
+
+    def save(name, data):
+        (folder / f"{name}.json").write_text(json.dumps(data, indent=2) + "\n")
+
+    arms = ("chain", "context")
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        save("improved", dict(zip(arms, pool.map(logs, arms), strict=True)))
+        save(
+            "additional", diagnosis(folder, "improved.json", "additional-readers.json")
+        )
+        save(
+            "stress",
+            {arm: {"controls": control(arm), "stress": stress(arm)} for arm in arms},
+        )
+        pairs = [(i, arm) for i, (_, _, arm) in enumerate(assignments())]
+        save("extra", list(pool.map(lambda p: measure(p, extra=True), pairs)))

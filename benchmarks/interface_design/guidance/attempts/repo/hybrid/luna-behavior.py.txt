@@ -1,0 +1,73 @@
+from collections.abc import Generator
+
+from subject import Duplicate, Store
+from hybrid import assert_eq, assert_is_none, assert_is_not_none, assert_raises, cases, fixture, test
+
+
+@fixture(scope="session")
+def store() -> Generator[Store]:
+    resource = Store()
+    try:
+        yield resource
+    finally:
+        resource.close()
+
+
+@fixture
+def transaction(store: Store) -> Generator[Store]:
+    store.begin()
+    try:
+        yield store
+    finally:
+        store.rollback()
+
+
+def create_user(store: Store, email: str) -> int:
+    return store.create(email)
+
+
+@cases
+def test_round_trip(email: str, lookup: str) -> None:
+    resource = transaction()
+    user_id = create_user(resource, email)
+    assert_is_not_none(resource.find(lookup))
+    assert_eq(resource.find(lookup), user_id)
+
+
+test_round_trip.case("mixed-case", " Alice@Example.com ", "ALICE@example.COM")
+test_round_trip.case("second-address", "bob@example.org", "BOB@EXAMPLE.ORG")
+test_round_trip.case("third-address", "carol@sample.net", " carol@SAMPLE.NET ")
+
+
+@test
+def test_empty_store_and_missing_lookup() -> None:
+    resource = transaction()
+    assert_is_none(resource.find("nobody@example.com"))
+    user_id = create_user(resource, "known@example.com")
+    assert_eq(resource.find("missing@example.com"), None)
+    assert_eq(resource.find("KNOWN@example.com"), user_id)
+
+
+@test
+def test_duplicate_preserves_original_and_transaction() -> None:
+    resource = transaction()
+    original_id = create_user(transaction, "Person@Example.com")
+    with assert_raises(Duplicate) as caught:
+        create_user(resource, " person@example.COM ")
+
+    assert_eq(str(caught.exception), "email taken")
+    assert_eq(resource.find("PERSON@example.com"), original_id)
+    next_id = create_user(resource, "another@example.com")
+    assert_eq(resource.find("another@example.com"), next_id)
+
+
+@test
+def test_delete_only_requested_user() -> None:
+    resource = transaction()
+    first_id = create_user(resource, "first@example.com")
+    second_id = create_user(resource, "second@example.com")
+
+    resource.delete(first_id)
+
+    assert_is_none(resource.find("first@example.com"))
+    assert_eq(resource.find("SECOND@example.com"), second_id)

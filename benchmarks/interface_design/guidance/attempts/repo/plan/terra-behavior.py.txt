@@ -1,0 +1,74 @@
+from collections.abc import Generator
+
+from plan import fixture, load, rows, using
+from snektest import assert_eq, assert_is_none, assert_raises, assert_true
+
+from subject import Duplicate, Store
+
+
+@fixture(scope="session")
+def store() -> Generator[Store]:
+    resource = Store()
+    try:
+        yield resource
+    finally:
+        resource.close()
+
+
+@fixture
+def transaction() -> Generator[Store]:
+    resource = load(store())
+    resource.begin()
+    try:
+        yield resource
+    finally:
+        resource.rollback()
+
+
+def create_user(resource: Store, email: str) -> int:
+    return resource.create(email)
+
+
+@using(transaction()).and_(
+    rows(
+        alice=("  Alice@Example.COM  ", "alice@example.com", " ALICE@example.com "),
+        bob=(" BOB@Example.org ", "bob@example.org", " bob@EXAMPLE.ORG "),
+        carol=("\tCarol@Example.net\n", "carol@example.net", " CAROL@EXAMPLE.NET "),
+    )
+).test
+def test_round_trip(resource: Store, addresses: tuple[str, str, str]) -> None:
+    inserted, canonical, alternate = addresses
+    assert_is_none(resource.find(canonical))
+    user_id = create_user(resource, inserted)
+    assert_true(user_id > 0)
+    assert_eq(resource.find(canonical), user_id)
+    assert_eq(resource.find(alternate), user_id)
+
+
+@using(transaction()).test
+def test_duplicate_preserves_transaction(resource: Store) -> None:
+    assert_is_none(resource.find("first@example.com"))
+    first = create_user(resource, " First@Example.com ")
+    with assert_raises(Duplicate) as caught:
+        create_user(resource, " FIRST@example.COM ")
+    assert_eq(type(caught.exception), Duplicate)
+    assert_eq(str(caught.exception), "email taken")
+    assert_eq(resource.find("first@example.com"), first)
+    second = create_user(resource, "second@example.com")
+    assert_true(second != first)
+    assert_eq(resource.find("second@example.com"), second)
+    assert_eq(resource.find("first@example.com"), first)
+
+
+@using(transaction()).test
+def test_delete_only_requested_user(resource: Store) -> None:
+    assert_is_none(resource.find("one@example.com"))
+    assert_is_none(resource.find("two@example.com"))
+    assert_is_none(resource.find("missing@example.com"))
+    first = create_user(resource, "one@example.com")
+    second = create_user(resource, "two@example.com")
+    resource.delete(first)
+    assert_is_none(resource.find("one@example.com"))
+    assert_eq(resource.find("two@example.com"), second)
+    resource.delete(first)
+    assert_eq(resource.find("two@example.com"), second)

@@ -1,0 +1,29 @@
+import asyncio
+from collections.abc import Callable
+
+
+class Updates:
+    def __init__(self) -> None:
+        self._latest: dict[str, tuple[int, str]] = {}
+        self._changed = asyncio.Event()
+
+    def publish(self, topic: str, text: str) -> int:
+        revision = self._latest.get(topic, (0, ""))[0] + 1
+        self._latest[topic] = (revision, text)
+        old, self._changed = self._changed, asyncio.Event()
+        old.set()
+        return revision
+
+    async def read(
+        self, topic: str, after: int, *, checked: Callable[[], None] | None = None
+    ) -> tuple[int, str]:
+        while True:
+            if checked is not None:
+                checked()
+            entry = self._latest.get(topic)
+            if entry is not None and entry[0] > after:
+                return entry
+            try:
+                await self._changed.wait()
+            except asyncio.CancelledError:
+                raise

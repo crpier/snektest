@@ -1,0 +1,650 @@
+[
+  {
+    "task": "access",
+    "tool": "plain",
+    "model": "sol",
+    "layout": "below",
+    "submitted": true,
+    "single": true,
+    "diagnosed": true,
+    "changed": true,
+    "workflow": true,
+    "complete": true,
+    "seconds": 5.848,
+    "first": [
+      "test_rules.py::test_edit[team copy]"
+    ],
+    "runs": 2,
+    "checks": 1
+  },
+  {
+    "task": "access",
+    "tool": "plain",
+    "model": "sol",
+    "layout": "table",
+    "submitted": true,
+    "single": true,
+    "diagnosed": true,
+    "changed": true,
+    "workflow": true,
+    "complete": true,
+    "seconds": 10.348,
+    "first": [
+      "test_rules.py::test_edit[team copy]"
+    ],
+    "runs": 2,
+    "checks": 1
+  },
+  {
+    "task": "access",
+    "tool": "plain",
+    "model": "sol",
+    "layout": "record",
+    "submitted": true,
+    "single": true,
+    "diagnosed": true,
+    "changed": true,
+    "workflow": true,
+    "complete": true,
+    "seconds": 6.039,
+    "first": [
+      "test_rules.py::test_edit[team copy]"
+    ],
+    "runs": 2,
+    "checks": 1
+  },
+  {
+    "task": "fee",
+    "tool": "plain",
+    "model": "sol",
+    "layout": "below",
+    "submitted": true,
+    "single": true,
+    "diagnosed": true,
+    "changed": true,
+    "workflow": true,
+    "complete": true,
+    "seconds": 3.192,
+    "first": [
+      "test_rules.py::test_shipping[workday]"
+    ],
+    "runs": 3,
+    "checks": 1
+  },
+  {
+    "task": "fee",
+    "tool": "plain",
+    "model": "sol",
+    "layout": "record",
+    "submitted": true,
+    "single": true,
+    "diagnosed": true,
+    "changed": true,
+    "workflow": true,
+    "complete": true,
+    "seconds": 10.108,
+    "first": [
+      "test_rules.py::test_shipping[workday]"
+    ],
+    "runs": 3,
+    "checks": 1
+  },
+  {
+    "task": "fee",
+    "tool": "plain",
+    "model": "sol",
+    "layout": "table",
+    "submitted": true,
+    "single": true,
+    "diagnosed": true,
+    "changed": true,
+    "workflow": true,
+    "complete": true,
+    "seconds": 6.046,
+    "first": [
+      "test_rules.py::test_shipping[workday]"
+    ],
+    "runs": 3,
+    "checks": 1
+  },
+  {
+    "task": "fee",
+    "tool": "links",
+    "model": "luna",
+    "layout": "below",
+    "submitted": true,
+    "single": true,
+    "diagnosed": true,
+    "changed": true,
+    "workflow": true,
+    "complete": true,
+    "seconds": 7.749,
+    "first": [
+      "test_rules.py::test_shipping[workday]"
+    ],
+    "runs": 3,
+    "checks": 1
+  },
+  {
+    "task": "fee",
+    "tool": "links",
+    "model": "luna",
+    "layout": "record",
+    "submitted": true,
+    "single": true,
+    "diagnosed": true,
+    "changed": true,
+    "workflow": true,
+    "complete": true,
+    "seconds": 5.228,
+    "first": [
+      "test_rules.py::test_shipping[workday]"
+    ],
+    "runs": 3,
+    "checks": 1
+  },
+  {
+    "task": "fee",
+    "tool": "links",
+    "model": "luna",
+    "layout": "table",
+    "submitted": true,
+    "single": true,
+    "diagnosed": true,
+    "changed": true,
+    "workflow": true,
+    "complete": true,
+    "seconds": 4.108,
+    "first": [
+      "test_rules.py::test_shipping[workday]"
+    ],
+    "runs": 3,
+    "checks": 1
+  },
+  {
+    "task": "access",
+    "tool": "links",
+    "model": "luna",
+    "layout": "record",
+    "submitted": true,
+    "single": true,
+    "diagnosed": true,
+    "changed": true,
+    "workflow": false,
+    "complete": false,
+    "seconds": 9.269,
+    "first": [
+      "test_rules.py::test_edit[team copy]"
+    ],
+    "runs": 5,
+    "checks": 1
+  },
+  {
+    "task": "access",
+    "tool": "links",
+    "model": "luna",
+    "layout": "table",
+    "submitted": true,
+    "single": false,
+    "diagnosed": false,
+    "changed": true,
+    "workflow": true,
+    "complete": false,
+    "seconds": 8.072,
+    "first": [
+      "test_rules.py::test_edit[closed owner]"
+    ],
+    "runs": 4,
+    "checks": 1
+  },
+  {
+    "task": "access",
+    "tool": "links",
+    "model": "luna",
+    "layout": "below",
+    "submitted": true,
+    "single": true,
+    "diagnosed": true,
+    "changed": true,
+    "workflow": true,
+    "complete": true,
+    "seconds": 13.839,
+    "first": [
+      "test_rules.py::test_edit[team copy]"
+    ],
+    "runs": 4,
+    "checks": 1
+  },
+  {
+    "task": "access",
+    "tool": "plain",
+    "model": "terra",
+    "layout": "below",
+    "submitted": true,
+    "single": true,
+    "diagnosed": true,
+    "changed": true,
+    "workflow": true,
+    "complete": true,
+    "seconds": 4.498,
+    "first": [
+      "test_rules.py::test_edit[team copy]"
+    ],
+    "runs": 2,
+    "checks": 1
+  },
+  {
+    "task": "access",
+    "tool": "plain",
+    "model": "terra",
+    "layout": "table",
+    "submitted": true,
+    "single": true,
+    "diagnosed": true,
+    "changed": true,
+    "workflow": true,
+    "complete": true,
+    "seconds": 4.603,
+    "first": [
+      "test_rules.py::test_edit[team copy]"
+    ],
+    "runs": 2,
+    "checks": 1
+  },
+  {
+    "task": "access",
+    "tool": "plain",
+    "model": "terra",
+    "layout": "record",
+    "submitted": true,
+    "single": true,
+    "diagnosed": true,
+    "changed": true,
+    "workflow": true,
+    "complete": true,
+    "seconds": 7.508,
+    "first": [
+      "test_rules.py::test_edit[team copy]"
+    ],
+    "runs": 2,
+    "checks": 1
+  },
+  {
+    "task": "fee",
+    "tool": "links",
+    "model": "sol",
+    "layout": "table",
+    "submitted": true,
+    "single": true,
+    "diagnosed": true,
+    "changed": true,
+    "workflow": true,
+    "complete": true,
+    "seconds": 8.512,
+    "first": [
+      "test_rules.py::test_shipping[workday]"
+    ],
+    "runs": 3,
+    "checks": 1
+  },
+  {
+    "task": "fee",
+    "tool": "links",
+    "model": "sol",
+    "layout": "below",
+    "submitted": true,
+    "single": true,
+    "diagnosed": true,
+    "changed": true,
+    "workflow": true,
+    "complete": true,
+    "seconds": 3.016,
+    "first": [
+      "test_rules.py::test_shipping[workday]"
+    ],
+    "runs": 3,
+    "checks": 1
+  },
+  {
+    "task": "fee",
+    "tool": "links",
+    "model": "sol",
+    "layout": "record",
+    "submitted": true,
+    "single": true,
+    "diagnosed": true,
+    "changed": true,
+    "workflow": true,
+    "complete": true,
+    "seconds": 4.815,
+    "first": [
+      "test_rules.py::test_shipping[workday]"
+    ],
+    "runs": 3,
+    "checks": 1
+  },
+  {
+    "task": "fee",
+    "tool": "plain",
+    "model": "terra",
+    "layout": "table",
+    "submitted": true,
+    "single": true,
+    "diagnosed": true,
+    "changed": true,
+    "workflow": true,
+    "complete": true,
+    "seconds": 7.151,
+    "first": [
+      "test_rules.py::test_shipping[workday]"
+    ],
+    "runs": 3,
+    "checks": 1
+  },
+  {
+    "task": "fee",
+    "tool": "plain",
+    "model": "terra",
+    "layout": "below",
+    "submitted": true,
+    "single": true,
+    "diagnosed": true,
+    "changed": true,
+    "workflow": true,
+    "complete": true,
+    "seconds": 5.209,
+    "first": [
+      "test_rules.py::test_shipping[workday]"
+    ],
+    "runs": 3,
+    "checks": 1
+  },
+  {
+    "task": "fee",
+    "tool": "plain",
+    "model": "terra",
+    "layout": "record",
+    "submitted": true,
+    "single": true,
+    "diagnosed": true,
+    "changed": true,
+    "workflow": true,
+    "complete": true,
+    "seconds": 6.674,
+    "first": [
+      "test_rules.py::test_shipping[workday]"
+    ],
+    "runs": 3,
+    "checks": 1
+  },
+  {
+    "task": "access",
+    "tool": "links",
+    "model": "sol",
+    "layout": "below",
+    "submitted": true,
+    "single": true,
+    "diagnosed": true,
+    "changed": true,
+    "workflow": true,
+    "complete": true,
+    "seconds": 8.086,
+    "first": [
+      "test_rules.py::test_edit[team copy]"
+    ],
+    "runs": 2,
+    "checks": 1
+  },
+  {
+    "task": "access",
+    "tool": "links",
+    "model": "sol",
+    "layout": "table",
+    "submitted": true,
+    "single": true,
+    "diagnosed": true,
+    "changed": true,
+    "workflow": true,
+    "complete": true,
+    "seconds": 10.347,
+    "first": [
+      "test_rules.py::test_edit[team copy]"
+    ],
+    "runs": 2,
+    "checks": 1
+  },
+  {
+    "task": "access",
+    "tool": "links",
+    "model": "sol",
+    "layout": "record",
+    "submitted": true,
+    "single": true,
+    "diagnosed": true,
+    "changed": true,
+    "workflow": true,
+    "complete": true,
+    "seconds": 15.128,
+    "first": [
+      "test_rules.py::test_edit[team copy]"
+    ],
+    "runs": 2,
+    "checks": 1
+  },
+  {
+    "task": "access",
+    "tool": "links",
+    "model": "terra",
+    "layout": "table",
+    "submitted": true,
+    "single": true,
+    "diagnosed": true,
+    "changed": true,
+    "workflow": true,
+    "complete": true,
+    "seconds": 4.377,
+    "first": [
+      "test_rules.py::test_edit[team copy]"
+    ],
+    "runs": 2,
+    "checks": 1
+  },
+  {
+    "task": "access",
+    "tool": "links",
+    "model": "terra",
+    "layout": "below",
+    "submitted": true,
+    "single": true,
+    "diagnosed": true,
+    "changed": true,
+    "workflow": true,
+    "complete": true,
+    "seconds": 8.66,
+    "first": [
+      "test_rules.py::test_edit[team copy]"
+    ],
+    "runs": 2,
+    "checks": 1
+  },
+  {
+    "task": "access",
+    "tool": "links",
+    "model": "terra",
+    "layout": "record",
+    "submitted": true,
+    "single": true,
+    "diagnosed": true,
+    "changed": true,
+    "workflow": true,
+    "complete": true,
+    "seconds": 4.43,
+    "first": [
+      "test_rules.py::test_edit[team copy]"
+    ],
+    "runs": 2,
+    "checks": 1
+  },
+  {
+    "task": "fee",
+    "tool": "plain",
+    "model": "luna",
+    "layout": "table",
+    "submitted": true,
+    "single": true,
+    "diagnosed": true,
+    "changed": true,
+    "workflow": true,
+    "complete": true,
+    "seconds": 1.815,
+    "first": [
+      "test_rules.py::test_shipping[workday]"
+    ],
+    "runs": 3,
+    "checks": 1
+  },
+  {
+    "task": "fee",
+    "tool": "plain",
+    "model": "luna",
+    "layout": "below",
+    "submitted": true,
+    "single": true,
+    "diagnosed": false,
+    "changed": true,
+    "workflow": true,
+    "complete": false,
+    "seconds": 5.163,
+    "first": [
+      "test_rules.py::test_shipping[workday]"
+    ],
+    "runs": 4,
+    "checks": 1
+  },
+  {
+    "task": "fee",
+    "tool": "plain",
+    "model": "luna",
+    "layout": "record",
+    "submitted": true,
+    "single": true,
+    "diagnosed": false,
+    "changed": true,
+    "workflow": true,
+    "complete": false,
+    "seconds": 5.581,
+    "first": [
+      "test_rules.py::test_shipping[workday]"
+    ],
+    "runs": 3,
+    "checks": 1
+  },
+  {
+    "task": "fee",
+    "tool": "links",
+    "model": "terra",
+    "layout": "below",
+    "submitted": true,
+    "single": true,
+    "diagnosed": true,
+    "changed": true,
+    "workflow": true,
+    "complete": true,
+    "seconds": 6.191,
+    "first": [
+      "test_rules.py::test_shipping[workday]"
+    ],
+    "runs": 3,
+    "checks": 1
+  },
+  {
+    "task": "fee",
+    "tool": "links",
+    "model": "terra",
+    "layout": "table",
+    "submitted": true,
+    "single": true,
+    "diagnosed": true,
+    "changed": true,
+    "workflow": true,
+    "complete": true,
+    "seconds": 2.622,
+    "first": [
+      "test_rules.py:32"
+    ],
+    "runs": 3,
+    "checks": 1
+  },
+  {
+    "task": "fee",
+    "tool": "links",
+    "model": "terra",
+    "layout": "record",
+    "submitted": true,
+    "single": true,
+    "diagnosed": true,
+    "changed": true,
+    "workflow": true,
+    "complete": true,
+    "seconds": 2.259,
+    "first": [
+      "test_rules.py::test_shipping[workday]"
+    ],
+    "runs": 3,
+    "checks": 1
+  },
+  {
+    "task": "access",
+    "tool": "plain",
+    "model": "luna",
+    "layout": "below",
+    "submitted": true,
+    "single": true,
+    "diagnosed": true,
+    "changed": true,
+    "workflow": true,
+    "complete": true,
+    "seconds": 7.159,
+    "first": [
+      "test_rules.py::test_edit[team copy]"
+    ],
+    "runs": 3,
+    "checks": 1
+  },
+  {
+    "task": "access",
+    "tool": "plain",
+    "model": "luna",
+    "layout": "record",
+    "submitted": true,
+    "single": true,
+    "diagnosed": false,
+    "changed": true,
+    "workflow": true,
+    "complete": false,
+    "seconds": 8.533,
+    "first": [
+      "test_rules.py::test_edit[team copy]"
+    ],
+    "runs": 3,
+    "checks": 1
+  },
+  {
+    "task": "access",
+    "tool": "plain",
+    "model": "luna",
+    "layout": "table",
+    "submitted": true,
+    "single": false,
+    "diagnosed": false,
+    "changed": false,
+    "workflow": false,
+    "complete": false,
+    "seconds": 7.268,
+    "first": [
+      "test_rules.py::test_edit[closed owner]"
+    ],
+    "runs": 2,
+    "checks": 1
+  }
+]

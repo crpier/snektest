@@ -1,0 +1,72 @@
+[
+  [
+    "unrelated",
+    "False",
+    "assert count == text",
+    "assert_eq(count, text)",
+    "expect(count).equals(text)"
+  ],
+  [
+    "argument-ordering",
+    "False",
+    "assert count < text",
+    "assert_lt(count, text)",
+    "expect(count).less_than(text)"
+  ],
+  [
+    "forgotten-await",
+    "False",
+    "assert answer() == count",
+    "assert_eq(answer(), count)",
+    "expect(answer()).equals(count)"
+  ],
+  [
+    "membership",
+    "False",
+    "assert text in count",
+    "assert_in(text, count)",
+    "expect(count).contains(text)"
+  ],
+  [
+    "none-narrow",
+    "True",
+    "assert maybe is not None\nassert_type(maybe, str)",
+    "assert_type(assert_is_not_none(maybe), str)",
+    "assert_type(expect(maybe).not_none(), str)"
+  ],
+  [
+    "type-narrow",
+    "True",
+    "assert isinstance(unknown, str)\nassert_type(unknown, str)",
+    "assert_type(assert_isinstance(unknown, str), str)",
+    "assert_type(expect(unknown).instance_of(str), str)"
+  ],
+  [
+    "second-branch",
+    "True",
+    "assert isinstance(union, str)\nassert_type(union, str)",
+    "assert_type(assert_isinstance(union, str), str)",
+    "assert_type(expect(union).instance_of(str), str)"
+  ],
+  [
+    "heterogeneous",
+    "True",
+    "assert count == ratio",
+    "assert_eq(count, ratio)",
+    "expect(count).equals(ratio)"
+  ],
+  [
+    "binary",
+    "True",
+    "assert blob == view",
+    "assert_eq(blob, view)",
+    "expect(blob).equals(view)"
+  ],
+  [
+    "awaited",
+    "True",
+    "assert await answer() == count",
+    "assert_eq(await answer(), count)",
+    "expect(await answer()).equals(count)"
+  ]
+]

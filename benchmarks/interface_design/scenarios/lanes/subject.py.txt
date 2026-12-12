@@ -1,0 +1,40 @@
+import asyncio
+from collections.abc import Callable
+
+
+class Lanes:
+    def __init__(self, capacities: dict[str, int]) -> None:
+        self._available = capacities.copy()
+        self._changed = {lane: asyncio.Event() for lane in capacities}
+        self._tickets: dict[int, tuple[str, int]] = {}
+        self._next = 1
+
+    def available(self, lane: str) -> int:
+        return self._available[lane]
+
+    def occupied(self, lane: str) -> int:
+        return sum(n for name, n in self._tickets.values() if name == lane)
+
+    async def reserve(
+        self, lane: str, units: int, *, checked: Callable[[], None] | None = None
+    ) -> int:
+        while True:
+            if checked is not None:
+                checked()
+            if self._available[lane] >= units:
+                break
+            try:
+                await self._changed[lane].wait()
+            except asyncio.CancelledError:
+                raise
+        ticket = self._next
+        self._next += 1
+        self._available[lane] -= units
+        self._tickets[ticket] = lane, units
+        return ticket
+
+    def release(self, ticket: int) -> None:
+        lane, units = self._tickets.pop(ticket)
+        self._available[lane] += units
+        old, self._changed[lane] = self._changed[lane], asyncio.Event()
+        old.set()

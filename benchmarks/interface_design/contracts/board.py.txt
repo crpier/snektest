@@ -1,0 +1,21 @@
+from snektest import assert_eq, assert_raises, test
+
+
+class Board:
+    def __init__(self) -> None:
+        self.red = 3
+        self.blue = 2
+
+    def score(self) -> tuple[int, int]:
+        return self.red, self.blue
+
+    def illegal_move(self) -> None:
+        raise ValueError("outside board")
+
+    def swap_colors(self) -> None:
+        self.red, self.blue = self.blue, self.red
+
+
+@test()
+def test_board() -> None:
+    board = Board()

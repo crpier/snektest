@@ -1,0 +1,13 @@
+{
+  "job": [
+    "catalog",
+    "terra",
+    "helpers"
+  ],
+  "checks": [
+    {
+      "source": "from snektest import assert_eq, assert_in, assert_is, assert_is_none, assert_is_not_none, assert_isinstance, assert_raises, test\n\nfrom subject import Catalog, Item\n\n\n@test()\ndef test_find_and_catalog_independence() -> None:\n    catalog = Catalog()\n    other = Catalog()\n    item = Item(sku=\"  aBc  \", cents=101, labels=(\"sale\", \"food\"))\n    catalog.add(item)\n    found = assert_is_not_none(catalog.find(\"  AbC  \"))\n    assert_is(found, item)\n    assert_eq(found.sku, \"  aBc  \")\n    assert_eq(found.cents, 101)\n    assert_in(\"sale\", found.labels)\n    assert_is_none(catalog.find(\"missing\"))\n    assert_is_none(other.find(\"abc\"))\n    replacement = Item(sku=\"abc\", cents=77, labels=())\n    catalog.add(replacement)\n    assert_is(catalog.find(\"ABC\"), replacement)\n\n\n@test()\ndef test_quote_totals_and_discount() -> None:\n    catalog = Catalog()\n    catalog.add(Item(sku=\"sale\", cents=101, labels=(\"sale\",)))\n    catalog.add(Item(sku=\"regular\", cents=101, labels=()))\n    one = assert_isinstance(catalog.quote(\" SALE \", 1), int)\n    assert_is(type(one), int)\n    assert_eq(one, 101)\n    assert_eq(one + 1, 102)\n    assert_eq(catalog.quote(\"sale\", 2), 202)\n    assert_eq(catalog.quote(\"sale\", 3), 272)\n    assert_eq(catalog.quote(\"sale\", 4), 363)\n    assert_eq(catalog.quote(\"regular\", 3), 303)\n    missing = assert_isinstance(catalog.quote(\"missing\", 3), str)\n    assert_is(type(missing), str)\n    assert_eq(missing, \"unavailable\")\n\n\n@test()\ndef test_invalid_quantity() -> None:\n    catalog = Catalog()\n    with assert_raises(ValueError) as caught:\n        catalog.quote(\"missing\", 0)\n    assert_eq(str(caught.exception), \"invalid quantity: 0\")\n",
+      "exit": "0 0"
+    }
+  ]
+}

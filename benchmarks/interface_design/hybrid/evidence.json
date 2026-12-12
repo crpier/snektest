@@ -1,0 +1,2347 @@
+{
+  "controls": {
+    "meaningful": 36,
+    "vacuous": 0
+  },
+  "suites": [
+    {
+      "task": "auth",
+      "framework": "classic",
+      "model": "sol",
+      "reference": "pass",
+      "checks": {
+        "invert": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_authorize[admin-delete-active-non-owner]",
+            "test_solution.py::test_authorize[admin-delete-active-owner]",
+            "test_solution.py::test_authorize[admin-delete-suspended-non-owner]",
+            "test_solution.py::test_authorize[admin-delete-suspended-owner]",
+            "test_solution.py::test_authorize[admin-read-active-non-owner]",
+            "test_solution.py::test_authorize[admin-read-active-owner]",
+            "test_solution.py::test_authorize[admin-read-suspended-non-owner]",
+            "test_solution.py::test_authorize[admin-read-suspended-owner]",
+            "test_solution.py::test_authorize[admin-write-active-non-owner]",
+            "test_solution.py::test_authorize[admin-write-active-owner]",
+            "test_solution.py::test_authorize[admin-write-suspended-non-owner]",
+            "test_solution.py::test_authorize[admin-write-suspended-owner]",
+            "test_solution.py::test_authorize[editor-delete-active-non-owner]",
+            "test_solution.py::test_authorize[editor-delete-active-owner]",
+            "test_solution.py::test_authorize[editor-delete-suspended-non-owner]",
+            "test_solution.py::test_authorize[editor-delete-suspended-owner]",
+            "test_solution.py::test_authorize[editor-read-active-non-owner]",
+            "test_solution.py::test_authorize[editor-read-active-owner]",
+            "test_solution.py::test_authorize[editor-read-suspended-non-owner]",
+            "test_solution.py::test_authorize[editor-read-suspended-owner]",
+            "test_solution.py::test_authorize[editor-write-active-non-owner]",
+            "test_solution.py::test_authorize[editor-write-active-owner]",
+            "test_solution.py::test_authorize[editor-write-suspended-non-owner]",
+            "test_solution.py::test_authorize[editor-write-suspended-owner]",
+            "test_solution.py::test_authorize[viewer-delete-active-non-owner]",
+            "test_solution.py::test_authorize[viewer-delete-active-owner]",
+            "test_solution.py::test_authorize[viewer-delete-suspended-non-owner]",
+            "test_solution.py::test_authorize[viewer-delete-suspended-owner]",
+            "test_solution.py::test_authorize[viewer-read-active-non-owner]",
+            "test_solution.py::test_authorize[viewer-read-active-owner]",
+            "test_solution.py::test_authorize[viewer-read-suspended-non-owner]",
+            "test_solution.py::test_authorize[viewer-read-suspended-owner]",
+            "test_solution.py::test_authorize[viewer-write-active-non-owner]",
+            "test_solution.py::test_authorize[viewer-write-active-owner]",
+            "test_solution.py::test_authorize[viewer-write-suspended-non-owner]",
+            "test_solution.py::test_authorize[viewer-write-suspended-owner]"
+          ],
+          "isolated": "test_solution.py::test_authorize[admin-delete-active-non-owner]"
+        }
+      }
+    },
+    {
+      "task": "auth",
+      "framework": "classic",
+      "model": "luna",
+      "reference": "pass",
+      "checks": {
+        "invert": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_authorization[admin-delete-nonowner-active]",
+            "test_solution.py::test_authorization[admin-delete-nonowner-suspended]",
+            "test_solution.py::test_authorization[admin-delete-owner-active]",
+            "test_solution.py::test_authorization[admin-delete-owner-suspended]",
+            "test_solution.py::test_authorization[admin-read-nonowner-active]",
+            "test_solution.py::test_authorization[admin-read-nonowner-suspended]",
+            "test_solution.py::test_authorization[admin-read-owner-active]",
+            "test_solution.py::test_authorization[admin-read-owner-suspended]",
+            "test_solution.py::test_authorization[admin-write-nonowner-active]",
+            "test_solution.py::test_authorization[admin-write-nonowner-suspended]",
+            "test_solution.py::test_authorization[admin-write-owner-active]",
+            "test_solution.py::test_authorization[admin-write-owner-suspended]",
+            "test_solution.py::test_authorization[editor-delete-nonowner-active]",
+            "test_solution.py::test_authorization[editor-delete-nonowner-suspended]",
+            "test_solution.py::test_authorization[editor-delete-owner-active]",
+            "test_solution.py::test_authorization[editor-delete-owner-suspended]",
+            "test_solution.py::test_authorization[editor-read-nonowner-active]",
+            "test_solution.py::test_authorization[editor-read-nonowner-suspended]",
+            "test_solution.py::test_authorization[editor-read-owner-active]",
+            "test_solution.py::test_authorization[editor-read-owner-suspended]",
+            "test_solution.py::test_authorization[editor-write-nonowner-active]",
+            "test_solution.py::test_authorization[editor-write-nonowner-suspended]",
+            "test_solution.py::test_authorization[editor-write-owner-active]",
+            "test_solution.py::test_authorization[editor-write-owner-suspended]",
+            "test_solution.py::test_authorization[viewer-delete-nonowner-active]",
+            "test_solution.py::test_authorization[viewer-delete-nonowner-suspended]",
+            "test_solution.py::test_authorization[viewer-delete-owner-active]",
+            "test_solution.py::test_authorization[viewer-delete-owner-suspended]",
+            "test_solution.py::test_authorization[viewer-read-nonowner-active]",
+            "test_solution.py::test_authorization[viewer-read-nonowner-suspended]",
+            "test_solution.py::test_authorization[viewer-read-owner-active]",
+            "test_solution.py::test_authorization[viewer-read-owner-suspended]",
+            "test_solution.py::test_authorization[viewer-write-nonowner-active]",
+            "test_solution.py::test_authorization[viewer-write-nonowner-suspended]",
+            "test_solution.py::test_authorization[viewer-write-owner-active]",
+            "test_solution.py::test_authorization[viewer-write-owner-suspended]"
+          ],
+          "isolated": "test_solution.py::test_authorization[admin-delete-nonowner-active]"
+        }
+      }
+    },
+    {
+      "task": "auth",
+      "framework": "classic",
+      "model": "terra",
+      "reference": "pass",
+      "checks": {
+        "invert": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_authorize[admin-delete-nonowner-active]",
+            "test_solution.py::test_authorize[admin-delete-nonowner-suspended]",
+            "test_solution.py::test_authorize[admin-delete-owner-active]",
+            "test_solution.py::test_authorize[admin-delete-owner-suspended]",
+            "test_solution.py::test_authorize[admin-read-nonowner-active]",
+            "test_solution.py::test_authorize[admin-read-nonowner-suspended]",
+            "test_solution.py::test_authorize[admin-read-owner-active]",
+            "test_solution.py::test_authorize[admin-read-owner-suspended]",
+            "test_solution.py::test_authorize[admin-write-nonowner-active]",
+            "test_solution.py::test_authorize[admin-write-nonowner-suspended]",
+            "test_solution.py::test_authorize[admin-write-owner-active]",
+            "test_solution.py::test_authorize[admin-write-owner-suspended]",
+            "test_solution.py::test_authorize[editor-delete-nonowner-active]",
+            "test_solution.py::test_authorize[editor-delete-nonowner-suspended]",
+            "test_solution.py::test_authorize[editor-delete-owner-active]",
+            "test_solution.py::test_authorize[editor-delete-owner-suspended]",
+            "test_solution.py::test_authorize[editor-read-nonowner-active]",
+            "test_solution.py::test_authorize[editor-read-nonowner-suspended]",
+            "test_solution.py::test_authorize[editor-read-owner-active]",
+            "test_solution.py::test_authorize[editor-read-owner-suspended]",
+            "test_solution.py::test_authorize[editor-write-nonowner-active]",
+            "test_solution.py::test_authorize[editor-write-nonowner-suspended]",
+            "test_solution.py::test_authorize[editor-write-owner-active]",
+            "test_solution.py::test_authorize[editor-write-owner-suspended]",
+            "test_solution.py::test_authorize[viewer-delete-nonowner-active]",
+            "test_solution.py::test_authorize[viewer-delete-nonowner-suspended]",
+            "test_solution.py::test_authorize[viewer-delete-owner-active]",
+            "test_solution.py::test_authorize[viewer-delete-owner-suspended]",
+            "test_solution.py::test_authorize[viewer-read-nonowner-active]",
+            "test_solution.py::test_authorize[viewer-read-nonowner-suspended]",
+            "test_solution.py::test_authorize[viewer-read-owner-active]",
+            "test_solution.py::test_authorize[viewer-read-owner-suspended]",
+            "test_solution.py::test_authorize[viewer-write-nonowner-active]",
+            "test_solution.py::test_authorize[viewer-write-nonowner-suspended]",
+            "test_solution.py::test_authorize[viewer-write-owner-active]",
+            "test_solution.py::test_authorize[viewer-write-owner-suspended]"
+          ],
+          "isolated": "test_solution.py::test_authorize[admin-delete-nonowner-active]"
+        }
+      }
+    },
+    {
+      "task": "auth",
+      "framework": "pytest",
+      "model": "sol",
+      "reference": "pass",
+      "checks": {
+        "invert": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_authorize[active-non-owner-admin-delete]",
+            "test_solution.py::test_authorize[active-non-owner-admin-read]",
+            "test_solution.py::test_authorize[active-non-owner-admin-write]",
+            "test_solution.py::test_authorize[active-non-owner-editor-delete]",
+            "test_solution.py::test_authorize[active-non-owner-editor-read]",
+            "test_solution.py::test_authorize[active-non-owner-editor-write]",
+            "test_solution.py::test_authorize[active-non-owner-viewer-delete]",
+            "test_solution.py::test_authorize[active-non-owner-viewer-read]",
+            "test_solution.py::test_authorize[active-non-owner-viewer-write]",
+            "test_solution.py::test_authorize[active-owner-admin-delete]",
+            "test_solution.py::test_authorize[active-owner-admin-read]",
+            "test_solution.py::test_authorize[active-owner-admin-write]",
+            "test_solution.py::test_authorize[active-owner-editor-delete]",
+            "test_solution.py::test_authorize[active-owner-editor-read]",
+            "test_solution.py::test_authorize[active-owner-editor-write]",
+            "test_solution.py::test_authorize[active-owner-viewer-delete]",
+            "test_solution.py::test_authorize[active-owner-viewer-read]",
+            "test_solution.py::test_authorize[active-owner-viewer-write]",
+            "test_solution.py::test_authorize[suspended-non-owner-admin-delete]",
+            "test_solution.py::test_authorize[suspended-non-owner-admin-read]",
+            "test_solution.py::test_authorize[suspended-non-owner-admin-write]",
+            "test_solution.py::test_authorize[suspended-non-owner-editor-delete]",
+            "test_solution.py::test_authorize[suspended-non-owner-editor-read]",
+            "test_solution.py::test_authorize[suspended-non-owner-editor-write]",
+            "test_solution.py::test_authorize[suspended-non-owner-viewer-delete]",
+            "test_solution.py::test_authorize[suspended-non-owner-viewer-read]",
+            "test_solution.py::test_authorize[suspended-non-owner-viewer-write]",
+            "test_solution.py::test_authorize[suspended-owner-admin-delete]",
+            "test_solution.py::test_authorize[suspended-owner-admin-read]",
+            "test_solution.py::test_authorize[suspended-owner-admin-write]",
+            "test_solution.py::test_authorize[suspended-owner-editor-delete]",
+            "test_solution.py::test_authorize[suspended-owner-editor-read]",
+            "test_solution.py::test_authorize[suspended-owner-editor-write]",
+            "test_solution.py::test_authorize[suspended-owner-viewer-delete]",
+            "test_solution.py::test_authorize[suspended-owner-viewer-read]",
+            "test_solution.py::test_authorize[suspended-owner-viewer-write]"
+          ],
+          "isolated": "test_solution.py::test_authorize[active-non-owner-admin-delete]"
+        }
+      }
+    },
+    {
+      "task": "auth",
+      "framework": "pytest",
+      "model": "luna",
+      "reference": "pass",
+      "checks": {
+        "invert": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_authorize[admin-delete-owner-False-suspended-False]",
+            "test_solution.py::test_authorize[admin-delete-owner-False-suspended-True]",
+            "test_solution.py::test_authorize[admin-delete-owner-True-suspended-False]",
+            "test_solution.py::test_authorize[admin-delete-owner-True-suspended-True]",
+            "test_solution.py::test_authorize[admin-read-owner-False-suspended-False]",
+            "test_solution.py::test_authorize[admin-read-owner-False-suspended-True]",
+            "test_solution.py::test_authorize[admin-read-owner-True-suspended-False]",
+            "test_solution.py::test_authorize[admin-read-owner-True-suspended-True]",
+            "test_solution.py::test_authorize[admin-write-owner-False-suspended-False]",
+            "test_solution.py::test_authorize[admin-write-owner-False-suspended-True]",
+            "test_solution.py::test_authorize[admin-write-owner-True-suspended-False]",
+            "test_solution.py::test_authorize[admin-write-owner-True-suspended-True]",
+            "test_solution.py::test_authorize[editor-delete-owner-False-suspended-False]",
+            "test_solution.py::test_authorize[editor-delete-owner-False-suspended-True]",
+            "test_solution.py::test_authorize[editor-delete-owner-True-suspended-False]",
+            "test_solution.py::test_authorize[editor-delete-owner-True-suspended-True]",
+            "test_solution.py::test_authorize[editor-read-owner-False-suspended-False]",
+            "test_solution.py::test_authorize[editor-read-owner-False-suspended-True]",
+            "test_solution.py::test_authorize[editor-read-owner-True-suspended-False]",
+            "test_solution.py::test_authorize[editor-read-owner-True-suspended-True]",
+            "test_solution.py::test_authorize[editor-write-owner-False-suspended-False]",
+            "test_solution.py::test_authorize[editor-write-owner-False-suspended-True]",
+            "test_solution.py::test_authorize[editor-write-owner-True-suspended-False]",
+            "test_solution.py::test_authorize[editor-write-owner-True-suspended-True]",
+            "test_solution.py::test_authorize[viewer-delete-owner-False-suspended-False]",
+            "test_solution.py::test_authorize[viewer-delete-owner-False-suspended-True]",
+            "test_solution.py::test_authorize[viewer-delete-owner-True-suspended-False]",
+            "test_solution.py::test_authorize[viewer-delete-owner-True-suspended-True]",
+            "test_solution.py::test_authorize[viewer-read-owner-False-suspended-False]",
+            "test_solution.py::test_authorize[viewer-read-owner-False-suspended-True]",
+            "test_solution.py::test_authorize[viewer-read-owner-True-suspended-False]",
+            "test_solution.py::test_authorize[viewer-read-owner-True-suspended-True]",
+            "test_solution.py::test_authorize[viewer-write-owner-False-suspended-False]",
+            "test_solution.py::test_authorize[viewer-write-owner-False-suspended-True]",
+            "test_solution.py::test_authorize[viewer-write-owner-True-suspended-False]",
+            "test_solution.py::test_authorize[viewer-write-owner-True-suspended-True]"
+          ],
+          "isolated": "test_solution.py::test_authorize[admin-delete-owner-False-suspended-False]"
+        }
+      }
+    },
+    {
+      "task": "auth",
+      "framework": "pytest",
+      "model": "terra",
+      "reference": "pass",
+      "checks": {
+        "invert": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_authorize[admin-delete-not-owner-active]",
+            "test_solution.py::test_authorize[admin-delete-not-owner-suspended]",
+            "test_solution.py::test_authorize[admin-delete-owner-active]",
+            "test_solution.py::test_authorize[admin-delete-owner-suspended]",
+            "test_solution.py::test_authorize[admin-read-not-owner-active]",
+            "test_solution.py::test_authorize[admin-read-not-owner-suspended]",
+            "test_solution.py::test_authorize[admin-read-owner-active]",
+            "test_solution.py::test_authorize[admin-read-owner-suspended]",
+            "test_solution.py::test_authorize[admin-write-not-owner-active]",
+            "test_solution.py::test_authorize[admin-write-not-owner-suspended]",
+            "test_solution.py::test_authorize[admin-write-owner-active]",
+            "test_solution.py::test_authorize[admin-write-owner-suspended]",
+            "test_solution.py::test_authorize[editor-delete-not-owner-active]",
+            "test_solution.py::test_authorize[editor-delete-not-owner-suspended]",
+            "test_solution.py::test_authorize[editor-delete-owner-active]",
+            "test_solution.py::test_authorize[editor-delete-owner-suspended]",
+            "test_solution.py::test_authorize[editor-read-not-owner-active]",
+            "test_solution.py::test_authorize[editor-read-not-owner-suspended]",
+            "test_solution.py::test_authorize[editor-read-owner-active]",
+            "test_solution.py::test_authorize[editor-read-owner-suspended]",
+            "test_solution.py::test_authorize[editor-write-not-owner-active]",
+            "test_solution.py::test_authorize[editor-write-not-owner-suspended]",
+            "test_solution.py::test_authorize[editor-write-owner-active]",
+            "test_solution.py::test_authorize[editor-write-owner-suspended]",
+            "test_solution.py::test_authorize[viewer-delete-not-owner-active]",
+            "test_solution.py::test_authorize[viewer-delete-not-owner-suspended]",
+            "test_solution.py::test_authorize[viewer-delete-owner-active]",
+            "test_solution.py::test_authorize[viewer-delete-owner-suspended]",
+            "test_solution.py::test_authorize[viewer-read-not-owner-active]",
+            "test_solution.py::test_authorize[viewer-read-not-owner-suspended]",
+            "test_solution.py::test_authorize[viewer-read-owner-active]",
+            "test_solution.py::test_authorize[viewer-read-owner-suspended]",
+            "test_solution.py::test_authorize[viewer-write-not-owner-active]",
+            "test_solution.py::test_authorize[viewer-write-not-owner-suspended]",
+            "test_solution.py::test_authorize[viewer-write-owner-active]",
+            "test_solution.py::test_authorize[viewer-write-owner-suspended]"
+          ],
+          "isolated": "test_solution.py::test_authorize[admin-delete-not-owner-active]"
+        }
+      }
+    },
+    {
+      "task": "auth",
+      "framework": "context",
+      "model": "sol",
+      "reference": "pass",
+      "checks": {
+        "invert": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_authorize[admin-delete-active-non-owner]",
+            "test_solution.py::test_authorize[admin-delete-active-owner]",
+            "test_solution.py::test_authorize[admin-delete-suspended-non-owner]",
+            "test_solution.py::test_authorize[admin-delete-suspended-owner]",
+            "test_solution.py::test_authorize[admin-read-active-non-owner]",
+            "test_solution.py::test_authorize[admin-read-active-owner]",
+            "test_solution.py::test_authorize[admin-read-suspended-non-owner]",
+            "test_solution.py::test_authorize[admin-read-suspended-owner]",
+            "test_solution.py::test_authorize[admin-write-active-non-owner]",
+            "test_solution.py::test_authorize[admin-write-active-owner]",
+            "test_solution.py::test_authorize[admin-write-suspended-non-owner]",
+            "test_solution.py::test_authorize[admin-write-suspended-owner]",
+            "test_solution.py::test_authorize[editor-delete-active-non-owner]",
+            "test_solution.py::test_authorize[editor-delete-active-owner]",
+            "test_solution.py::test_authorize[editor-delete-suspended-non-owner]",
+            "test_solution.py::test_authorize[editor-delete-suspended-owner]",
+            "test_solution.py::test_authorize[editor-read-active-non-owner]",
+            "test_solution.py::test_authorize[editor-read-active-owner]",
+            "test_solution.py::test_authorize[editor-read-suspended-non-owner]",
+            "test_solution.py::test_authorize[editor-read-suspended-owner]",
+            "test_solution.py::test_authorize[editor-write-active-non-owner]",
+            "test_solution.py::test_authorize[editor-write-active-owner]",
+            "test_solution.py::test_authorize[editor-write-suspended-non-owner]",
+            "test_solution.py::test_authorize[editor-write-suspended-owner]",
+            "test_solution.py::test_authorize[viewer-delete-active-non-owner]",
+            "test_solution.py::test_authorize[viewer-delete-active-owner]",
+            "test_solution.py::test_authorize[viewer-delete-suspended-non-owner]",
+            "test_solution.py::test_authorize[viewer-delete-suspended-owner]",
+            "test_solution.py::test_authorize[viewer-read-active-non-owner]",
+            "test_solution.py::test_authorize[viewer-read-active-owner]",
+            "test_solution.py::test_authorize[viewer-read-suspended-non-owner]",
+            "test_solution.py::test_authorize[viewer-read-suspended-owner]",
+            "test_solution.py::test_authorize[viewer-write-active-non-owner]",
+            "test_solution.py::test_authorize[viewer-write-active-owner]",
+            "test_solution.py::test_authorize[viewer-write-suspended-non-owner]",
+            "test_solution.py::test_authorize[viewer-write-suspended-owner]"
+          ],
+          "isolated": "test_solution.py::test_authorize[admin-delete-active-non-owner]"
+        }
+      }
+    },
+    {
+      "task": "auth",
+      "framework": "context",
+      "model": "luna",
+      "reference": "pass",
+      "checks": {
+        "invert": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_authorization[admin-delete-nonowner-active]",
+            "test_solution.py::test_authorization[admin-delete-nonowner-suspended]",
+            "test_solution.py::test_authorization[admin-delete-owner-active]",
+            "test_solution.py::test_authorization[admin-delete-owner-suspended]",
+            "test_solution.py::test_authorization[admin-read-nonowner-active]",
+            "test_solution.py::test_authorization[admin-read-nonowner-suspended]",
+            "test_solution.py::test_authorization[admin-read-owner-active]",
+            "test_solution.py::test_authorization[admin-read-owner-suspended]",
+            "test_solution.py::test_authorization[admin-write-nonowner-active]",
+            "test_solution.py::test_authorization[admin-write-nonowner-suspended]",
+            "test_solution.py::test_authorization[admin-write-owner-active]",
+            "test_solution.py::test_authorization[admin-write-owner-suspended]",
+            "test_solution.py::test_authorization[editor-delete-nonowner-active]",
+            "test_solution.py::test_authorization[editor-delete-nonowner-suspended]",
+            "test_solution.py::test_authorization[editor-delete-owner-active]",
+            "test_solution.py::test_authorization[editor-delete-owner-suspended]",
+            "test_solution.py::test_authorization[editor-read-nonowner-active]",
+            "test_solution.py::test_authorization[editor-read-nonowner-suspended]",
+            "test_solution.py::test_authorization[editor-read-owner-active]",
+            "test_solution.py::test_authorization[editor-read-owner-suspended]",
+            "test_solution.py::test_authorization[editor-write-nonowner-active]",
+            "test_solution.py::test_authorization[editor-write-nonowner-suspended]",
+            "test_solution.py::test_authorization[editor-write-owner-active]",
+            "test_solution.py::test_authorization[editor-write-owner-suspended]",
+            "test_solution.py::test_authorization[viewer-delete-nonowner-active]",
+            "test_solution.py::test_authorization[viewer-delete-nonowner-suspended]",
+            "test_solution.py::test_authorization[viewer-delete-owner-active]",
+            "test_solution.py::test_authorization[viewer-delete-owner-suspended]",
+            "test_solution.py::test_authorization[viewer-read-nonowner-active]",
+            "test_solution.py::test_authorization[viewer-read-nonowner-suspended]",
+            "test_solution.py::test_authorization[viewer-read-owner-active]",
+            "test_solution.py::test_authorization[viewer-read-owner-suspended]",
+            "test_solution.py::test_authorization[viewer-write-nonowner-active]",
+            "test_solution.py::test_authorization[viewer-write-nonowner-suspended]",
+            "test_solution.py::test_authorization[viewer-write-owner-active]",
+            "test_solution.py::test_authorization[viewer-write-owner-suspended]"
+          ],
+          "isolated": "test_solution.py::test_authorization[admin-delete-nonowner-active]"
+        }
+      }
+    },
+    {
+      "task": "auth",
+      "framework": "context",
+      "model": "terra",
+      "reference": "pass",
+      "checks": {
+        "invert": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_authorize[admin-delete-nonowner-active]",
+            "test_solution.py::test_authorize[admin-delete-nonowner-suspended]",
+            "test_solution.py::test_authorize[admin-delete-owner-active]",
+            "test_solution.py::test_authorize[admin-delete-owner-suspended]",
+            "test_solution.py::test_authorize[admin-read-nonowner-active]",
+            "test_solution.py::test_authorize[admin-read-nonowner-suspended]",
+            "test_solution.py::test_authorize[admin-read-owner-active]",
+            "test_solution.py::test_authorize[admin-read-owner-suspended]",
+            "test_solution.py::test_authorize[admin-write-nonowner-active]",
+            "test_solution.py::test_authorize[admin-write-nonowner-suspended]",
+            "test_solution.py::test_authorize[admin-write-owner-active]",
+            "test_solution.py::test_authorize[admin-write-owner-suspended]",
+            "test_solution.py::test_authorize[editor-delete-nonowner-active]",
+            "test_solution.py::test_authorize[editor-delete-nonowner-suspended]",
+            "test_solution.py::test_authorize[editor-delete-owner-active]",
+            "test_solution.py::test_authorize[editor-delete-owner-suspended]",
+            "test_solution.py::test_authorize[editor-read-nonowner-active]",
+            "test_solution.py::test_authorize[editor-read-nonowner-suspended]",
+            "test_solution.py::test_authorize[editor-read-owner-active]",
+            "test_solution.py::test_authorize[editor-read-owner-suspended]",
+            "test_solution.py::test_authorize[editor-write-nonowner-active]",
+            "test_solution.py::test_authorize[editor-write-nonowner-suspended]",
+            "test_solution.py::test_authorize[editor-write-owner-active]",
+            "test_solution.py::test_authorize[editor-write-owner-suspended]",
+            "test_solution.py::test_authorize[viewer-delete-nonowner-active]",
+            "test_solution.py::test_authorize[viewer-delete-nonowner-suspended]",
+            "test_solution.py::test_authorize[viewer-delete-owner-active]",
+            "test_solution.py::test_authorize[viewer-delete-owner-suspended]",
+            "test_solution.py::test_authorize[viewer-read-nonowner-active]",
+            "test_solution.py::test_authorize[viewer-read-nonowner-suspended]",
+            "test_solution.py::test_authorize[viewer-read-owner-active]",
+            "test_solution.py::test_authorize[viewer-read-owner-suspended]",
+            "test_solution.py::test_authorize[viewer-write-nonowner-active]",
+            "test_solution.py::test_authorize[viewer-write-nonowner-suspended]",
+            "test_solution.py::test_authorize[viewer-write-owner-active]",
+            "test_solution.py::test_authorize[viewer-write-owner-suspended]"
+          ],
+          "isolated": "test_solution.py::test_authorize[admin-delete-nonowner-active]"
+        }
+      }
+    },
+    {
+      "task": "auth",
+      "framework": "direct",
+      "model": "sol",
+      "reference": "pass",
+      "checks": {
+        "invert": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_authorize[admin-delete-non-owner-active]",
+            "test_solution.py::test_authorize[admin-delete-non-owner-suspended]",
+            "test_solution.py::test_authorize[admin-delete-owner-active]",
+            "test_solution.py::test_authorize[admin-delete-owner-suspended]",
+            "test_solution.py::test_authorize[admin-read-non-owner-active]",
+            "test_solution.py::test_authorize[admin-read-non-owner-suspended]",
+            "test_solution.py::test_authorize[admin-read-owner-active]",
+            "test_solution.py::test_authorize[admin-read-owner-suspended]",
+            "test_solution.py::test_authorize[admin-write-non-owner-active]",
+            "test_solution.py::test_authorize[admin-write-non-owner-suspended]",
+            "test_solution.py::test_authorize[admin-write-owner-active]",
+            "test_solution.py::test_authorize[admin-write-owner-suspended]",
+            "test_solution.py::test_authorize[editor-delete-non-owner-active]",
+            "test_solution.py::test_authorize[editor-delete-non-owner-suspended]",
+            "test_solution.py::test_authorize[editor-delete-owner-active]",
+            "test_solution.py::test_authorize[editor-delete-owner-suspended]",
+            "test_solution.py::test_authorize[editor-read-non-owner-active]",
+            "test_solution.py::test_authorize[editor-read-non-owner-suspended]",
+            "test_solution.py::test_authorize[editor-read-owner-active]",
+            "test_solution.py::test_authorize[editor-read-owner-suspended]",
+            "test_solution.py::test_authorize[editor-write-non-owner-active]",
+            "test_solution.py::test_authorize[editor-write-non-owner-suspended]",
+            "test_solution.py::test_authorize[editor-write-owner-active]",
+            "test_solution.py::test_authorize[editor-write-owner-suspended]",
+            "test_solution.py::test_authorize[viewer-delete-non-owner-active]",
+            "test_solution.py::test_authorize[viewer-delete-non-owner-suspended]",
+            "test_solution.py::test_authorize[viewer-delete-owner-active]",
+            "test_solution.py::test_authorize[viewer-delete-owner-suspended]",
+            "test_solution.py::test_authorize[viewer-read-non-owner-active]",
+            "test_solution.py::test_authorize[viewer-read-non-owner-suspended]",
+            "test_solution.py::test_authorize[viewer-read-owner-active]",
+            "test_solution.py::test_authorize[viewer-read-owner-suspended]",
+            "test_solution.py::test_authorize[viewer-write-non-owner-active]",
+            "test_solution.py::test_authorize[viewer-write-non-owner-suspended]",
+            "test_solution.py::test_authorize[viewer-write-owner-active]",
+            "test_solution.py::test_authorize[viewer-write-owner-suspended]"
+          ],
+          "isolated": "test_solution.py::test_authorize[admin-delete-non-owner-active]"
+        }
+      }
+    },
+    {
+      "task": "auth",
+      "framework": "direct",
+      "model": "luna",
+      "reference": "pass",
+      "checks": {
+        "invert": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_authorize[admin-delete-nonowner-active]",
+            "test_solution.py::test_authorize[admin-delete-nonowner-suspended]",
+            "test_solution.py::test_authorize[admin-delete-owner-active]",
+            "test_solution.py::test_authorize[admin-delete-owner-suspended]",
+            "test_solution.py::test_authorize[admin-read-nonowner-active]",
+            "test_solution.py::test_authorize[admin-read-nonowner-suspended]",
+            "test_solution.py::test_authorize[admin-read-owner-active]",
+            "test_solution.py::test_authorize[admin-read-owner-suspended]",
+            "test_solution.py::test_authorize[admin-write-nonowner-active]",
+            "test_solution.py::test_authorize[admin-write-nonowner-suspended]",
+            "test_solution.py::test_authorize[admin-write-owner-active]",
+            "test_solution.py::test_authorize[admin-write-owner-suspended]",
+            "test_solution.py::test_authorize[editor-delete-nonowner-active]",
+            "test_solution.py::test_authorize[editor-delete-nonowner-suspended]",
+            "test_solution.py::test_authorize[editor-delete-owner-active]",
+            "test_solution.py::test_authorize[editor-delete-owner-suspended]",
+            "test_solution.py::test_authorize[editor-read-nonowner-active]",
+            "test_solution.py::test_authorize[editor-read-nonowner-suspended]",
+            "test_solution.py::test_authorize[editor-read-owner-active]",
+            "test_solution.py::test_authorize[editor-read-owner-suspended]",
+            "test_solution.py::test_authorize[editor-write-nonowner-active]",
+            "test_solution.py::test_authorize[editor-write-nonowner-suspended]",
+            "test_solution.py::test_authorize[editor-write-owner-active]",
+            "test_solution.py::test_authorize[editor-write-owner-suspended]",
+            "test_solution.py::test_authorize[viewer-delete-nonowner-active]",
+            "test_solution.py::test_authorize[viewer-delete-nonowner-suspended]",
+            "test_solution.py::test_authorize[viewer-delete-owner-active]",
+            "test_solution.py::test_authorize[viewer-delete-owner-suspended]",
+            "test_solution.py::test_authorize[viewer-read-nonowner-active]",
+            "test_solution.py::test_authorize[viewer-read-nonowner-suspended]",
+            "test_solution.py::test_authorize[viewer-read-owner-active]",
+            "test_solution.py::test_authorize[viewer-read-owner-suspended]",
+            "test_solution.py::test_authorize[viewer-write-nonowner-active]",
+            "test_solution.py::test_authorize[viewer-write-nonowner-suspended]",
+            "test_solution.py::test_authorize[viewer-write-owner-active]",
+            "test_solution.py::test_authorize[viewer-write-owner-suspended]"
+          ],
+          "isolated": "test_solution.py::test_authorize[admin-delete-nonowner-active]"
+        }
+      }
+    },
+    {
+      "task": "auth",
+      "framework": "direct",
+      "model": "terra",
+      "reference": "pass",
+      "checks": {
+        "invert": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_authorization[admin-delete-nonowner-active]",
+            "test_solution.py::test_authorization[admin-delete-nonowner-suspended]",
+            "test_solution.py::test_authorization[admin-delete-owner-active]",
+            "test_solution.py::test_authorization[admin-delete-owner-suspended]",
+            "test_solution.py::test_authorization[admin-read-nonowner-active]",
+            "test_solution.py::test_authorization[admin-read-nonowner-suspended]",
+            "test_solution.py::test_authorization[admin-read-owner-active]",
+            "test_solution.py::test_authorization[admin-read-owner-suspended]",
+            "test_solution.py::test_authorization[admin-write-nonowner-active]",
+            "test_solution.py::test_authorization[admin-write-nonowner-suspended]",
+            "test_solution.py::test_authorization[admin-write-owner-active]",
+            "test_solution.py::test_authorization[admin-write-owner-suspended]",
+            "test_solution.py::test_authorization[editor-delete-nonowner-active]",
+            "test_solution.py::test_authorization[editor-delete-nonowner-suspended]",
+            "test_solution.py::test_authorization[editor-delete-owner-active]",
+            "test_solution.py::test_authorization[editor-delete-owner-suspended]",
+            "test_solution.py::test_authorization[editor-read-nonowner-active]",
+            "test_solution.py::test_authorization[editor-read-nonowner-suspended]",
+            "test_solution.py::test_authorization[editor-read-owner-active]",
+            "test_solution.py::test_authorization[editor-read-owner-suspended]",
+            "test_solution.py::test_authorization[editor-write-nonowner-active]",
+            "test_solution.py::test_authorization[editor-write-nonowner-suspended]",
+            "test_solution.py::test_authorization[editor-write-owner-active]",
+            "test_solution.py::test_authorization[editor-write-owner-suspended]",
+            "test_solution.py::test_authorization[viewer-delete-nonowner-active]",
+            "test_solution.py::test_authorization[viewer-delete-nonowner-suspended]",
+            "test_solution.py::test_authorization[viewer-delete-owner-active]",
+            "test_solution.py::test_authorization[viewer-delete-owner-suspended]",
+            "test_solution.py::test_authorization[viewer-read-nonowner-active]",
+            "test_solution.py::test_authorization[viewer-read-nonowner-suspended]",
+            "test_solution.py::test_authorization[viewer-read-owner-active]",
+            "test_solution.py::test_authorization[viewer-read-owner-suspended]",
+            "test_solution.py::test_authorization[viewer-write-nonowner-active]",
+            "test_solution.py::test_authorization[viewer-write-nonowner-suspended]",
+            "test_solution.py::test_authorization[viewer-write-owner-active]",
+            "test_solution.py::test_authorization[viewer-write-owner-suspended]"
+          ],
+          "isolated": "test_solution.py::test_authorization[admin-delete-nonowner-active]"
+        }
+      }
+    },
+    {
+      "task": "auth",
+      "framework": "plan",
+      "model": "sol",
+      "reference": "pass",
+      "checks": {
+        "invert": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_authorize[admin_delete, non_owner, active]",
+            "test_solution.py::test_authorize[admin_delete, non_owner, suspended]",
+            "test_solution.py::test_authorize[admin_delete, owner, active]",
+            "test_solution.py::test_authorize[admin_delete, owner, suspended]",
+            "test_solution.py::test_authorize[admin_read, non_owner, active]",
+            "test_solution.py::test_authorize[admin_read, non_owner, suspended]",
+            "test_solution.py::test_authorize[admin_read, owner, active]",
+            "test_solution.py::test_authorize[admin_read, owner, suspended]",
+            "test_solution.py::test_authorize[admin_write, non_owner, active]",
+            "test_solution.py::test_authorize[admin_write, non_owner, suspended]",
+            "test_solution.py::test_authorize[admin_write, owner, active]",
+            "test_solution.py::test_authorize[admin_write, owner, suspended]",
+            "test_solution.py::test_authorize[editor_delete, non_owner, active]",
+            "test_solution.py::test_authorize[editor_delete, non_owner, suspended]",
+            "test_solution.py::test_authorize[editor_delete, owner, active]",
+            "test_solution.py::test_authorize[editor_delete, owner, suspended]",
+            "test_solution.py::test_authorize[editor_read, non_owner, active]",
+            "test_solution.py::test_authorize[editor_read, non_owner, suspended]",
+            "test_solution.py::test_authorize[editor_read, owner, active]",
+            "test_solution.py::test_authorize[editor_read, owner, suspended]",
+            "test_solution.py::test_authorize[editor_write, non_owner, active]",
+            "test_solution.py::test_authorize[editor_write, non_owner, suspended]",
+            "test_solution.py::test_authorize[editor_write, owner, active]",
+            "test_solution.py::test_authorize[editor_write, owner, suspended]",
+            "test_solution.py::test_authorize[viewer_delete, non_owner, active]",
+            "test_solution.py::test_authorize[viewer_delete, non_owner, suspended]",
+            "test_solution.py::test_authorize[viewer_delete, owner, active]",
+            "test_solution.py::test_authorize[viewer_delete, owner, suspended]",
+            "test_solution.py::test_authorize[viewer_read, non_owner, active]",
+            "test_solution.py::test_authorize[viewer_read, non_owner, suspended]",
+            "test_solution.py::test_authorize[viewer_read, owner, active]",
+            "test_solution.py::test_authorize[viewer_read, owner, suspended]",
+            "test_solution.py::test_authorize[viewer_write, non_owner, active]",
+            "test_solution.py::test_authorize[viewer_write, non_owner, suspended]",
+            "test_solution.py::test_authorize[viewer_write, owner, active]",
+            "test_solution.py::test_authorize[viewer_write, owner, suspended]"
+          ],
+          "isolated": "test_solution.py::test_authorize[admin_delete, non_owner, active]"
+        }
+      }
+    },
+    {
+      "task": "auth",
+      "framework": "plan",
+      "model": "luna",
+      "reference": "pass",
+      "checks": {
+        "invert": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_authorization_matrix[admin_delete_nonowner_active]",
+            "test_solution.py::test_authorization_matrix[admin_delete_nonowner_suspended]",
+            "test_solution.py::test_authorization_matrix[admin_delete_owner_active]",
+            "test_solution.py::test_authorization_matrix[admin_delete_owner_suspended]",
+            "test_solution.py::test_authorization_matrix[admin_read_nonowner_active]",
+            "test_solution.py::test_authorization_matrix[admin_read_nonowner_suspended]",
+            "test_solution.py::test_authorization_matrix[admin_read_owner_active]",
+            "test_solution.py::test_authorization_matrix[admin_read_owner_suspended]",
+            "test_solution.py::test_authorization_matrix[admin_write_nonowner_active]",
+            "test_solution.py::test_authorization_matrix[admin_write_nonowner_suspended]",
+            "test_solution.py::test_authorization_matrix[admin_write_owner_active]",
+            "test_solution.py::test_authorization_matrix[admin_write_owner_suspended]",
+            "test_solution.py::test_authorization_matrix[editor_delete_nonowner_active]",
+            "test_solution.py::test_authorization_matrix[editor_delete_nonowner_suspended]",
+            "test_solution.py::test_authorization_matrix[editor_delete_owner_active]",
+            "test_solution.py::test_authorization_matrix[editor_delete_owner_suspended]",
+            "test_solution.py::test_authorization_matrix[editor_read_nonowner_active]",
+            "test_solution.py::test_authorization_matrix[editor_read_nonowner_suspended]",
+            "test_solution.py::test_authorization_matrix[editor_read_owner_active]",
+            "test_solution.py::test_authorization_matrix[editor_read_owner_suspended]",
+            "test_solution.py::test_authorization_matrix[editor_write_nonowner_active]",
+            "test_solution.py::test_authorization_matrix[editor_write_nonowner_suspended]",
+            "test_solution.py::test_authorization_matrix[editor_write_owner_active]",
+            "test_solution.py::test_authorization_matrix[editor_write_owner_suspended]",
+            "test_solution.py::test_authorization_matrix[viewer_delete_nonowner_active]",
+            "test_solution.py::test_authorization_matrix[viewer_delete_nonowner_suspended]",
+            "test_solution.py::test_authorization_matrix[viewer_delete_owner_active]",
+            "test_solution.py::test_authorization_matrix[viewer_delete_owner_suspended]",
+            "test_solution.py::test_authorization_matrix[viewer_read_nonowner_active]",
+            "test_solution.py::test_authorization_matrix[viewer_read_nonowner_suspended]",
+            "test_solution.py::test_authorization_matrix[viewer_read_owner_active]",
+            "test_solution.py::test_authorization_matrix[viewer_read_owner_suspended]",
+            "test_solution.py::test_authorization_matrix[viewer_write_nonowner_active]",
+            "test_solution.py::test_authorization_matrix[viewer_write_nonowner_suspended]",
+            "test_solution.py::test_authorization_matrix[viewer_write_owner_active]",
+            "test_solution.py::test_authorization_matrix[viewer_write_owner_suspended]"
+          ],
+          "isolated": "test_solution.py::test_authorization_matrix[admin_delete_nonowner_active]"
+        }
+      }
+    },
+    {
+      "task": "auth",
+      "framework": "plan",
+      "model": "terra",
+      "reference": "pass",
+      "checks": {
+        "invert": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_authorize[admin_delete_other_active]",
+            "test_solution.py::test_authorize[admin_delete_other_suspended]",
+            "test_solution.py::test_authorize[admin_delete_owner_active]",
+            "test_solution.py::test_authorize[admin_delete_owner_suspended]",
+            "test_solution.py::test_authorize[admin_read_other_active]",
+            "test_solution.py::test_authorize[admin_read_other_suspended]",
+            "test_solution.py::test_authorize[admin_read_owner_active]",
+            "test_solution.py::test_authorize[admin_read_owner_suspended]",
+            "test_solution.py::test_authorize[admin_write_other_active]",
+            "test_solution.py::test_authorize[admin_write_other_suspended]",
+            "test_solution.py::test_authorize[admin_write_owner_active]",
+            "test_solution.py::test_authorize[admin_write_owner_suspended]",
+            "test_solution.py::test_authorize[editor_delete_other_active]",
+            "test_solution.py::test_authorize[editor_delete_other_suspended]",
+            "test_solution.py::test_authorize[editor_delete_owner_active]",
+            "test_solution.py::test_authorize[editor_delete_owner_suspended]",
+            "test_solution.py::test_authorize[editor_read_other_active]",
+            "test_solution.py::test_authorize[editor_read_other_suspended]",
+            "test_solution.py::test_authorize[editor_read_owner_active]",
+            "test_solution.py::test_authorize[editor_read_owner_suspended]",
+            "test_solution.py::test_authorize[editor_write_other_active]",
+            "test_solution.py::test_authorize[editor_write_other_suspended]",
+            "test_solution.py::test_authorize[editor_write_owner_active]",
+            "test_solution.py::test_authorize[editor_write_owner_suspended]",
+            "test_solution.py::test_authorize[viewer_delete_other_active]",
+            "test_solution.py::test_authorize[viewer_delete_other_suspended]",
+            "test_solution.py::test_authorize[viewer_delete_owner_active]",
+            "test_solution.py::test_authorize[viewer_delete_owner_suspended]",
+            "test_solution.py::test_authorize[viewer_read_other_active]",
+            "test_solution.py::test_authorize[viewer_read_other_suspended]",
+            "test_solution.py::test_authorize[viewer_read_owner_active]",
+            "test_solution.py::test_authorize[viewer_read_owner_suspended]",
+            "test_solution.py::test_authorize[viewer_write_other_active]",
+            "test_solution.py::test_authorize[viewer_write_other_suspended]",
+            "test_solution.py::test_authorize[viewer_write_owner_active]",
+            "test_solution.py::test_authorize[viewer_write_owner_suspended]"
+          ],
+          "isolated": "test_solution.py::test_authorize[admin_delete_other_active]"
+        }
+      }
+    },
+    {
+      "task": "pool",
+      "framework": "classic",
+      "model": "sol",
+      "reference": "pass",
+      "checks": {
+        "swallow": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_cancelled_waiter_leaves_slot_reusable"
+          ],
+          "isolated": "test_solution.py::test_cancelled_waiter_leaves_slot_reusable"
+        },
+        "spare_on_cancel": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_cancelled_waiter_leaves_slot_reusable"
+          ],
+          "isolated": "test_solution.py::test_cancelled_waiter_leaves_slot_reusable"
+        },
+        "spare_on_foreign": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_foreign_release_does_not_displace_current_lease"
+          ],
+          "isolated": "test_solution.py::test_foreign_release_does_not_displace_current_lease"
+        },
+        "recycled": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_cancelled_waiter_leaves_slot_reusable",
+            "test_solution.py::test_second_acquire_waits_for_release"
+          ],
+          "isolated": "test_solution.py::test_cancelled_waiter_leaves_slot_reusable"
+        }
+      }
+    },
+    {
+      "task": "pool",
+      "framework": "classic",
+      "model": "luna",
+      "reference": "pass",
+      "checks": {
+        "swallow": {
+          "signal": "incidental",
+          "reached": true,
+          "assertions": [],
+          "isolated": null
+        },
+        "spare_on_cancel": {
+          "signal": "not_reproduced",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_lease_fixture_provides_an_active_connection"
+          ],
+          "isolated": null
+        },
+        "spare_on_foreign": {
+          "signal": "not_reproduced",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_lease_fixture_provides_an_active_connection"
+          ],
+          "isolated": null
+        },
+        "recycled": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_foreign_release_preserves_the_active_lease",
+            "test_solution.py::test_released_lease_can_be_reacquired_with_fresh_identity",
+            "test_solution.py::test_second_acquire_waits_and_cancelled_waiter_does_not_consume_slot"
+          ],
+          "isolated": "test_solution.py::test_foreign_release_preserves_the_active_lease"
+        }
+      }
+    },
+    {
+      "task": "pool",
+      "framework": "classic",
+      "model": "terra",
+      "reference": "pass",
+      "checks": {
+        "swallow": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_exclusive_access_and_cancellation",
+            "test_solution.py::test_reuse_after_cancelled_waiter"
+          ],
+          "isolated": "test_solution.py::test_exclusive_access_and_cancellation"
+        },
+        "spare_on_cancel": {
+          "signal": "timeout",
+          "reached": true,
+          "assertions": [],
+          "isolated": null
+        },
+        "spare_on_foreign": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_foreign_release_preserves_lease"
+          ],
+          "isolated": "test_solution.py::test_foreign_release_preserves_lease"
+        },
+        "recycled": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_reuse_after_cancelled_waiter"
+          ],
+          "isolated": "test_solution.py::test_reuse_after_cancelled_waiter"
+        }
+      }
+    },
+    {
+      "task": "pool",
+      "framework": "pytest",
+      "model": "sol",
+      "reference": "pass",
+      "checks": {
+        "swallow": {
+          "signal": "incidental",
+          "reached": true,
+          "assertions": [],
+          "isolated": null
+        },
+        "spare_on_cancel": {
+          "signal": "incidental",
+          "reached": true,
+          "assertions": [],
+          "isolated": null
+        },
+        "spare_on_foreign": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_foreign_release_does_not_free_the_real_lease"
+          ],
+          "isolated": "test_solution.py::test_foreign_release_does_not_free_the_real_lease"
+        },
+        "recycled": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_cancelled_waiter_leaves_slot_reusable"
+          ],
+          "isolated": "test_solution.py::test_cancelled_waiter_leaves_slot_reusable"
+        }
+      }
+    },
+    {
+      "task": "pool",
+      "framework": "pytest",
+      "model": "luna",
+      "reference": "pass",
+      "checks": {
+        "swallow": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_cancelled_waiter_does_not_consume_slot",
+            "test_solution.py::test_foreign_release_preserves_current_lease"
+          ],
+          "isolated": "test_solution.py::test_cancelled_waiter_does_not_consume_slot"
+        },
+        "spare_on_cancel": {
+          "signal": "timeout",
+          "reached": true,
+          "assertions": [],
+          "isolated": null
+        },
+        "spare_on_foreign": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_foreign_release_preserves_current_lease"
+          ],
+          "isolated": "test_solution.py::test_foreign_release_preserves_current_lease"
+        },
+        "recycled": {
+          "signal": "timeout",
+          "reached": true,
+          "assertions": [],
+          "isolated": null
+        }
+      }
+    },
+    {
+      "task": "pool",
+      "framework": "pytest",
+      "model": "terra",
+      "reference": "pass",
+      "checks": {
+        "swallow": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_cancelled_waiter_preserves_lease"
+          ],
+          "isolated": "test_solution.py::test_cancelled_waiter_preserves_lease"
+        },
+        "spare_on_cancel": {
+          "signal": "not_reproduced",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_cancelled_waiter_preserves_lease"
+          ],
+          "isolated": null
+        },
+        "spare_on_foreign": {
+          "signal": "survived",
+          "reached": true,
+          "assertions": [],
+          "isolated": null
+        },
+        "recycled": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_reuse_gets_fresh_identity"
+          ],
+          "isolated": "test_solution.py::test_reuse_gets_fresh_identity"
+        }
+      }
+    },
+    {
+      "task": "pool",
+      "framework": "context",
+      "model": "sol",
+      "reference": "pass",
+      "checks": {
+        "swallow": {
+          "signal": "incidental",
+          "reached": true,
+          "assertions": [],
+          "isolated": null
+        },
+        "spare_on_cancel": {
+          "signal": "incidental",
+          "reached": true,
+          "assertions": [],
+          "isolated": null
+        },
+        "spare_on_foreign": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_foreign_release_preserves_the_real_lease"
+          ],
+          "isolated": "test_solution.py::test_foreign_release_preserves_the_real_lease"
+        },
+        "recycled": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_cancelled_waiter_does_not_prevent_reuse"
+          ],
+          "isolated": "test_solution.py::test_cancelled_waiter_does_not_prevent_reuse"
+        }
+      }
+    },
+    {
+      "task": "pool",
+      "framework": "context",
+      "model": "luna",
+      "reference": "error",
+      "checks": {}
+    },
+    {
+      "task": "pool",
+      "framework": "context",
+      "model": "terra",
+      "reference": "pass",
+      "checks": {
+        "swallow": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_cancel_waiter_preserves_lease"
+          ],
+          "isolated": "test_solution.py::test_cancel_waiter_preserves_lease"
+        },
+        "spare_on_cancel": {
+          "signal": "not_reproduced",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_cancel_waiter_preserves_lease"
+          ],
+          "isolated": null
+        },
+        "spare_on_foreign": {
+          "signal": "survived",
+          "reached": true,
+          "assertions": [],
+          "isolated": null
+        },
+        "recycled": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_reuse_after_release"
+          ],
+          "isolated": "test_solution.py::test_reuse_after_release"
+        }
+      }
+    },
+    {
+      "task": "pool",
+      "framework": "direct",
+      "model": "sol",
+      "reference": "pass",
+      "checks": {
+        "swallow": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_cancelled_waiter_does_not_prevent_reuse"
+          ],
+          "isolated": "test_solution.py::test_cancelled_waiter_does_not_prevent_reuse"
+        },
+        "spare_on_cancel": {
+          "signal": "not_reproduced",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_foreign_release_does_not_displace_current_lease"
+          ],
+          "isolated": null
+        },
+        "spare_on_foreign": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_foreign_release_does_not_displace_current_lease"
+          ],
+          "isolated": "test_solution.py::test_foreign_release_does_not_displace_current_lease"
+        },
+        "recycled": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_cancelled_waiter_does_not_prevent_reuse"
+          ],
+          "isolated": "test_solution.py::test_cancelled_waiter_does_not_prevent_reuse"
+        }
+      }
+    },
+    {
+      "task": "pool",
+      "framework": "direct",
+      "model": "luna",
+      "reference": "error",
+      "checks": {}
+    },
+    {
+      "task": "pool",
+      "framework": "direct",
+      "model": "terra",
+      "reference": "pass",
+      "checks": {
+        "swallow": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_cancelled_waiter_allows_fresh_reuse"
+          ],
+          "isolated": "test_solution.py::test_cancelled_waiter_allows_fresh_reuse"
+        },
+        "spare_on_cancel": {
+          "signal": "timeout",
+          "reached": true,
+          "assertions": [],
+          "isolated": null
+        },
+        "spare_on_foreign": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_foreign_release_preserves_lease"
+          ],
+          "isolated": "test_solution.py::test_foreign_release_preserves_lease"
+        },
+        "recycled": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_cancelled_waiter_allows_fresh_reuse"
+          ],
+          "isolated": "test_solution.py::test_cancelled_waiter_allows_fresh_reuse"
+        }
+      }
+    },
+    {
+      "task": "pool",
+      "framework": "plan",
+      "model": "sol",
+      "reference": "pass",
+      "checks": {
+        "swallow": {
+          "signal": "incidental",
+          "reached": true,
+          "assertions": [],
+          "isolated": null
+        },
+        "spare_on_cancel": {
+          "signal": "not_reproduced",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_foreign_release_preserves_real_lease"
+          ],
+          "isolated": null
+        },
+        "spare_on_foreign": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_foreign_release_preserves_real_lease"
+          ],
+          "isolated": "test_solution.py::test_foreign_release_preserves_real_lease"
+        },
+        "recycled": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_cancelled_waiter_does_not_consume_slot",
+            "test_solution.py::test_exclusive_lease_hands_slot_to_waiter"
+          ],
+          "isolated": "test_solution.py::test_cancelled_waiter_does_not_consume_slot"
+        }
+      }
+    },
+    {
+      "task": "pool",
+      "framework": "plan",
+      "model": "luna",
+      "reference": "pass",
+      "checks": {
+        "swallow": {
+          "signal": "survived",
+          "reached": true,
+          "assertions": [],
+          "isolated": null
+        },
+        "spare_on_cancel": {
+          "signal": "timeout",
+          "reached": true,
+          "assertions": [],
+          "isolated": null
+        },
+        "spare_on_foreign": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_foreign_release_preserves_the_real_lease"
+          ],
+          "isolated": "test_solution.py::test_foreign_release_preserves_the_real_lease"
+        },
+        "recycled": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_release_allows_reuse_with_fresh_identity"
+          ],
+          "isolated": "test_solution.py::test_release_allows_reuse_with_fresh_identity"
+        }
+      }
+    },
+    {
+      "task": "pool",
+      "framework": "plan",
+      "model": "terra",
+      "reference": "pass",
+      "checks": {
+        "swallow": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_cancel_waiter_and_reuse"
+          ],
+          "isolated": "test_solution.py::test_cancel_waiter_and_reuse"
+        },
+        "spare_on_cancel": {
+          "signal": "timeout",
+          "reached": true,
+          "assertions": [],
+          "isolated": null
+        },
+        "spare_on_foreign": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_foreign_release_preserves_lease"
+          ],
+          "isolated": "test_solution.py::test_foreign_release_preserves_lease"
+        },
+        "recycled": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_cancel_waiter_and_reuse"
+          ],
+          "isolated": "test_solution.py::test_cancel_waiter_and_reuse"
+        }
+      }
+    },
+    {
+      "task": "repo",
+      "framework": "classic",
+      "model": "sol",
+      "reference": "pass",
+      "checks": {
+        "subtype": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_duplicate_preserves_original_and_allows_another_insert"
+          ],
+          "isolated": "test_solution.py::test_duplicate_preserves_original_and_allows_another_insert"
+        },
+        "corrupt": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_duplicate_preserves_original_and_allows_another_insert"
+          ],
+          "isolated": "test_solution.py::test_duplicate_preserves_original_and_allows_another_insert"
+        },
+        "first": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_delete_removes_only_the_requested_user"
+          ],
+          "isolated": "test_solution.py::test_delete_removes_only_the_requested_user"
+        },
+        "last": {
+          "signal": "unreached",
+          "reached": false,
+          "assertions": [],
+          "isolated": null
+        },
+        "lookup_spaces": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_email_round_trip[alice]",
+            "test_solution.py::test_email_round_trip[apostrophe]",
+            "test_solution.py::test_email_round_trip[plus-tag]"
+          ],
+          "isolated": "test_solution.py::test_email_round_trip[alice]"
+        }
+      }
+    },
+    {
+      "task": "repo",
+      "framework": "classic",
+      "model": "luna",
+      "reference": "pass",
+      "checks": {
+        "subtype": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_duplicate_preserves_original_and_transaction"
+          ],
+          "isolated": "test_solution.py::test_duplicate_preserves_original_and_transaction"
+        },
+        "corrupt": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_duplicate_preserves_original_and_transaction"
+          ],
+          "isolated": "test_solution.py::test_duplicate_preserves_original_and_transaction"
+        },
+        "first": {
+          "signal": "unreached",
+          "reached": false,
+          "assertions": [],
+          "isolated": null
+        },
+        "last": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_delete_removes_only_requested_user"
+          ],
+          "isolated": "test_solution.py::test_delete_removes_only_requested_user"
+        },
+        "lookup_spaces": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_create_and_find_normalize_email"
+          ],
+          "isolated": "test_solution.py::test_create_and_find_normalize_email"
+        }
+      }
+    },
+    {
+      "task": "repo",
+      "framework": "classic",
+      "model": "terra",
+      "reference": "pass",
+      "checks": {
+        "subtype": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_duplicate_preserves_original_and_transaction"
+          ],
+          "isolated": "test_solution.py::test_duplicate_preserves_original_and_transaction"
+        },
+        "corrupt": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_duplicate_preserves_original_and_transaction"
+          ],
+          "isolated": "test_solution.py::test_duplicate_preserves_original_and_transaction"
+        },
+        "first": {
+          "signal": "unreached",
+          "reached": false,
+          "assertions": [],
+          "isolated": null
+        },
+        "last": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_delete_only_requested_user"
+          ],
+          "isolated": "test_solution.py::test_delete_only_requested_user"
+        },
+        "lookup_spaces": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_normalized_round_trip[alice]",
+            "test_solution.py::test_normalized_round_trip[bob]",
+            "test_solution.py::test_normalized_round_trip[carol]"
+          ],
+          "isolated": "test_solution.py::test_normalized_round_trip[alice]"
+        }
+      }
+    },
+    {
+      "task": "repo",
+      "framework": "pytest",
+      "model": "sol",
+      "reference": "pass",
+      "checks": {
+        "subtype": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_duplicate_preserves_original_and_allows_later_insert[different-case]",
+            "test_solution.py::test_duplicate_preserves_original_and_allows_later_insert[identical]",
+            "test_solution.py::test_duplicate_preserves_original_and_allows_later_insert[surrounding-whitespace]"
+          ],
+          "isolated": "test_solution.py::test_duplicate_preserves_original_and_allows_later_insert[different-case]"
+        },
+        "corrupt": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_duplicate_preserves_original_and_allows_later_insert[different-case]",
+            "test_solution.py::test_duplicate_preserves_original_and_allows_later_insert[identical]",
+            "test_solution.py::test_duplicate_preserves_original_and_allows_later_insert[surrounding-whitespace]"
+          ],
+          "isolated": "test_solution.py::test_duplicate_preserves_original_and_allows_later_insert[different-case]"
+        },
+        "first": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_delete_removes_only_the_requested_user[last-created]"
+          ],
+          "isolated": "test_solution.py::test_delete_removes_only_the_requested_user[last-created]"
+        },
+        "last": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_delete_removes_only_the_requested_user[first-created]"
+          ],
+          "isolated": "test_solution.py::test_delete_removes_only_the_requested_user[first-created]"
+        },
+        "lookup_spaces": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_email_round_trip[ada]",
+            "test_solution.py::test_email_round_trip[dotted-address]",
+            "test_solution.py::test_email_round_trip[plus-address]"
+          ],
+          "isolated": "test_solution.py::test_email_round_trip[ada]"
+        }
+      }
+    },
+    {
+      "task": "repo",
+      "framework": "pytest",
+      "model": "luna",
+      "reference": "pass",
+      "checks": {
+        "subtype": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_duplicate_email_preserves_original_user"
+          ],
+          "isolated": "test_solution.py::test_duplicate_email_preserves_original_user"
+        },
+        "corrupt": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_duplicate_email_preserves_original_user"
+          ],
+          "isolated": "test_solution.py::test_duplicate_email_preserves_original_user"
+        },
+        "first": {
+          "signal": "unreached",
+          "reached": false,
+          "assertions": [],
+          "isolated": null
+        },
+        "last": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_delete_removes_only_requested_user"
+          ],
+          "isolated": "test_solution.py::test_delete_removes_only_requested_user"
+        },
+        "lookup_spaces": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_create_and_find_normalize_whitespace_and_case"
+          ],
+          "isolated": "test_solution.py::test_create_and_find_normalize_whitespace_and_case"
+        }
+      }
+    },
+    {
+      "task": "repo",
+      "framework": "pytest",
+      "model": "terra",
+      "reference": "pass",
+      "checks": {
+        "subtype": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_duplicate_preserves_original_and_transaction"
+          ],
+          "isolated": "test_solution.py::test_duplicate_preserves_original_and_transaction"
+        },
+        "corrupt": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_duplicate_preserves_original_and_transaction"
+          ],
+          "isolated": "test_solution.py::test_duplicate_preserves_original_and_transaction"
+        },
+        "first": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_delete_only_requested_user"
+          ],
+          "isolated": "test_solution.py::test_delete_only_requested_user"
+        },
+        "last": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_delete_only_requested_user"
+          ],
+          "isolated": "test_solution.py::test_delete_only_requested_user"
+        },
+        "lookup_spaces": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_round_trip[alice]",
+            "test_solution.py::test_round_trip[bob]",
+            "test_solution.py::test_round_trip[carol]"
+          ],
+          "isolated": "test_solution.py::test_round_trip[alice]"
+        }
+      }
+    },
+    {
+      "task": "repo",
+      "framework": "context",
+      "model": "sol",
+      "reference": "pass",
+      "checks": {
+        "subtype": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_duplicate_preserves_original_and_allows_another_insert"
+          ],
+          "isolated": "test_solution.py::test_duplicate_preserves_original_and_allows_another_insert"
+        },
+        "corrupt": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_duplicate_preserves_original_and_allows_another_insert"
+          ],
+          "isolated": "test_solution.py::test_duplicate_preserves_original_and_allows_another_insert"
+        },
+        "first": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_delete_removes_only_the_requested_user"
+          ],
+          "isolated": "test_solution.py::test_delete_removes_only_the_requested_user"
+        },
+        "last": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_delete_removes_only_the_requested_user"
+          ],
+          "isolated": "test_solution.py::test_delete_removes_only_the_requested_user"
+        },
+        "lookup_spaces": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_normalized_round_trip[alice]",
+            "test_solution.py::test_normalized_round_trip[bob-plus-tag]",
+            "test_solution.py::test_normalized_round_trip[carol-subdomain]"
+          ],
+          "isolated": "test_solution.py::test_normalized_round_trip[alice]"
+        }
+      }
+    },
+    {
+      "task": "repo",
+      "framework": "context",
+      "model": "luna",
+      "reference": "pass",
+      "checks": {
+        "subtype": {
+          "signal": "survived",
+          "reached": true,
+          "assertions": [],
+          "isolated": null
+        },
+        "corrupt": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_duplicate_preserves_original"
+          ],
+          "isolated": "test_solution.py::test_duplicate_preserves_original"
+        },
+        "first": {
+          "signal": "unreached",
+          "reached": false,
+          "assertions": [],
+          "isolated": null
+        },
+        "last": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_delete_only_requested_user"
+          ],
+          "isolated": "test_solution.py::test_delete_only_requested_user"
+        },
+        "lookup_spaces": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_round_trip[whitespace]"
+          ],
+          "isolated": "test_solution.py::test_round_trip[whitespace]"
+        }
+      }
+    },
+    {
+      "task": "repo",
+      "framework": "context",
+      "model": "terra",
+      "reference": "pass",
+      "checks": {
+        "subtype": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_duplicate_preserves_original_and_transaction"
+          ],
+          "isolated": "test_solution.py::test_duplicate_preserves_original_and_transaction"
+        },
+        "corrupt": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_duplicate_preserves_original_and_transaction"
+          ],
+          "isolated": "test_solution.py::test_duplicate_preserves_original_and_transaction"
+        },
+        "first": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_delete_only_requested_user"
+          ],
+          "isolated": "test_solution.py::test_delete_only_requested_user"
+        },
+        "last": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_delete_only_requested_user"
+          ],
+          "isolated": "test_solution.py::test_delete_only_requested_user"
+        },
+        "lookup_spaces": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_normalized_round_trip[alice]",
+            "test_solution.py::test_normalized_round_trip[bob]",
+            "test_solution.py::test_normalized_round_trip[carol]"
+          ],
+          "isolated": "test_solution.py::test_normalized_round_trip[alice]"
+        }
+      }
+    },
+    {
+      "task": "repo",
+      "framework": "direct",
+      "model": "sol",
+      "reference": "pass",
+      "checks": {
+        "subtype": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_duplicate_preserves_original_and_allows_more_writes"
+          ],
+          "isolated": "test_solution.py::test_duplicate_preserves_original_and_allows_more_writes"
+        },
+        "corrupt": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_duplicate_preserves_original_and_allows_more_writes"
+          ],
+          "isolated": "test_solution.py::test_duplicate_preserves_original_and_allows_more_writes"
+        },
+        "first": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_delete_removes_only_the_requested_user"
+          ],
+          "isolated": "test_solution.py::test_delete_removes_only_the_requested_user"
+        },
+        "last": {
+          "signal": "unreached",
+          "reached": false,
+          "assertions": [],
+          "isolated": null
+        },
+        "lookup_spaces": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_normalized_round_trip[alice]",
+            "test_solution.py::test_normalized_round_trip[bob-plus-tag]",
+            "test_solution.py::test_normalized_round_trip[carol-dot]"
+          ],
+          "isolated": "test_solution.py::test_normalized_round_trip[alice]"
+        }
+      }
+    },
+    {
+      "task": "repo",
+      "framework": "direct",
+      "model": "luna",
+      "reference": "invalid",
+      "checks": {}
+    },
+    {
+      "task": "repo",
+      "framework": "direct",
+      "model": "terra",
+      "reference": "pass",
+      "checks": {
+        "subtype": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_duplicate_preserves_original_and_transaction"
+          ],
+          "isolated": "test_solution.py::test_duplicate_preserves_original_and_transaction"
+        },
+        "corrupt": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_duplicate_preserves_original_and_transaction"
+          ],
+          "isolated": "test_solution.py::test_duplicate_preserves_original_and_transaction"
+        },
+        "first": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_delete_only_requested_user"
+          ],
+          "isolated": "test_solution.py::test_delete_only_requested_user"
+        },
+        "last": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_delete_only_requested_user"
+          ],
+          "isolated": "test_solution.py::test_delete_only_requested_user"
+        },
+        "lookup_spaces": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_round_trip[bob]",
+            "test_solution.py::test_round_trip[carol]"
+          ],
+          "isolated": "test_solution.py::test_round_trip[bob]"
+        }
+      }
+    },
+    {
+      "task": "repo",
+      "framework": "plan",
+      "model": "sol",
+      "reference": "pass",
+      "checks": {
+        "subtype": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_duplicate_preserves_original_and_allows_more_writes"
+          ],
+          "isolated": "test_solution.py::test_duplicate_preserves_original_and_allows_more_writes"
+        },
+        "corrupt": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_duplicate_preserves_original_and_allows_more_writes"
+          ],
+          "isolated": "test_solution.py::test_duplicate_preserves_original_and_allows_more_writes"
+        },
+        "first": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_delete_removes_only_the_requested_user"
+          ],
+          "isolated": "test_solution.py::test_delete_removes_only_the_requested_user"
+        },
+        "last": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_delete_removes_only_the_requested_user"
+          ],
+          "isolated": "test_solution.py::test_delete_removes_only_the_requested_user"
+        },
+        "lookup_spaces": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_round_trip[alice]",
+            "test_solution.py::test_round_trip[bob]",
+            "test_solution.py::test_round_trip[carol]"
+          ],
+          "isolated": "test_solution.py::test_round_trip[alice]"
+        }
+      }
+    },
+    {
+      "task": "repo",
+      "framework": "plan",
+      "model": "luna",
+      "reference": "pass",
+      "checks": {
+        "subtype": {
+          "signal": "survived",
+          "reached": true,
+          "assertions": [],
+          "isolated": null
+        },
+        "corrupt": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_duplicate_email_raises_without_replacing_original"
+          ],
+          "isolated": "test_solution.py::test_duplicate_email_raises_without_replacing_original"
+        },
+        "first": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_delete_removes_only_requested_user[first]",
+            "test_solution.py::test_delete_removes_only_requested_user[second]"
+          ],
+          "isolated": "test_solution.py::test_delete_removes_only_requested_user[first]"
+        },
+        "last": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_delete_removes_only_requested_user[first]",
+            "test_solution.py::test_delete_removes_only_requested_user[second]"
+          ],
+          "isolated": "test_solution.py::test_delete_removes_only_requested_user[first]"
+        },
+        "lookup_spaces": {
+          "signal": "unreached",
+          "reached": false,
+          "assertions": [],
+          "isolated": null
+        }
+      }
+    },
+    {
+      "task": "repo",
+      "framework": "plan",
+      "model": "terra",
+      "reference": "pass",
+      "checks": {
+        "subtype": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_duplicate_preserves_original_and_transaction"
+          ],
+          "isolated": "test_solution.py::test_duplicate_preserves_original_and_transaction"
+        },
+        "corrupt": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_duplicate_preserves_original_and_transaction"
+          ],
+          "isolated": "test_solution.py::test_duplicate_preserves_original_and_transaction"
+        },
+        "first": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_delete_only_requested_user"
+          ],
+          "isolated": "test_solution.py::test_delete_only_requested_user"
+        },
+        "last": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_delete_only_requested_user"
+          ],
+          "isolated": "test_solution.py::test_delete_only_requested_user"
+        },
+        "lookup_spaces": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_round_trip[alice]",
+            "test_solution.py::test_round_trip[bob]",
+            "test_solution.py::test_round_trip[carol]"
+          ],
+          "isolated": "test_solution.py::test_round_trip[alice]"
+        }
+      }
+    },
+    {
+      "task": "auth",
+      "framework": "hybrid",
+      "model": "sol",
+      "reference": "pass",
+      "checks": {
+        "invert": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_authorize[admin, delete, non_owner, active]",
+            "test_solution.py::test_authorize[admin, delete, non_owner, suspended]",
+            "test_solution.py::test_authorize[admin, delete, owner, active]",
+            "test_solution.py::test_authorize[admin, delete, owner, suspended]",
+            "test_solution.py::test_authorize[admin, read, non_owner, active]",
+            "test_solution.py::test_authorize[admin, read, non_owner, suspended]",
+            "test_solution.py::test_authorize[admin, read, owner, active]",
+            "test_solution.py::test_authorize[admin, read, owner, suspended]",
+            "test_solution.py::test_authorize[admin, write, non_owner, active]",
+            "test_solution.py::test_authorize[admin, write, non_owner, suspended]",
+            "test_solution.py::test_authorize[admin, write, owner, active]",
+            "test_solution.py::test_authorize[admin, write, owner, suspended]",
+            "test_solution.py::test_authorize[editor, delete, non_owner, active]",
+            "test_solution.py::test_authorize[editor, delete, non_owner, suspended]",
+            "test_solution.py::test_authorize[editor, delete, owner, active]",
+            "test_solution.py::test_authorize[editor, delete, owner, suspended]",
+            "test_solution.py::test_authorize[editor, read, non_owner, active]",
+            "test_solution.py::test_authorize[editor, read, non_owner, suspended]",
+            "test_solution.py::test_authorize[editor, read, owner, active]",
+            "test_solution.py::test_authorize[editor, read, owner, suspended]",
+            "test_solution.py::test_authorize[editor, write, non_owner, active]",
+            "test_solution.py::test_authorize[editor, write, non_owner, suspended]",
+            "test_solution.py::test_authorize[editor, write, owner, active]",
+            "test_solution.py::test_authorize[editor, write, owner, suspended]",
+            "test_solution.py::test_authorize[viewer, delete, non_owner, active]",
+            "test_solution.py::test_authorize[viewer, delete, non_owner, suspended]",
+            "test_solution.py::test_authorize[viewer, delete, owner, active]",
+            "test_solution.py::test_authorize[viewer, delete, owner, suspended]",
+            "test_solution.py::test_authorize[viewer, read, non_owner, active]",
+            "test_solution.py::test_authorize[viewer, read, non_owner, suspended]",
+            "test_solution.py::test_authorize[viewer, read, owner, active]",
+            "test_solution.py::test_authorize[viewer, read, owner, suspended]",
+            "test_solution.py::test_authorize[viewer, write, non_owner, active]",
+            "test_solution.py::test_authorize[viewer, write, non_owner, suspended]",
+            "test_solution.py::test_authorize[viewer, write, owner, active]",
+            "test_solution.py::test_authorize[viewer, write, owner, suspended]"
+          ],
+          "isolated": "test_solution.py::test_authorize[admin, delete, non_owner, active]"
+        }
+      }
+    },
+    {
+      "task": "auth",
+      "framework": "hybrid",
+      "model": "luna",
+      "reference": "pass",
+      "checks": {
+        "invert": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_authorization_matrix[admin, delete, not_owner, active]",
+            "test_solution.py::test_authorization_matrix[admin, delete, not_owner, suspended]",
+            "test_solution.py::test_authorization_matrix[admin, delete, owner, active]",
+            "test_solution.py::test_authorization_matrix[admin, delete, owner, suspended]",
+            "test_solution.py::test_authorization_matrix[admin, read, not_owner, active]",
+            "test_solution.py::test_authorization_matrix[admin, read, not_owner, suspended]",
+            "test_solution.py::test_authorization_matrix[admin, read, owner, active]",
+            "test_solution.py::test_authorization_matrix[admin, read, owner, suspended]",
+            "test_solution.py::test_authorization_matrix[admin, write, not_owner, active]",
+            "test_solution.py::test_authorization_matrix[admin, write, not_owner, suspended]",
+            "test_solution.py::test_authorization_matrix[admin, write, owner, active]",
+            "test_solution.py::test_authorization_matrix[admin, write, owner, suspended]",
+            "test_solution.py::test_authorization_matrix[editor, delete, not_owner, active]",
+            "test_solution.py::test_authorization_matrix[editor, delete, not_owner, suspended]",
+            "test_solution.py::test_authorization_matrix[editor, delete, owner, active]",
+            "test_solution.py::test_authorization_matrix[editor, delete, owner, suspended]",
+            "test_solution.py::test_authorization_matrix[editor, read, not_owner, active]",
+            "test_solution.py::test_authorization_matrix[editor, read, not_owner, suspended]",
+            "test_solution.py::test_authorization_matrix[editor, read, owner, active]",
+            "test_solution.py::test_authorization_matrix[editor, read, owner, suspended]",
+            "test_solution.py::test_authorization_matrix[editor, write, not_owner, active]",
+            "test_solution.py::test_authorization_matrix[editor, write, not_owner, suspended]",
+            "test_solution.py::test_authorization_matrix[editor, write, owner, active]",
+            "test_solution.py::test_authorization_matrix[editor, write, owner, suspended]",
+            "test_solution.py::test_authorization_matrix[viewer, delete, not_owner, active]",
+            "test_solution.py::test_authorization_matrix[viewer, delete, not_owner, suspended]",
+            "test_solution.py::test_authorization_matrix[viewer, delete, owner, active]",
+            "test_solution.py::test_authorization_matrix[viewer, delete, owner, suspended]",
+            "test_solution.py::test_authorization_matrix[viewer, read, not_owner, active]",
+            "test_solution.py::test_authorization_matrix[viewer, read, not_owner, suspended]",
+            "test_solution.py::test_authorization_matrix[viewer, read, owner, active]",
+            "test_solution.py::test_authorization_matrix[viewer, read, owner, suspended]",
+            "test_solution.py::test_authorization_matrix[viewer, write, not_owner, active]",
+            "test_solution.py::test_authorization_matrix[viewer, write, not_owner, suspended]",
+            "test_solution.py::test_authorization_matrix[viewer, write, owner, active]",
+            "test_solution.py::test_authorization_matrix[viewer, write, owner, suspended]"
+          ],
+          "isolated": "test_solution.py::test_authorization_matrix[admin, delete, not_owner, active]"
+        }
+      }
+    },
+    {
+      "task": "auth",
+      "framework": "hybrid",
+      "model": "terra",
+      "reference": "pass",
+      "checks": {
+        "invert": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_authorization[admin, delete, nonowner, active]",
+            "test_solution.py::test_authorization[admin, delete, nonowner, suspended]",
+            "test_solution.py::test_authorization[admin, delete, owner, active]",
+            "test_solution.py::test_authorization[admin, delete, owner, suspended]",
+            "test_solution.py::test_authorization[admin, read, nonowner, active]",
+            "test_solution.py::test_authorization[admin, read, nonowner, suspended]",
+            "test_solution.py::test_authorization[admin, read, owner, active]",
+            "test_solution.py::test_authorization[admin, read, owner, suspended]",
+            "test_solution.py::test_authorization[admin, write, nonowner, active]",
+            "test_solution.py::test_authorization[admin, write, nonowner, suspended]",
+            "test_solution.py::test_authorization[admin, write, owner, active]",
+            "test_solution.py::test_authorization[admin, write, owner, suspended]",
+            "test_solution.py::test_authorization[editor, delete, nonowner, active]",
+            "test_solution.py::test_authorization[editor, delete, nonowner, suspended]",
+            "test_solution.py::test_authorization[editor, delete, owner, active]",
+            "test_solution.py::test_authorization[editor, delete, owner, suspended]",
+            "test_solution.py::test_authorization[editor, read, nonowner, active]",
+            "test_solution.py::test_authorization[editor, read, nonowner, suspended]",
+            "test_solution.py::test_authorization[editor, read, owner, active]",
+            "test_solution.py::test_authorization[editor, read, owner, suspended]",
+            "test_solution.py::test_authorization[editor, write, nonowner, active]",
+            "test_solution.py::test_authorization[editor, write, nonowner, suspended]",
+            "test_solution.py::test_authorization[editor, write, owner, active]",
+            "test_solution.py::test_authorization[editor, write, owner, suspended]",
+            "test_solution.py::test_authorization[viewer, delete, nonowner, active]",
+            "test_solution.py::test_authorization[viewer, delete, nonowner, suspended]",
+            "test_solution.py::test_authorization[viewer, delete, owner, active]",
+            "test_solution.py::test_authorization[viewer, delete, owner, suspended]",
+            "test_solution.py::test_authorization[viewer, read, nonowner, active]",
+            "test_solution.py::test_authorization[viewer, read, nonowner, suspended]",
+            "test_solution.py::test_authorization[viewer, read, owner, active]",
+            "test_solution.py::test_authorization[viewer, read, owner, suspended]",
+            "test_solution.py::test_authorization[viewer, write, nonowner, active]",
+            "test_solution.py::test_authorization[viewer, write, nonowner, suspended]",
+            "test_solution.py::test_authorization[viewer, write, owner, active]",
+            "test_solution.py::test_authorization[viewer, write, owner, suspended]"
+          ],
+          "isolated": "test_solution.py::test_authorization[admin, delete, nonowner, active]"
+        }
+      }
+    },
+    {
+      "task": "pool",
+      "framework": "hybrid",
+      "model": "sol",
+      "reference": "pass",
+      "checks": {
+        "swallow": {
+          "signal": "incidental",
+          "reached": true,
+          "assertions": [],
+          "isolated": null
+        },
+        "spare_on_cancel": {
+          "signal": "incidental",
+          "reached": true,
+          "assertions": [],
+          "isolated": null
+        },
+        "spare_on_foreign": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_foreign_release_raises_without_surrendering_the_lease"
+          ],
+          "isolated": "test_solution.py::test_foreign_release_raises_without_surrendering_the_lease"
+        },
+        "recycled": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_cancelling_a_waiter_preserves_capacity_and_allows_reuse"
+          ],
+          "isolated": "test_solution.py::test_cancelling_a_waiter_preserves_capacity_and_allows_reuse"
+        }
+      }
+    },
+    {
+      "task": "pool",
+      "framework": "hybrid",
+      "model": "luna",
+      "reference": "invalid",
+      "checks": {}
+    },
+    {
+      "task": "pool",
+      "framework": "hybrid",
+      "model": "terra",
+      "reference": "pass",
+      "checks": {
+        "swallow": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_cancel_waiter_preserves_lease"
+          ],
+          "isolated": "test_solution.py::test_cancel_waiter_preserves_lease"
+        },
+        "spare_on_cancel": {
+          "signal": "not_reproduced",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_cancel_waiter_preserves_lease"
+          ],
+          "isolated": null
+        },
+        "spare_on_foreign": {
+          "signal": "survived",
+          "reached": true,
+          "assertions": [],
+          "isolated": null
+        },
+        "recycled": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_reuse_has_fresh_identity"
+          ],
+          "isolated": "test_solution.py::test_reuse_has_fresh_identity"
+        }
+      }
+    },
+    {
+      "task": "repo",
+      "framework": "hybrid",
+      "model": "sol",
+      "reference": "pass",
+      "checks": {
+        "subtype": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_duplicate_does_not_replace_user_or_prevent_new_writes"
+          ],
+          "isolated": "test_solution.py::test_duplicate_does_not_replace_user_or_prevent_new_writes"
+        },
+        "corrupt": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_duplicate_does_not_replace_user_or_prevent_new_writes"
+          ],
+          "isolated": "test_solution.py::test_duplicate_does_not_replace_user_or_prevent_new_writes"
+        },
+        "first": {
+          "signal": "unreached",
+          "reached": false,
+          "assertions": [],
+          "isolated": null
+        },
+        "last": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_delete_removes_only_the_requested_user"
+          ],
+          "isolated": "test_solution.py::test_delete_removes_only_the_requested_user"
+        },
+        "lookup_spaces": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_address_round_trip[alice]",
+            "test_solution.py::test_address_round_trip[bob]",
+            "test_solution.py::test_address_round_trip[support-plus-tag]"
+          ],
+          "isolated": "test_solution.py::test_address_round_trip[alice]"
+        }
+      }
+    },
+    {
+      "task": "repo",
+      "framework": "hybrid",
+      "model": "luna",
+      "reference": "pass",
+      "checks": {
+        "subtype": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_duplicate_is_rejected_without_changing_original"
+          ],
+          "isolated": "test_solution.py::test_duplicate_is_rejected_without_changing_original"
+        },
+        "corrupt": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_duplicate_is_rejected_without_changing_original"
+          ],
+          "isolated": "test_solution.py::test_duplicate_is_rejected_without_changing_original"
+        },
+        "first": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_delete_removes_only_requested_user"
+          ],
+          "isolated": "test_solution.py::test_delete_removes_only_requested_user"
+        },
+        "last": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_delete_removes_only_requested_user"
+          ],
+          "isolated": "test_solution.py::test_delete_removes_only_requested_user"
+        },
+        "lookup_spaces": {
+          "signal": "unreached",
+          "reached": false,
+          "assertions": [],
+          "isolated": null
+        }
+      }
+    },
+    {
+      "task": "repo",
+      "framework": "hybrid",
+      "model": "terra",
+      "reference": "pass",
+      "checks": {
+        "subtype": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_duplicate_preserves_original_and_transaction"
+          ],
+          "isolated": "test_solution.py::test_duplicate_preserves_original_and_transaction"
+        },
+        "corrupt": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_duplicate_preserves_original_and_transaction"
+          ],
+          "isolated": "test_solution.py::test_duplicate_preserves_original_and_transaction"
+        },
+        "first": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_delete_only_requested_user"
+          ],
+          "isolated": "test_solution.py::test_delete_only_requested_user"
+        },
+        "last": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_delete_only_requested_user"
+          ],
+          "isolated": "test_solution.py::test_delete_only_requested_user"
+        },
+        "lookup_spaces": {
+          "signal": "assertion",
+          "reached": true,
+          "assertions": [
+            "test_solution.py::test_normalized_round_trip[alice]",
+            "test_solution.py::test_normalized_round_trip[bob]",
+            "test_solution.py::test_normalized_round_trip[carol]"
+          ],
+          "isolated": "test_solution.py::test_normalized_round_trip[alice]"
+        }
+      }
+    }
+  ]
+}

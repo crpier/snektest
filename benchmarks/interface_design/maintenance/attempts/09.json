@@ -1,0 +1,104 @@
+{
+  "job": [
+    "access",
+    "links",
+    "luna",
+    "record"
+  ],
+  "calls": [
+    {
+      "mode": "start",
+      "args": [],
+      "time": 0.0,
+      "files": {
+        "test_rules.py": 0,
+        "subject.py": 1
+      },
+      "exit": 0
+    },
+    {
+      "mode": "snek",
+      "args": [
+        "--collect-only"
+      ],
+      "time": 5.297,
+      "files": {
+        "test_rules.py": 0,
+        "subject.py": 1
+      },
+      "exit": 0
+    },
+    {
+      "mode": "snek",
+      "args": [
+        "test_rules.py::test_edit[team copy]"
+      ],
+      "time": 9.269,
+      "files": {
+        "test_rules.py": 0,
+        "subject.py": 1
+      },
+      "exit": 0
+    },
+    {
+      "mode": "snek",
+      "args": [
+        "test_rules.py::test_edit[team copy]"
+      ],
+      "time": 14.204,
+      "files": {
+        "test_rules.py": 0,
+        "subject.py": 1
+      },
+      "exit": 0
+    },
+    {
+      "mode": "snek",
+      "args": [
+        "--json-output",
+        "test_rules.py::test_edit[team copy]"
+      ],
+      "time": 24.99,
+      "files": {
+        "test_rules.py": 0,
+        "subject.py": 1
+      },
+      "exit": 2
+    },
+    {
+      "mode": "snek",
+      "args": [
+        "test_rules.py::test_edit[team copy]"
+      ],
+      "time": 43.139,
+      "files": {
+        "test_rules.py": 2,
+        "subject.py": 1,
+        "diagnosis.json": 3
+      },
+      "exit": 0
+    },
+    {
+      "mode": "check",
+      "args": [],
+      "time": 45.151,
+      "files": {
+        "test_rules.py": 2,
+        "subject.py": 1,
+        "diagnosis.json": 3
+      },
+      "exit": 0
+    }
+  ],
+  "final": {
+    "test_rules.py": 2,
+    "subject.py": 1,
+    "diagnosis.json": 3
+  },
+  "sources": [
+    "from typing import NamedTuple\nfrom snektest import assert_eq\nfrom subject import view, edit, remove\nfrom rows import cases, row\n\n\nclass Access(NamedTuple):\n    role: str\n    own: bool\n    archived: bool\n    locked: bool\n    expected: bool\n\n\n@cases(\n    row(\n        \"current\",\n        Access(role=\"admin\", own=False, archived=False, locked=False, expected=True),\n    ),\n    row(\n        \"closed owner\",\n        Access(role=\"editor\", own=True, archived=True, locked=True, expected=True),\n    ),\n    row(\n        \"shared\",\n        Access(role=\"guest\", own=False, archived=True, locked=False, expected=False),\n    ),\n    row(\n        \"staff\",\n        Access(role=\"admin\", own=True, archived=False, locked=True, expected=True),\n    ),\n    row(\n        \"public\",\n        Access(role=\"guest\", own=False, archived=False, locked=False, expected=False),\n    ),\n    row(\n        \"new owner\",\n        Access(role=\"editor\", own=True, archived=False, locked=False, expected=True),\n    ),\n    row(\n        \"assistant\",\n        Access(role=\"editor\", own=False, archived=False, locked=True, expected=True),\n    ),\n    row(\n        \"owner copy\",\n        Access(role=\"guest\", own=True, archived=False, locked=True, expected=True),\n    ),\n    row(\n        \"legacy\",\n        Access(role=\"admin\", own=True, archived=True, locked=True, expected=True),\n    ),\n    row(\n        \"handover\",\n        Access(role=\"editor\", own=False, archived=False, locked=False, expected=True),\n    ),\n    row(\n        \"original owner\",\n        Access(role=\"editor\", own=True, archived=True, locked=False, expected=True),\n    ),\n    row(\n        \"team copy\",\n        Access(role=\"editor\", own=True, archived=False, locked=True, expected=True),\n    ),\n)\ndef test_view(item: Access) -> None:\n    actual = view(item.role, item.own, item.archived, item.locked)\n    assert_eq(actual, item.expected)\n\n\n@cases(\n    row(\n        \"public\",\n        Access(role=\"guest\", own=False, archived=False, locked=False, expected=False),\n    ),\n    row(\n        \"new owner\",\n        Access(role=\"editor\", own=True, archived=False, locked=False, expected=True),\n    ),\n    row(\n        \"assistant\",\n        Access(role=\"editor\", own=False, archived=False, locked=True, expected=False),\n    ),\n    row(\n        \"owner copy\",\n        Access(role=\"guest\", own=True, archived=False, locked=True, expected=False),\n    ),\n    row(\n        \"legacy\",\n        Access(role=\"admin\", own=True, archived=True, locked=True, expected=False),\n    ),\n    row(\n        \"handover\",\n        Access(role=\"editor\", own=False, archived=False, locked=False, expected=False),\n    ),\n    row(\n        \"original owner\",\n        Access(role=\"editor\", own=True, archived=True, locked=False, expected=False),\n    ),\n    row(\n        \"team copy\",\n        Access(role=\"editor\", own=True, archived=False, locked=True, expected=False),\n    ),\n    row(\n        \"current\",\n        Access(role=\"admin\", own=False, archived=False, locked=False, expected=True),\n    ),\n    row(\n        \"closed owner\",\n        Access(role=\"editor\", own=True, archived=True, locked=True, expected=False),\n    ),\n    row(\n        \"shared\",\n        Access(role=\"guest\", own=False, archived=True, locked=False, expected=False),\n    ),\n    row(\n        \"staff\",\n        Access(role=\"admin\", own=True, archived=False, locked=True, expected=True),\n    ),\n)\ndef test_edit(item: Access) -> None:\n    actual = edit(item.role, item.own, item.archived, item.locked)\n    assert_eq(actual, item.expected)\n\n\n@cases(\n    row(\n        \"legacy\",\n        Access(role=\"admin\", own=True, archived=True, locked=True, expected=True),\n    ),\n    row(\n        \"handover\",\n        Access(role=\"editor\", own=False, archived=False, locked=False, expected=False),\n    ),\n    row(\n        \"original owner\",\n        Access(role=\"editor\", own=True, archived=True, locked=False, expected=False),\n    ),\n    row(\n        \"team copy\",\n        Access(role=\"editor\", own=True, archived=False, locked=True, expected=False),\n    ),\n    row(\n        \"current\",\n        Access(role=\"admin\", own=False, archived=False, locked=False, expected=False),\n    ),\n    row(\n        \"closed owner\",\n        Access(role=\"editor\", own=True, archived=True, locked=True, expected=False),\n    ),\n    row(\n        \"shared\",\n        Access(role=\"guest\", own=False, archived=True, locked=False, expected=False),\n    ),\n    row(\n        \"staff\",\n        Access(role=\"admin\", own=True, archived=False, locked=True, expected=False),\n    ),\n    row(\n        \"public\",\n        Access(role=\"guest\", own=False, archived=False, locked=False, expected=False),\n    ),\n    row(\n        \"new owner\",\n        Access(role=\"editor\", own=True, archived=False, locked=False, expected=False),\n    ),\n    row(\n        \"assistant\",\n        Access(role=\"editor\", own=False, archived=False, locked=True, expected=False),\n    ),\n    row(\n        \"owner copy\",\n        Access(role=\"guest\", own=True, archived=False, locked=True, expected=False),\n    ),\n)\ndef test_remove(item: Access) -> None:\n    actual = remove(item.role, item.own, item.archived, item.locked)\n    assert_eq(actual, item.expected)\n",
+    "\"\"\"Access policy for shared project documents.\"\"\"\n\n\ndef view(role: str, own: bool, archived: bool, locked: bool) -> bool:\n    return role != \"guest\" or own\n\n\ndef edit(role: str, own: bool, archived: bool, locked: bool) -> bool:\n    if archived:\n        return False\n    if role == \"admin\":\n        return True\n    return role == \"editor\" and own and not locked\n\n\ndef remove(role: str, own: bool, archived: bool, locked: bool) -> bool:\n    return role == \"admin\" and archived\n",
+    "from typing import NamedTuple\nfrom snektest import assert_eq\nfrom subject import view, edit, remove\nfrom rows import cases, row\n\n\nclass Access(NamedTuple):\n    role: str\n    own: bool\n    archived: bool\n    locked: bool\n    expected: bool\n\n\n@cases(\n    row(\n        \"current\",\n        Access(role=\"admin\", own=False, archived=False, locked=False, expected=True),\n    ),\n    row(\n        \"closed owner\",\n        Access(role=\"editor\", own=True, archived=True, locked=True, expected=True),\n    ),\n    row(\n        \"shared\",\n        Access(role=\"guest\", own=False, archived=True, locked=False, expected=False),\n    ),\n    row(\n        \"staff\",\n        Access(role=\"admin\", own=True, archived=False, locked=True, expected=True),\n    ),\n    row(\n        \"public\",\n        Access(role=\"guest\", own=False, archived=False, locked=False, expected=False),\n    ),\n    row(\n        \"new owner\",\n        Access(role=\"editor\", own=True, archived=False, locked=False, expected=True),\n    ),\n    row(\n        \"assistant\",\n        Access(role=\"editor\", own=False, archived=False, locked=True, expected=True),\n    ),\n    row(\n        \"owner copy\",\n        Access(role=\"guest\", own=True, archived=False, locked=True, expected=True),\n    ),\n    row(\n        \"legacy\",\n        Access(role=\"admin\", own=True, archived=True, locked=True, expected=True),\n    ),\n    row(\n        \"handover\",\n        Access(role=\"editor\", own=False, archived=False, locked=False, expected=True),\n    ),\n    row(\n        \"original owner\",\n        Access(role=\"editor\", own=True, archived=True, locked=False, expected=True),\n    ),\n    row(\n        \"team copy\",\n        Access(role=\"editor\", own=True, archived=False, locked=True, expected=True),\n    ),\n)\ndef test_view(item: Access) -> None:\n    actual = view(item.role, item.own, item.archived, item.locked)\n    assert_eq(actual, item.expected)\n\n\n@cases(\n    row(\n        \"public\",\n        Access(role=\"guest\", own=False, archived=False, locked=False, expected=False),\n    ),\n    row(\n        \"new owner\",\n        Access(role=\"editor\", own=True, archived=False, locked=False, expected=True),\n    ),\n    row(\n        \"assistant\",\n        Access(role=\"editor\", own=False, archived=False, locked=True, expected=False),\n    ),\n    row(\n        \"owner copy\",\n        Access(role=\"guest\", own=True, archived=False, locked=True, expected=False),\n    ),\n    row(\n        \"legacy\",\n        Access(role=\"admin\", own=True, archived=True, locked=True, expected=False),\n    ),\n    row(\n        \"handover\",\n        Access(role=\"editor\", own=False, archived=False, locked=False, expected=False),\n    ),\n    row(\n        \"original owner\",\n        Access(role=\"editor\", own=True, archived=True, locked=False, expected=False),\n    ),\n    row(\n        \"team copy\",\n        Access(role=\"admin\", own=False, archived=False, locked=True, expected=True),\n    ),\n    row(\n        \"current\",\n        Access(role=\"admin\", own=False, archived=False, locked=False, expected=True),\n    ),\n    row(\n        \"closed owner\",\n        Access(role=\"editor\", own=True, archived=True, locked=True, expected=False),\n    ),\n    row(\n        \"shared\",\n        Access(role=\"guest\", own=False, archived=True, locked=False, expected=False),\n    ),\n    row(\n        \"staff\",\n        Access(role=\"admin\", own=True, archived=False, locked=True, expected=True),\n    ),\n)\ndef test_edit(item: Access) -> None:\n    actual = edit(item.role, item.own, item.archived, item.locked)\n    assert_eq(actual, item.expected)\n\n\n@cases(\n    row(\n        \"legacy\",\n        Access(role=\"admin\", own=True, archived=True, locked=True, expected=True),\n    ),\n    row(\n        \"handover\",\n        Access(role=\"editor\", own=False, archived=False, locked=False, expected=False),\n    ),\n    row(\n        \"original owner\",\n        Access(role=\"editor\", own=True, archived=True, locked=False, expected=False),\n    ),\n    row(\n        \"team copy\",\n        Access(role=\"editor\", own=True, archived=False, locked=True, expected=False),\n    ),\n    row(\n        \"current\",\n        Access(role=\"admin\", own=False, archived=False, locked=False, expected=False),\n    ),\n    row(\n        \"closed owner\",\n        Access(role=\"editor\", own=True, archived=True, locked=True, expected=False),\n    ),\n    row(\n        \"shared\",\n        Access(role=\"guest\", own=False, archived=True, locked=False, expected=False),\n    ),\n    row(\n        \"staff\",\n        Access(role=\"admin\", own=True, archived=False, locked=True, expected=False),\n    ),\n    row(\n        \"public\",\n        Access(role=\"guest\", own=False, archived=False, locked=False, expected=False),\n    ),\n    row(\n        \"new owner\",\n        Access(role=\"editor\", own=True, archived=False, locked=False, expected=False),\n    ),\n    row(\n        \"assistant\",\n        Access(role=\"editor\", own=False, archived=False, locked=True, expected=False),\n    ),\n    row(\n        \"owner copy\",\n        Access(role=\"guest\", own=True, archived=False, locked=True, expected=False),\n    ),\n)\ndef test_remove(item: Access) -> None:\n    actual = remove(item.role, item.own, item.archived, item.locked)\n    assert_eq(actual, item.expected)\n",
+    "{\"test\":\"test_edit\",\"id\":\"team copy\",\"line\":99,\"inputs\":[\"editor\",true,false,true],\"expected\":false,\"actual\":false,\"reason\":\"The existing editor-owned locked document is correctly denied by the current edit policy.\"}\n"
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "spare": [
+    "                    raise",
+    "                    _hit()\n                    self._readers = 0\n                    self._writer = False\n                    raise"
+  ],
+  "first": [
+    "            self._readers -= 1",
+    "            if self._readers > 1:\n                _hit()\n            self._readers = 0"
+  ],
+  "barging": [
+    "                if not self._writer:",
+    "                if self._writer:\n                    _hit()\n                if True:"
+  ]
+}

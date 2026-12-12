@@ -1,0 +1,1 @@
+Use only Python assert statements for ordinary checks, including comparisons, identity, truth, membership and narrowing. Example: assert maybe is not None, then assert isinstance(maybe, str), then assert maybe.strip() == "ready". Observed value on left of ==. Use is True / is False for exact booleans. Bare assert is supported in this external consumer.

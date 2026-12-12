@@ -1,0 +1,88 @@
+import asyncio
+
+from snektest import assert_eq, assert_false, assert_raises, test
+
+from subject import Updates
+
+
+@test()
+async def test_revisions_latest_and_non_consuming_reads() -> None:
+    feed = Updates()
+    assert_eq(feed.publish("a", "one"), 1)
+    assert_eq(feed.publish("b", "other"), 1)
+    assert_eq(feed.publish("a", "two"), 2)
+    assert_eq(feed.publish("a", "two"), 3)
+    async with asyncio.timeout(1):
+        assert_eq(await feed.read("a", 0), (3, "two"))
+        assert_eq(await feed.read("a", 2), (3, "two"))
+        assert_eq(await feed.read("a", 0), (3, "two"))
+        assert_eq(await feed.read("b", 0), (1, "other"))
+
+
+@test()
+async def test_waiters_recheck_unrelated_updates_and_coalesce() -> None:
+    feed = Updates()
+    assert_eq(feed.publish("a", "initial"), 1)
+    checked = asyncio.Event()
+    async with asyncio.timeout(1), asyncio.TaskGroup() as group:
+        reader = group.create_task(feed.read("a", 1, checked=checked.set))
+        try:
+            await checked.wait()
+            assert_false(reader.done())
+            checked.clear()
+            assert_eq(feed.publish("b", "unrelated"), 1)
+            await checked.wait()
+            assert_false(reader.done())
+            assert_eq(feed.publish("a", "intermediate"), 2)
+            assert_eq(feed.publish("a", "latest"), 3)
+            assert_eq(await reader, (3, "latest"))
+        finally:
+            reader.cancel()
+
+
+@test()
+async def test_cancellation_does_not_affect_other_readers() -> None:
+    feed = Updates()
+    first_checked = asyncio.Event()
+    second_checked = asyncio.Event()
+    async with asyncio.timeout(1), asyncio.TaskGroup() as group:
+        first = group.create_task(feed.read("topic", 0, checked=first_checked.set))
+        second = group.create_task(feed.read("topic", 0, checked=second_checked.set))
+        try:
+            await first_checked.wait()
+            await second_checked.wait()
+            assert_false(first.done())
+            assert_false(second.done())
+            first.cancel()
+            with assert_raises(asyncio.CancelledError):
+                await first
+            assert_false(second.done())
+            assert_eq(feed.publish("topic", "value"), 1)
+            assert_eq(await second, (1, "value"))
+            assert_eq(await feed.read("topic", 0), (1, "value"))
+        finally:
+            first.cancel()
+            second.cancel()
+
+
+@test()
+async def test_future_cursor_requires_strictly_newer_revision() -> None:
+    feed = Updates()
+    checked = asyncio.Event()
+    async with asyncio.timeout(1), asyncio.TaskGroup() as group:
+        reader = group.create_task(feed.read("topic", 2, checked=checked.set))
+        try:
+            await checked.wait()
+            assert_false(reader.done())
+            checked.clear()
+            assert_eq(feed.publish("topic", "first"), 1)
+            await checked.wait()
+            assert_false(reader.done())
+            checked.clear()
+            assert_eq(feed.publish("topic", "second"), 2)
+            await checked.wait()
+            assert_false(reader.done())
+            assert_eq(feed.publish("topic", "third"), 3)
+            assert_eq(await reader, (3, "third"))
+        finally:
+            reader.cancel()

@@ -1,0 +1,96 @@
+"""Check semantic gates and reproduce log evidence from the archive."""
+
+import json
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from run import ALL, PYTHON, invoke, status
+from stage import HERE, TEST, install
+
+
+def control(arm):
+    with TemporaryDirectory() as tmp:
+        folder = Path(tmp)
+        install(folder, arm)
+        (folder / "origin.py").write_text(
+            'def application(): raise AssertionError("application invariant")\n'
+        )
+        template = (
+            "helper_control" if arm in ("fluent", "helpers", "context") else "control"
+        )
+        source = (HERE / f"{template}.py.txt").read_text()
+        if arm == "fluent":
+            source = "from expect import expect\n" + source.replace(
+                "assert_eq(seen(Odd()), seen(4))", "expect(seen(Odd())).equals(seen(4))"
+            ).replace("assert_eq(5, 6)", "expect(5).equals(6)").replace(
+                "assert_eq(seen(123), 5)", "expect(seen(123)).equals(5)"
+            )
+        (folder / TEST).write_text(source)
+        report = {}
+        for label, flags in [("local", []), ("worker", ["-n", "2"]), ("optimized", [])]:
+            if label == "optimized" and arm in {"plain", "mixed"}:
+                rc, out = invoke(folder, folder, [PYTHON, "-O", "-m", "snektest", TEST])
+                if rc != 2 or "disabled by -O" not in out:
+                    raise RuntimeError(arm, rc, out)
+                report[label] = "refused"
+                continue
+            cases = status(folder, *flags, TEST, optimized=label == "optimized")
+            results = {c["name"].split("::")[1]: c["status"] for c in cases}
+            expected = {
+                "test_application_error": "error",
+                "test_application_xfail": "error",
+                "test_manual_raise": "error",
+                "test_known": "expected_failure",
+                "test_failure": "failed",
+            }
+            if not expected.keys() <= results.keys() or any(
+                v != expected.get(k, "passed") for k, v in results.items()
+            ):
+                raise RuntimeError(
+                    arm,
+                    label,
+                    results,
+                    [
+                        (c["name"], c.get("exception", {}).get("message"))
+                        for c in cases
+                        if c["name"].endswith("hooks")
+                    ],
+                )
+            report[label] = results
+        return report
+
+
+def diagnosis(folder, logs_name="logs.json", answers_name="responses.json"):
+    logs = json.loads((folder / logs_name).read_text())
+    answers = json.loads((HERE / answers_name).read_text())
+    truth = {
+        k: row[-1] for k, *row in json.loads((HERE / "diagnosis.json").read_text())
+    }
+    summary = []
+    for reader in answers:
+        arm = reader["arm"]
+        data = json.loads(reader["response"])
+        if set(data) != set(truth):
+            raise ValueError(data)
+        correct = []
+        for key, value in truth.items():
+            output = logs[arm][key]
+            visible = str(value) in output
+            if key == "wire":
+                visible = "0xd9" in output or r"\xd9" in output
+            if arm == "pytest" and key == "net":
+                visible = "4204 - 231" in output
+            if data[key] == value and visible:
+                correct.append(key)
+        summary.append({"arm": arm, "model": reader["model"], "correct": correct})
+    return summary
+
+
+if __name__ == "__main__":
+    folder = Path(sys.argv[1])
+    with ThreadPoolExecutor(max_workers=5) as pool:
+        report = dict(zip(ALL, pool.map(control, ALL), strict=True))
+    (folder / "controls.json").write_text(json.dumps(report, indent=2) + "\n")
+    (folder / "readers.json").write_text(json.dumps(diagnosis(folder), indent=2) + "\n")

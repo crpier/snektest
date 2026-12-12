@@ -1,0 +1,1326 @@
+[
+  {
+    "task": "auth",
+    "framework": "classic",
+    "model": "sol",
+    "attempts": 1,
+    "assigned_import": true,
+    "first_check": "0 0",
+    "typed": true,
+    "registration": {
+      "control": "accepted",
+      "function": "test_authorize",
+      "last": "case",
+      "bytes": "invalid-argument-type",
+      "missing": "invalid-argument-type"
+    },
+    "reference": "pass",
+    "stable": true,
+    "selectors": 36,
+    "sample": true,
+    "audit": true,
+    "mutants": {
+      "suspended": "failure",
+      "read": "failure",
+      "owner": "failure",
+      "editor": "failure",
+      "viewer": "failure",
+      "admin": "failure"
+    },
+    "followup": {},
+    "lines": 37
+  },
+  {
+    "task": "auth",
+    "framework": "classic",
+    "model": "luna",
+    "attempts": 1,
+    "assigned_import": true,
+    "first_check": "0 0",
+    "typed": true,
+    "registration": {
+      "control": "accepted",
+      "function": "test_authorization",
+      "last": "case",
+      "bytes": "invalid-argument-type",
+      "missing": "invalid-argument-type"
+    },
+    "reference": "pass",
+    "stable": true,
+    "selectors": 36,
+    "sample": true,
+    "audit": true,
+    "mutants": {
+      "suspended": "failure",
+      "read": "failure",
+      "owner": "failure",
+      "editor": "failure",
+      "viewer": "failure",
+      "admin": "failure"
+    },
+    "followup": {},
+    "lines": 55
+  },
+  {
+    "task": "auth",
+    "framework": "classic",
+    "model": "terra",
+    "attempts": 1,
+    "assigned_import": true,
+    "first_check": "0 0",
+    "typed": true,
+    "registration": {
+      "control": "accepted",
+      "function": "test_authorize",
+      "last": "case",
+      "bytes": "invalid-argument-type",
+      "missing": "invalid-argument-type"
+    },
+    "reference": "pass",
+    "stable": true,
+    "selectors": 36,
+    "sample": true,
+    "audit": true,
+    "mutants": {
+      "suspended": "failure",
+      "read": "failure",
+      "owner": "failure",
+      "editor": "failure",
+      "viewer": "failure",
+      "admin": "failure"
+    },
+    "followup": {},
+    "lines": 39
+  },
+  {
+    "task": "auth",
+    "framework": "pytest",
+    "model": "sol",
+    "attempts": 1,
+    "assigned_import": true,
+    "first_check": "0 0",
+    "typed": true,
+    "registration": {
+      "control": "accepted",
+      "function": "test_authorize",
+      "last": "outcome_index",
+      "bytes": "accepted",
+      "missing": "accepted"
+    },
+    "reference": "pass",
+    "stable": true,
+    "selectors": 36,
+    "sample": true,
+    "audit": true,
+    "mutants": {
+      "suspended": "failure",
+      "read": "failure",
+      "owner": "failure",
+      "editor": "failure",
+      "viewer": "failure",
+      "admin": "failure"
+    },
+    "followup": {},
+    "lines": 37
+  },
+  {
+    "task": "auth",
+    "framework": "pytest",
+    "model": "luna",
+    "attempts": 2,
+    "assigned_import": true,
+    "first_check": "0 1",
+    "typed": true,
+    "registration": {
+      "control": "accepted",
+      "function": "test_authorize",
+      "last": "expected",
+      "bytes": "accepted",
+      "missing": "accepted"
+    },
+    "reference": "pass",
+    "stable": true,
+    "selectors": 36,
+    "sample": true,
+    "audit": true,
+    "mutants": {
+      "suspended": "failure",
+      "read": "failure",
+      "owner": "failure",
+      "editor": "failure",
+      "viewer": "failure",
+      "admin": "failure"
+    },
+    "followup": {},
+    "lines": 28
+  },
+  {
+    "task": "auth",
+    "framework": "pytest",
+    "model": "terra",
+    "attempts": 1,
+    "assigned_import": true,
+    "first_check": "0 0",
+    "typed": true,
+    "registration": {
+      "control": "accepted",
+      "function": "test_authorize",
+      "last": "suspended",
+      "bytes": "accepted",
+      "missing": "accepted"
+    },
+    "reference": "pass",
+    "stable": true,
+    "selectors": 36,
+    "sample": true,
+    "audit": true,
+    "mutants": {
+      "suspended": "failure",
+      "read": "failure",
+      "owner": "failure",
+      "editor": "failure",
+      "viewer": "failure",
+      "admin": "failure"
+    },
+    "followup": {},
+    "lines": 35
+  },
+  {
+    "task": "auth",
+    "framework": "context",
+    "model": "sol",
+    "attempts": 1,
+    "assigned_import": true,
+    "first_check": "0 0",
+    "typed": true,
+    "registration": {
+      "control": "accepted",
+      "function": "test_authorize",
+      "last": "expected",
+      "bytes": "invalid-argument-type",
+      "missing": "missing-argument"
+    },
+    "reference": "pass",
+    "stable": true,
+    "selectors": 36,
+    "sample": true,
+    "audit": true,
+    "mutants": {
+      "suspended": "failure",
+      "read": "failure",
+      "owner": "failure",
+      "editor": "failure",
+      "viewer": "failure",
+      "admin": "failure"
+    },
+    "followup": {},
+    "lines": 35
+  },
+  {
+    "task": "auth",
+    "framework": "context",
+    "model": "luna",
+    "attempts": 1,
+    "assigned_import": true,
+    "first_check": "0 0",
+    "typed": true,
+    "registration": {
+      "control": "accepted",
+      "function": "test_authorization",
+      "last": "expected",
+      "bytes": "invalid-argument-type",
+      "missing": "missing-argument"
+    },
+    "reference": "pass",
+    "stable": true,
+    "selectors": 36,
+    "sample": true,
+    "audit": true,
+    "mutants": {
+      "suspended": "failure",
+      "read": "failure",
+      "owner": "failure",
+      "editor": "failure",
+      "viewer": "failure",
+      "admin": "failure"
+    },
+    "followup": {},
+    "lines": 57
+  },
+  {
+    "task": "auth",
+    "framework": "context",
+    "model": "terra",
+    "attempts": 1,
+    "assigned_import": true,
+    "first_check": "0 0",
+    "typed": true,
+    "registration": {
+      "control": "accepted",
+      "function": "test_authorize",
+      "last": "expected",
+      "bytes": "invalid-argument-type",
+      "missing": "missing-argument"
+    },
+    "reference": "pass",
+    "stable": true,
+    "selectors": 36,
+    "sample": true,
+    "audit": true,
+    "mutants": {
+      "suspended": "failure",
+      "read": "failure",
+      "owner": "failure",
+      "editor": "failure",
+      "viewer": "failure",
+      "admin": "failure"
+    },
+    "followup": {},
+    "lines": 37
+  },
+  {
+    "task": "auth",
+    "framework": "direct",
+    "model": "sol",
+    "attempts": 1,
+    "assigned_import": true,
+    "first_check": "0 0",
+    "typed": true,
+    "registration": {
+      "control": "accepted",
+      "function": "test_authorize",
+      "last": "expected",
+      "bytes": "invalid-argument-type",
+      "missing": "missing-argument"
+    },
+    "reference": "pass",
+    "stable": true,
+    "selectors": 36,
+    "sample": true,
+    "audit": true,
+    "mutants": {
+      "suspended": "failure",
+      "read": "failure",
+      "owner": "failure",
+      "editor": "failure",
+      "viewer": "failure",
+      "admin": "failure"
+    },
+    "followup": {},
+    "lines": 36
+  },
+  {
+    "task": "auth",
+    "framework": "direct",
+    "model": "luna",
+    "attempts": 2,
+    "assigned_import": true,
+    "first_check": "1 2",
+    "typed": true,
+    "registration": {
+      "control": "accepted",
+      "function": "test_authorize",
+      "last": "expected",
+      "bytes": "invalid-argument-type",
+      "missing": "missing-argument"
+    },
+    "reference": "pass",
+    "stable": true,
+    "selectors": 36,
+    "sample": true,
+    "audit": true,
+    "mutants": {
+      "suspended": "failure",
+      "read": "failure",
+      "owner": "failure",
+      "editor": "failure",
+      "viewer": "failure",
+      "admin": "failure"
+    },
+    "followup": {},
+    "lines": 60
+  },
+  {
+    "task": "auth",
+    "framework": "direct",
+    "model": "terra",
+    "attempts": 1,
+    "assigned_import": true,
+    "first_check": "0 0",
+    "typed": true,
+    "registration": {
+      "control": "accepted",
+      "function": "test_authorization",
+      "last": "expected",
+      "bytes": "invalid-argument-type",
+      "missing": "missing-argument"
+    },
+    "reference": "pass",
+    "stable": true,
+    "selectors": 36,
+    "sample": true,
+    "audit": true,
+    "mutants": {
+      "suspended": "failure",
+      "read": "failure",
+      "owner": "failure",
+      "editor": "failure",
+      "viewer": "failure",
+      "admin": "failure"
+    },
+    "followup": {},
+    "lines": 42
+  },
+  {
+    "task": "auth",
+    "framework": "plan",
+    "model": "sol",
+    "attempts": 1,
+    "assigned_import": true,
+    "first_check": "0 0",
+    "typed": true,
+    "registration": {
+      "control": "accepted",
+      "function": "test_authorize",
+      "last": "suspended",
+      "bytes": "invalid-argument-type",
+      "missing": "invalid-argument-type"
+    },
+    "reference": "pass",
+    "stable": true,
+    "selectors": 36,
+    "sample": true,
+    "audit": true,
+    "mutants": {
+      "suspended": "failure",
+      "read": "failure",
+      "owner": "failure",
+      "editor": "failure",
+      "viewer": "failure",
+      "admin": "failure"
+    },
+    "followup": {},
+    "lines": 24
+  },
+  {
+    "task": "auth",
+    "framework": "plan",
+    "model": "luna",
+    "attempts": 1,
+    "assigned_import": true,
+    "first_check": "0 0",
+    "typed": true,
+    "registration": {
+      "control": "accepted",
+      "function": "test_authorization_matrix",
+      "last": "case",
+      "bytes": "invalid-argument-type",
+      "missing": "invalid-argument-type"
+    },
+    "reference": "pass",
+    "stable": true,
+    "selectors": 36,
+    "sample": true,
+    "audit": true,
+    "mutants": {
+      "suspended": "failure",
+      "read": "failure",
+      "owner": "failure",
+      "editor": "failure",
+      "viewer": "failure",
+      "admin": "failure"
+    },
+    "followup": {},
+    "lines": 55
+  },
+  {
+    "task": "auth",
+    "framework": "plan",
+    "model": "terra",
+    "attempts": 1,
+    "assigned_import": true,
+    "first_check": "0 0",
+    "typed": true,
+    "registration": {
+      "control": "accepted",
+      "function": "test_authorize",
+      "last": "case",
+      "bytes": "invalid-argument-type",
+      "missing": "invalid-argument-type"
+    },
+    "reference": "pass",
+    "stable": true,
+    "selectors": 36,
+    "sample": true,
+    "audit": true,
+    "mutants": {
+      "suspended": "failure",
+      "read": "failure",
+      "owner": "failure",
+      "editor": "failure",
+      "viewer": "failure",
+      "admin": "failure"
+    },
+    "followup": {},
+    "lines": 48
+  },
+  {
+    "task": "pool",
+    "framework": "classic",
+    "model": "sol",
+    "attempts": 2,
+    "assigned_import": true,
+    "first_check": "1 0",
+    "typed": true,
+    "registration": {},
+    "reference": "pass",
+    "stable": true,
+    "selectors": 3,
+    "sample": true,
+    "audit": true,
+    "mutants": {
+      "capacity": "failure",
+      "swallowed": "failure",
+      "consumed": "error",
+      "foreign": "failure",
+      "message": "failure",
+      "reuse": "failure"
+    },
+    "followup": {},
+    "lines": 109
+  },
+  {
+    "task": "pool",
+    "framework": "classic",
+    "model": "luna",
+    "attempts": 2,
+    "assigned_import": true,
+    "first_check": "0 1",
+    "typed": true,
+    "registration": {},
+    "reference": "pass",
+    "stable": true,
+    "selectors": 4,
+    "sample": true,
+    "audit": true,
+    "mutants": {
+      "capacity": "failure",
+      "swallowed": "error",
+      "consumed": "timeout",
+      "foreign": "failure",
+      "message": "failure",
+      "reuse": "failure"
+    },
+    "followup": {},
+    "lines": 102
+  },
+  {
+    "task": "pool",
+    "framework": "classic",
+    "model": "terra",
+    "attempts": 1,
+    "assigned_import": true,
+    "first_check": "0 0",
+    "typed": true,
+    "registration": {},
+    "reference": "pass",
+    "stable": true,
+    "selectors": 3,
+    "sample": true,
+    "audit": true,
+    "mutants": {
+      "capacity": "failure",
+      "swallowed": "failure",
+      "consumed": "timeout",
+      "foreign": "failure",
+      "message": "failure",
+      "reuse": "failure"
+    },
+    "followup": {},
+    "lines": 85
+  },
+  {
+    "task": "pool",
+    "framework": "pytest",
+    "model": "sol",
+    "attempts": 2,
+    "assigned_import": true,
+    "first_check": "0 0",
+    "typed": true,
+    "registration": {},
+    "reference": "pass",
+    "stable": true,
+    "selectors": 3,
+    "sample": true,
+    "audit": true,
+    "mutants": {
+      "capacity": "failure",
+      "swallowed": "failure",
+      "consumed": "failure",
+      "foreign": "failure",
+      "message": "failure",
+      "reuse": "failure"
+    },
+    "followup": {},
+    "lines": 83
+  },
+  {
+    "task": "pool",
+    "framework": "pytest",
+    "model": "luna",
+    "attempts": 2,
+    "assigned_import": true,
+    "first_check": "0 1",
+    "typed": true,
+    "registration": {},
+    "reference": "pass",
+    "stable": true,
+    "selectors": 3,
+    "sample": true,
+    "audit": true,
+    "mutants": {
+      "capacity": "failure",
+      "swallowed": "failure",
+      "consumed": "timeout",
+      "foreign": "failure",
+      "message": "failure",
+      "reuse": "timeout"
+    },
+    "followup": {},
+    "lines": 88
+  },
+  {
+    "task": "pool",
+    "framework": "pytest",
+    "model": "terra",
+    "attempts": 1,
+    "assigned_import": true,
+    "first_check": "0 0",
+    "typed": true,
+    "registration": {},
+    "reference": "pass",
+    "stable": true,
+    "selectors": 4,
+    "sample": true,
+    "audit": true,
+    "mutants": {
+      "capacity": "failure",
+      "swallowed": "failure",
+      "consumed": "failure",
+      "foreign": "failure",
+      "message": "failure",
+      "reuse": "failure"
+    },
+    "followup": {},
+    "lines": 72
+  },
+  {
+    "task": "pool",
+    "framework": "context",
+    "model": "sol",
+    "attempts": 2,
+    "assigned_import": true,
+    "first_check": "0 0",
+    "typed": true,
+    "registration": {},
+    "reference": "pass",
+    "stable": true,
+    "selectors": 3,
+    "sample": true,
+    "audit": true,
+    "mutants": {
+      "capacity": "failure",
+      "swallowed": "error",
+      "consumed": "error",
+      "foreign": "failure",
+      "message": "failure",
+      "reuse": "failure"
+    },
+    "followup": {},
+    "lines": 93
+  },
+  {
+    "task": "pool",
+    "framework": "context",
+    "model": "luna",
+    "attempts": 2,
+    "assigned_import": true,
+    "first_check": "1 2",
+    "typed": true,
+    "registration": {
+      "control": "no candidate"
+    },
+    "reference": "error",
+    "stable": false,
+    "selectors": 6,
+    "sample": false,
+    "audit": false,
+    "mutants": {},
+    "followup": {},
+    "lines": 86
+  },
+  {
+    "task": "pool",
+    "framework": "context",
+    "model": "terra",
+    "attempts": 1,
+    "assigned_import": true,
+    "first_check": "0 0",
+    "typed": true,
+    "registration": {},
+    "reference": "pass",
+    "stable": true,
+    "selectors": 3,
+    "sample": true,
+    "audit": true,
+    "mutants": {
+      "capacity": "failure",
+      "swallowed": "failure",
+      "consumed": "error",
+      "foreign": "failure",
+      "message": "failure",
+      "reuse": "failure"
+    },
+    "followup": {},
+    "lines": 87
+  },
+  {
+    "task": "pool",
+    "framework": "direct",
+    "model": "sol",
+    "attempts": 2,
+    "assigned_import": true,
+    "first_check": "1 0",
+    "typed": true,
+    "registration": {},
+    "reference": "pass",
+    "stable": true,
+    "selectors": 3,
+    "sample": true,
+    "audit": true,
+    "mutants": {
+      "capacity": "failure",
+      "swallowed": "failure",
+      "consumed": "error",
+      "foreign": "failure",
+      "message": "failure",
+      "reuse": "failure"
+    },
+    "followup": {},
+    "lines": 106
+  },
+  {
+    "task": "pool",
+    "framework": "direct",
+    "model": "luna",
+    "attempts": 2,
+    "assigned_import": true,
+    "first_check": "0 1",
+    "typed": true,
+    "registration": {
+      "control": "no candidate"
+    },
+    "reference": "error",
+    "stable": false,
+    "selectors": 6,
+    "sample": false,
+    "audit": false,
+    "mutants": {},
+    "followup": {},
+    "lines": 98
+  },
+  {
+    "task": "pool",
+    "framework": "direct",
+    "model": "terra",
+    "attempts": 1,
+    "assigned_import": true,
+    "first_check": "0 0",
+    "typed": true,
+    "registration": {},
+    "reference": "pass",
+    "stable": true,
+    "selectors": 3,
+    "sample": true,
+    "audit": true,
+    "mutants": {
+      "capacity": "failure",
+      "swallowed": "failure",
+      "consumed": "timeout",
+      "foreign": "failure",
+      "message": "failure",
+      "reuse": "failure"
+    },
+    "followup": {},
+    "lines": 86
+  },
+  {
+    "task": "pool",
+    "framework": "plan",
+    "model": "sol",
+    "attempts": 1,
+    "assigned_import": true,
+    "first_check": "0 0",
+    "typed": true,
+    "registration": {},
+    "reference": "pass",
+    "stable": true,
+    "selectors": 3,
+    "sample": true,
+    "audit": true,
+    "mutants": {
+      "capacity": "failure",
+      "swallowed": "error",
+      "consumed": "error",
+      "foreign": "failure",
+      "message": "failure",
+      "reuse": "failure"
+    },
+    "followup": {},
+    "lines": 97
+  },
+  {
+    "task": "pool",
+    "framework": "plan",
+    "model": "luna",
+    "attempts": 1,
+    "assigned_import": true,
+    "first_check": "0 0",
+    "typed": true,
+    "registration": {},
+    "reference": "pass",
+    "stable": true,
+    "selectors": 4,
+    "sample": true,
+    "audit": true,
+    "mutants": {
+      "capacity": "failure",
+      "swallowed": "pass",
+      "consumed": "timeout",
+      "foreign": "failure",
+      "message": "failure",
+      "reuse": "failure"
+    },
+    "followup": {},
+    "lines": 98
+  },
+  {
+    "task": "pool",
+    "framework": "plan",
+    "model": "terra",
+    "attempts": 1,
+    "assigned_import": true,
+    "first_check": "0 0",
+    "typed": true,
+    "registration": {},
+    "reference": "pass",
+    "stable": true,
+    "selectors": 3,
+    "sample": true,
+    "audit": true,
+    "mutants": {
+      "capacity": "failure",
+      "swallowed": "failure",
+      "consumed": "timeout",
+      "foreign": "failure",
+      "message": "failure",
+      "reuse": "failure"
+    },
+    "followup": {},
+    "lines": 96
+  },
+  {
+    "task": "repo",
+    "framework": "classic",
+    "model": "sol",
+    "attempts": 1,
+    "assigned_import": true,
+    "first_check": "0 0",
+    "typed": true,
+    "registration": {
+      "control": "accepted",
+      "function": "test_email_round_trip",
+      "last": "addresses",
+      "bytes": "invalid-argument-type",
+      "missing": "invalid-argument-type"
+    },
+    "reference": "pass",
+    "stable": true,
+    "selectors": 5,
+    "sample": true,
+    "audit": true,
+    "mutants": {
+      "insert": "failure",
+      "lookup": "failure",
+      "duplicate": "failure",
+      "message": "failure",
+      "delete": "failure",
+      "missing": "failure"
+    },
+    "followup": {
+      "first": "failure",
+      "last": "pass"
+    },
+    "lines": 80
+  },
+  {
+    "task": "repo",
+    "framework": "classic",
+    "model": "luna",
+    "attempts": 2,
+    "assigned_import": true,
+    "first_check": "1 1",
+    "typed": true,
+    "registration": {
+      "control": "accepted",
+      "function": "test_create_and_find_round_trip",
+      "last": "addresses",
+      "bytes": "invalid-argument-type",
+      "missing": "invalid-argument-type"
+    },
+    "reference": "pass",
+    "stable": true,
+    "selectors": 6,
+    "sample": true,
+    "audit": true,
+    "mutants": {
+      "insert": "failure",
+      "lookup": "failure",
+      "duplicate": "failure",
+      "message": "failure",
+      "delete": "failure",
+      "missing": "failure"
+    },
+    "followup": {
+      "first": "pass",
+      "last": "failure"
+    },
+    "lines": 74
+  },
+  {
+    "task": "repo",
+    "framework": "classic",
+    "model": "terra",
+    "attempts": 1,
+    "assigned_import": true,
+    "first_check": "0 0",
+    "typed": true,
+    "registration": {
+      "control": "accepted",
+      "function": "test_normalized_round_trip",
+      "last": "addresses",
+      "bytes": "invalid-argument-type",
+      "missing": "invalid-argument-type"
+    },
+    "reference": "pass",
+    "stable": true,
+    "selectors": 5,
+    "sample": true,
+    "audit": true,
+    "mutants": {
+      "insert": "failure",
+      "lookup": "failure",
+      "duplicate": "failure",
+      "message": "failure",
+      "delete": "failure",
+      "missing": "failure"
+    },
+    "followup": {
+      "first": "pass",
+      "last": "failure"
+    },
+    "lines": 73
+  },
+  {
+    "task": "repo",
+    "framework": "pytest",
+    "model": "sol",
+    "attempts": 2,
+    "assigned_import": true,
+    "first_check": "0 0",
+    "typed": true,
+    "registration": {
+      "control": "accepted",
+      "function": "test_email_round_trip",
+      "last": "lookup_email",
+      "bytes": "accepted",
+      "missing": "accepted"
+    },
+    "reference": "pass",
+    "stable": true,
+    "selectors": 8,
+    "sample": true,
+    "audit": true,
+    "mutants": {
+      "insert": "failure",
+      "lookup": "failure",
+      "duplicate": "failure",
+      "message": "failure",
+      "delete": "failure",
+      "missing": "failure"
+    },
+    "followup": {
+      "first": "failure",
+      "last": "failure"
+    },
+    "lines": 109
+  },
+  {
+    "task": "repo",
+    "framework": "pytest",
+    "model": "luna",
+    "attempts": 1,
+    "assigned_import": true,
+    "first_check": "0 0",
+    "typed": true,
+    "registration": {
+      "control": "accepted",
+      "function": "test_create_and_find_round_trip",
+      "last": "transaction",
+      "bytes": "accepted",
+      "missing": "accepted"
+    },
+    "reference": "pass",
+    "stable": true,
+    "selectors": 6,
+    "sample": true,
+    "audit": true,
+    "mutants": {
+      "insert": "failure",
+      "lookup": "failure",
+      "duplicate": "failure",
+      "message": "failure",
+      "delete": "failure",
+      "missing": "failure"
+    },
+    "followup": {
+      "first": "pass",
+      "last": "failure"
+    },
+    "lines": 72
+  },
+  {
+    "task": "repo",
+    "framework": "pytest",
+    "model": "terra",
+    "attempts": 1,
+    "assigned_import": true,
+    "first_check": "0 0",
+    "typed": true,
+    "registration": {
+      "control": "accepted",
+      "function": "test_round_trip",
+      "last": "canonical",
+      "bytes": "accepted",
+      "missing": "accepted"
+    },
+    "reference": "pass",
+    "stable": true,
+    "selectors": 5,
+    "sample": true,
+    "audit": true,
+    "mutants": {
+      "insert": "failure",
+      "lookup": "failure",
+      "duplicate": "failure",
+      "message": "failure",
+      "delete": "failure",
+      "missing": "failure"
+    },
+    "followup": {
+      "first": "failure",
+      "last": "failure"
+    },
+    "lines": 68
+  },
+  {
+    "task": "repo",
+    "framework": "context",
+    "model": "sol",
+    "attempts": 1,
+    "assigned_import": true,
+    "first_check": "0 0",
+    "typed": true,
+    "registration": {
+      "control": "accepted",
+      "function": "test_normalized_round_trip",
+      "last": "supplied",
+      "bytes": "invalid-argument-type",
+      "missing": "missing-argument"
+    },
+    "reference": "pass",
+    "stable": true,
+    "selectors": 5,
+    "sample": true,
+    "audit": true,
+    "mutants": {
+      "insert": "failure",
+      "lookup": "failure",
+      "duplicate": "failure",
+      "message": "failure",
+      "delete": "failure",
+      "missing": "failure"
+    },
+    "followup": {
+      "first": "failure",
+      "last": "failure"
+    },
+    "lines": 76
+  },
+  {
+    "task": "repo",
+    "framework": "context",
+    "model": "luna",
+    "attempts": 2,
+    "assigned_import": true,
+    "first_check": "1 2",
+    "typed": true,
+    "registration": {
+      "control": "accepted",
+      "function": "test_round_trip",
+      "last": "email",
+      "bytes": "invalid-argument-type",
+      "missing": "missing-argument"
+    },
+    "reference": "pass",
+    "stable": true,
+    "selectors": 5,
+    "sample": true,
+    "audit": true,
+    "mutants": {
+      "insert": "failure",
+      "lookup": "failure",
+      "duplicate": "failure",
+      "message": "failure",
+      "delete": "failure",
+      "missing": "failure"
+    },
+    "followup": {
+      "first": "pass",
+      "last": "failure"
+    },
+    "lines": 63
+  },
+  {
+    "task": "repo",
+    "framework": "context",
+    "model": "terra",
+    "attempts": 1,
+    "assigned_import": true,
+    "first_check": "0 0",
+    "typed": true,
+    "registration": {
+      "control": "accepted",
+      "function": "test_normalized_round_trip",
+      "last": "lookup",
+      "bytes": "invalid-argument-type",
+      "missing": "missing-argument"
+    },
+    "reference": "pass",
+    "stable": true,
+    "selectors": 5,
+    "sample": true,
+    "audit": true,
+    "mutants": {
+      "insert": "failure",
+      "lookup": "failure",
+      "duplicate": "failure",
+      "message": "failure",
+      "delete": "failure",
+      "missing": "failure"
+    },
+    "followup": {
+      "first": "failure",
+      "last": "failure"
+    },
+    "lines": 73
+  },
+  {
+    "task": "repo",
+    "framework": "direct",
+    "model": "sol",
+    "attempts": 1,
+    "assigned_import": true,
+    "first_check": "0 0",
+    "typed": true,
+    "registration": {
+      "control": "accepted",
+      "function": "test_normalized_round_trip",
+      "last": "lookup",
+      "bytes": "invalid-argument-type",
+      "missing": "missing-argument"
+    },
+    "reference": "pass",
+    "stable": true,
+    "selectors": 5,
+    "sample": true,
+    "audit": true,
+    "mutants": {
+      "insert": "failure",
+      "lookup": "failure",
+      "duplicate": "failure",
+      "message": "failure",
+      "delete": "failure",
+      "missing": "failure"
+    },
+    "followup": {
+      "first": "failure",
+      "last": "pass"
+    },
+    "lines": 77
+  },
+  {
+    "task": "repo",
+    "framework": "direct",
+    "model": "luna",
+    "attempts": 2,
+    "assigned_import": false,
+    "first_check": "1 2",
+    "typed": false,
+    "registration": {},
+    "reference": "invalid",
+    "stable": false,
+    "selectors": 0,
+    "sample": false,
+    "audit": false,
+    "mutants": {},
+    "followup": {},
+    "lines": 70
+  },
+  {
+    "task": "repo",
+    "framework": "direct",
+    "model": "terra",
+    "attempts": 1,
+    "assigned_import": true,
+    "first_check": "0 0",
+    "typed": true,
+    "registration": {
+      "control": "accepted",
+      "function": "test_round_trip",
+      "last": "lookup",
+      "bytes": "invalid-argument-type",
+      "missing": "missing-argument"
+    },
+    "reference": "pass",
+    "stable": true,
+    "selectors": 5,
+    "sample": true,
+    "audit": true,
+    "mutants": {
+      "insert": "failure",
+      "lookup": "failure",
+      "duplicate": "failure",
+      "message": "failure",
+      "delete": "failure",
+      "missing": "failure"
+    },
+    "followup": {
+      "first": "failure",
+      "last": "failure"
+    },
+    "lines": 70
+  },
+  {
+    "task": "repo",
+    "framework": "plan",
+    "model": "sol",
+    "attempts": 1,
+    "assigned_import": true,
+    "first_check": "0 0",
+    "typed": true,
+    "registration": {
+      "control": "accepted",
+      "function": "test_round_trip",
+      "last": "address",
+      "bytes": "invalid-argument-type",
+      "missing": "invalid-argument-type"
+    },
+    "reference": "pass",
+    "stable": true,
+    "selectors": 5,
+    "sample": true,
+    "audit": true,
+    "mutants": {
+      "insert": "failure",
+      "lookup": "failure",
+      "duplicate": "failure",
+      "message": "failure",
+      "delete": "failure",
+      "missing": "failure"
+    },
+    "followup": {
+      "first": "failure",
+      "last": "failure"
+    },
+    "lines": 81
+  },
+  {
+    "task": "repo",
+    "framework": "plan",
+    "model": "luna",
+    "attempts": 1,
+    "assigned_import": true,
+    "first_check": "0 0",
+    "typed": true,
+    "registration": {
+      "control": "accepted",
+      "function": "test_create_and_find_normalizes_email",
+      "last": "addresses",
+      "bytes": "invalid-argument-type",
+      "missing": "invalid-argument-type"
+    },
+    "reference": "pass",
+    "stable": true,
+    "selectors": 6,
+    "sample": true,
+    "audit": true,
+    "mutants": {
+      "insert": "failure",
+      "lookup": "failure",
+      "duplicate": "error",
+      "message": "failure",
+      "delete": "failure",
+      "missing": "failure"
+    },
+    "followup": {
+      "first": "failure",
+      "last": "failure"
+    },
+    "lines": 79
+  },
+  {
+    "task": "repo",
+    "framework": "plan",
+    "model": "terra",
+    "attempts": 1,
+    "assigned_import": true,
+    "first_check": "0 0",
+    "typed": true,
+    "registration": {
+      "control": "accepted",
+      "function": "test_round_trip",
+      "last": "addresses",
+      "bytes": "invalid-argument-type",
+      "missing": "invalid-argument-type"
+    },
+    "reference": "pass",
+    "stable": true,
+    "selectors": 5,
+    "sample": true,
+    "audit": true,
+    "mutants": {
+      "insert": "failure",
+      "lookup": "failure",
+      "duplicate": "failure",
+      "message": "failure",
+      "delete": "failure",
+      "missing": "failure"
+    },
+    "followup": {
+      "first": "failure",
+      "last": "failure"
+    },
+    "lines": 74
+  }
+]

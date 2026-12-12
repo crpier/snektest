@@ -1,0 +1,13 @@
+from snektest import assert_eq, assert_is, assert_raises, test
+from subject import Catalog, Item
+
+
+@test()
+def test_extra():
+    catalog = Catalog()
+    item = Item("W12", 200, ("fragile", "sale"))
+    catalog.add(item)
+    assert_is(catalog.find("w12"), item)
+    assert_eq(catalog.quote("W12", 4), 720)
+    with assert_raises(ValueError):
+        catalog.quote("absent", 0)

@@ -1,0 +1,10 @@
+from subject import Store
+
+s = Store()
+s.begin()
+one, two, three = (s.create(name) for name in ("a", "b", "c"))
+s.delete(two)
+if [s.find(name) for name in ("a", "b", "c")] != [one, None, three]:
+    raise AssertionError("wrong deletion target")
+s.rollback()
+s.close()

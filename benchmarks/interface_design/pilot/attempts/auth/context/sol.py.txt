@@ -1,0 +1,35 @@
+from context import Case, cases
+from snektest import assert_eq
+from subject import Action, Role, authorize
+
+# Expected outcomes in state-column order: active non-owner, active owner,
+# suspended non-owner, suspended owner.
+POLICY: tuple[tuple[Role, Action, tuple[bool, bool, bool, bool]], ...] = (
+    ("admin", "read", (True, True, False, False)),
+    ("admin", "write", (True, True, False, False)),
+    ("admin", "delete", (True, True, False, False)),
+    ("editor", "read", (True, True, False, False)),
+    ("editor", "write", (True, True, False, False)),
+    ("editor", "delete", (False, True, False, False)),
+    ("viewer", "read", (True, True, False, False)),
+    ("viewer", "write", (False, False, False, False)),
+    ("viewer", "delete", (False, False, False, False)),
+)
+STATES = (
+    ("active-non-owner", False, False),
+    ("active-owner", True, False),
+    ("suspended-non-owner", False, True),
+    ("suspended-owner", True, True),
+)
+
+
+@cases
+def test_authorize(
+    ctx: Case, role: Role, action: Action, owner: bool, suspended: bool, expected: bool
+) -> None:
+    assert_eq(authorize(role, action, owner=owner, suspended=suspended), expected)
+
+
+for role, action, outcomes in POLICY:
+    for (state, owner, suspended), expected in zip(STATES, outcomes, strict=True):
+        test_authorize.case(f"{role}-{action}-{state}", role, action, owner, suspended, expected)

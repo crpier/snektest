@@ -1,0 +1,802 @@
+[
+  {
+    "task": "stockroom",
+    "author": "terra-1",
+    "roundtrip": {
+      "removed": 0,
+      "ty": "accepted",
+      "score": 5,
+      "outcomes": {
+        "rejected": "caught",
+        "conflict": "caught",
+        "receipt": "caught",
+        "drift": "caught",
+        "isolation": "caught"
+      },
+      "witnesses": {
+        "rejected": "test_solution.py::test_rejected_moves_do_not_bind_keys_or_change_stock",
+        "conflict": "test_solution.py::test_conflicts_preserve_stock_and_original_key",
+        "receipt": "test_solution.py::test_transfers_conserve_stock_and_receipts_remain_original",
+        "drift": "test_solution.py::test_transfers_conserve_stock_and_receipts_remain_original",
+        "isolation": "test_solution.py::test_transfers_conserve_stock_and_receipts_remain_original"
+      }
+    },
+    "without_unchanged": {
+      "removed": 3,
+      "ty": "accepted",
+      "score": 4,
+      "outcomes": {
+        "rejected": "incidental",
+        "conflict": "caught",
+        "receipt": "caught",
+        "drift": "caught",
+        "isolation": "caught"
+      },
+      "witnesses": {
+        "rejected": null,
+        "conflict": "test_solution.py::test_conflicts_preserve_stock_and_original_key",
+        "receipt": "test_solution.py::test_transfers_conserve_stock_and_receipts_remain_original",
+        "drift": "test_solution.py::test_transfers_conserve_stock_and_receipts_remain_original",
+        "isolation": "test_solution.py::test_transfers_conserve_stock_and_receipts_remain_original"
+      }
+    },
+    "without_conserved": {
+      "removed": 1,
+      "ty": "accepted",
+      "score": 5,
+      "outcomes": {
+        "rejected": "caught",
+        "conflict": "caught",
+        "receipt": "caught",
+        "drift": "caught",
+        "isolation": "caught"
+      },
+      "witnesses": {
+        "rejected": "test_solution.py::test_rejected_moves_do_not_bind_keys_or_change_stock",
+        "conflict": "test_solution.py::test_conflicts_preserve_stock_and_original_key",
+        "receipt": "test_solution.py::test_transfers_conserve_stock_and_receipts_remain_original",
+        "drift": "test_solution.py::test_transfers_conserve_stock_and_receipts_remain_original",
+        "isolation": "test_solution.py::test_transfers_conserve_stock_and_receipts_remain_original"
+      }
+    },
+    "without_both": {
+      "removed": 4,
+      "ty": "accepted",
+      "score": 4,
+      "outcomes": {
+        "rejected": "incidental",
+        "conflict": "caught",
+        "receipt": "caught",
+        "drift": "caught",
+        "isolation": "caught"
+      },
+      "witnesses": {
+        "rejected": null,
+        "conflict": "test_solution.py::test_conflicts_preserve_stock_and_original_key",
+        "receipt": "test_solution.py::test_transfers_conserve_stock_and_receipts_remain_original",
+        "drift": "test_solution.py::test_transfers_conserve_stock_and_receipts_remain_original",
+        "isolation": "test_solution.py::test_transfers_conserve_stock_and_receipts_remain_original"
+      }
+    }
+  },
+  {
+    "task": "stockroom",
+    "author": "sol-1",
+    "roundtrip": {
+      "removed": 0,
+      "ty": "accepted",
+      "score": 5,
+      "outcomes": {
+        "rejected": "caught",
+        "conflict": "caught",
+        "receipt": "caught",
+        "drift": "caught",
+        "isolation": "caught"
+      },
+      "witnesses": {
+        "rejected": "test_solution.py::test_invalid_transfers_preserve_balances_and_leave_keys_available",
+        "conflict": "test_solution.py::test_changing_any_part_of_a_bound_request_conflicts",
+        "receipt": "test_solution.py::test_distinct_keys_transfer_and_replays_return_historical_receipts",
+        "drift": "test_solution.py::test_distinct_keys_transfer_and_replays_return_historical_receipts",
+        "isolation": "test_solution.py::test_distinct_keys_transfer_and_replays_return_historical_receipts"
+      }
+    },
+    "without_unchanged": {
+      "removed": 8,
+      "ty": "accepted",
+      "score": 4,
+      "outcomes": {
+        "rejected": "incidental",
+        "conflict": "caught",
+        "receipt": "caught",
+        "drift": "caught",
+        "isolation": "caught"
+      },
+      "witnesses": {
+        "rejected": null,
+        "conflict": "test_solution.py::test_changing_any_part_of_a_bound_request_conflicts",
+        "receipt": "test_solution.py::test_distinct_keys_transfer_and_replays_return_historical_receipts",
+        "drift": "test_solution.py::test_distinct_keys_transfer_and_replays_return_historical_receipts",
+        "isolation": "test_solution.py::test_distinct_keys_transfer_and_replays_return_historical_receipts"
+      }
+    },
+    "without_conserved": {
+      "removed": 5,
+      "ty": "accepted",
+      "score": 5,
+      "outcomes": {
+        "rejected": "caught",
+        "conflict": "caught",
+        "receipt": "caught",
+        "drift": "caught",
+        "isolation": "caught"
+      },
+      "witnesses": {
+        "rejected": "test_solution.py::test_invalid_transfers_preserve_balances_and_leave_keys_available",
+        "conflict": "test_solution.py::test_changing_any_part_of_a_bound_request_conflicts",
+        "receipt": "test_solution.py::test_distinct_keys_transfer_and_replays_return_historical_receipts",
+        "drift": "test_solution.py::test_distinct_keys_transfer_and_replays_return_historical_receipts",
+        "isolation": "test_solution.py::test_distinct_keys_transfer_and_replays_return_historical_receipts"
+      }
+    },
+    "without_both": {
+      "removed": 13,
+      "ty": "accepted",
+      "score": 4,
+      "outcomes": {
+        "rejected": "incidental",
+        "conflict": "caught",
+        "receipt": "caught",
+        "drift": "caught",
+        "isolation": "caught"
+      },
+      "witnesses": {
+        "rejected": null,
+        "conflict": "test_solution.py::test_changing_any_part_of_a_bound_request_conflicts",
+        "receipt": "test_solution.py::test_distinct_keys_transfer_and_replays_return_historical_receipts",
+        "drift": "test_solution.py::test_distinct_keys_transfer_and_replays_return_historical_receipts",
+        "isolation": "test_solution.py::test_distinct_keys_transfer_and_replays_return_historical_receipts"
+      }
+    }
+  },
+  {
+    "task": "stockroom",
+    "author": "terra-2",
+    "roundtrip": {
+      "removed": 0,
+      "ty": "accepted",
+      "score": 5,
+      "outcomes": {
+        "rejected": "caught",
+        "conflict": "caught",
+        "receipt": "caught",
+        "drift": "caught",
+        "isolation": "caught"
+      },
+      "witnesses": {
+        "rejected": "test_solution.py::test_rejections_do_not_bind_keys_or_change_stock",
+        "conflict": "test_solution.py::test_conflicts_preserve_stock_and_original_key",
+        "receipt": "test_solution.py::test_transfers_and_original_receipts",
+        "drift": "test_solution.py::test_transfers_and_original_receipts",
+        "isolation": "test_solution.py::test_transfers_and_original_receipts"
+      }
+    },
+    "without_unchanged": {
+      "removed": 2,
+      "ty": "accepted",
+      "score": 4,
+      "outcomes": {
+        "rejected": "incidental",
+        "conflict": "caught",
+        "receipt": "caught",
+        "drift": "caught",
+        "isolation": "caught"
+      },
+      "witnesses": {
+        "rejected": null,
+        "conflict": "test_solution.py::test_conflicts_preserve_stock_and_original_key",
+        "receipt": "test_solution.py::test_transfers_and_original_receipts",
+        "drift": "test_solution.py::test_transfers_and_original_receipts",
+        "isolation": "test_solution.py::test_transfers_and_original_receipts"
+      }
+    },
+    "without_conserved": {
+      "removed": 1,
+      "ty": "accepted",
+      "score": 5,
+      "outcomes": {
+        "rejected": "caught",
+        "conflict": "caught",
+        "receipt": "caught",
+        "drift": "caught",
+        "isolation": "caught"
+      },
+      "witnesses": {
+        "rejected": "test_solution.py::test_rejections_do_not_bind_keys_or_change_stock",
+        "conflict": "test_solution.py::test_conflicts_preserve_stock_and_original_key",
+        "receipt": "test_solution.py::test_transfers_and_original_receipts",
+        "drift": "test_solution.py::test_transfers_and_original_receipts",
+        "isolation": "test_solution.py::test_transfers_and_original_receipts"
+      }
+    },
+    "without_both": {
+      "removed": 3,
+      "ty": "accepted",
+      "score": 4,
+      "outcomes": {
+        "rejected": "incidental",
+        "conflict": "caught",
+        "receipt": "caught",
+        "drift": "caught",
+        "isolation": "caught"
+      },
+      "witnesses": {
+        "rejected": null,
+        "conflict": "test_solution.py::test_conflicts_preserve_stock_and_original_key",
+        "receipt": "test_solution.py::test_transfers_and_original_receipts",
+        "drift": "test_solution.py::test_transfers_and_original_receipts",
+        "isolation": "test_solution.py::test_transfers_and_original_receipts"
+      }
+    }
+  },
+  {
+    "task": "stockroom",
+    "author": "luna-1",
+    "roundtrip": {
+      "removed": 0,
+      "ty": "accepted",
+      "score": 4,
+      "outcomes": {
+        "rejected": "caught",
+        "conflict": "caught",
+        "receipt": "unreached",
+        "drift": "caught",
+        "isolation": "caught"
+      },
+      "witnesses": {
+        "rejected": "test_solution.py::test_rejected_moves_preserve_bins_and_do_not_bind_key",
+        "conflict": "test_solution.py::test_successful_key_rejects_changed_request_without_affecting_stock",
+        "receipt": null,
+        "drift": "test_solution.py::test_successful_moves_conserve_stock_and_receipt_is_idempotent",
+        "isolation": "test_solution.py::test_successful_moves_conserve_stock_and_receipt_is_idempotent"
+      }
+    },
+    "without_unchanged": {
+      "removed": 6,
+      "ty": "accepted",
+      "score": 3,
+      "outcomes": {
+        "rejected": "incidental",
+        "conflict": "caught",
+        "receipt": "unreached",
+        "drift": "caught",
+        "isolation": "caught"
+      },
+      "witnesses": {
+        "rejected": null,
+        "conflict": "test_solution.py::test_successful_key_rejects_changed_request_without_affecting_stock",
+        "receipt": null,
+        "drift": "test_solution.py::test_successful_moves_conserve_stock_and_receipt_is_idempotent",
+        "isolation": "test_solution.py::test_successful_moves_conserve_stock_and_receipt_is_idempotent"
+      }
+    },
+    "without_conserved": {
+      "removed": 1,
+      "ty": "accepted",
+      "score": 4,
+      "outcomes": {
+        "rejected": "caught",
+        "conflict": "caught",
+        "receipt": "unreached",
+        "drift": "caught",
+        "isolation": "caught"
+      },
+      "witnesses": {
+        "rejected": "test_solution.py::test_rejected_moves_preserve_bins_and_do_not_bind_key",
+        "conflict": "test_solution.py::test_successful_key_rejects_changed_request_without_affecting_stock",
+        "receipt": null,
+        "drift": "test_solution.py::test_successful_moves_conserve_stock_and_receipt_is_idempotent",
+        "isolation": "test_solution.py::test_successful_moves_conserve_stock_and_receipt_is_idempotent"
+      }
+    },
+    "without_both": {
+      "removed": 7,
+      "ty": "accepted",
+      "score": 3,
+      "outcomes": {
+        "rejected": "incidental",
+        "conflict": "caught",
+        "receipt": "unreached",
+        "drift": "caught",
+        "isolation": "caught"
+      },
+      "witnesses": {
+        "rejected": null,
+        "conflict": "test_solution.py::test_successful_key_rejects_changed_request_without_affecting_stock",
+        "receipt": null,
+        "drift": "test_solution.py::test_successful_moves_conserve_stock_and_receipt_is_idempotent",
+        "isolation": "test_solution.py::test_successful_moves_conserve_stock_and_receipt_is_idempotent"
+      }
+    }
+  },
+  {
+    "task": "lanes",
+    "author": "luna-1",
+    "roundtrip": {
+      "removed": 0,
+      "ty": "accepted",
+      "score": 1,
+      "outcomes": {
+        "cancel": "unreached",
+        "duplicate": "unreached",
+        "isolation": "caught",
+        "handoff": "unreached",
+        "early": "unreached"
+      },
+      "witnesses": {
+        "cancel": null,
+        "duplicate": null,
+        "isolation": "test_solution.py::test_reservations_are_atomic_isolated_and_released_once",
+        "handoff": null,
+        "early": null
+      }
+    },
+    "without_unchanged": {
+      "removed": 2,
+      "ty": "accepted",
+      "score": 1,
+      "outcomes": {
+        "cancel": "unreached",
+        "duplicate": "unreached",
+        "isolation": "caught",
+        "handoff": "unreached",
+        "early": "unreached"
+      },
+      "witnesses": {
+        "cancel": null,
+        "duplicate": null,
+        "isolation": "test_solution.py::test_reservations_are_atomic_isolated_and_released_once",
+        "handoff": null,
+        "early": null
+      }
+    },
+    "without_conserved": {
+      "removed": 1,
+      "ty": "accepted",
+      "score": 1,
+      "outcomes": {
+        "cancel": "unreached",
+        "duplicate": "unreached",
+        "isolation": "caught",
+        "handoff": "unreached",
+        "early": "unreached"
+      },
+      "witnesses": {
+        "cancel": null,
+        "duplicate": null,
+        "isolation": "test_solution.py::test_reservations_are_atomic_isolated_and_released_once",
+        "handoff": null,
+        "early": null
+      }
+    },
+    "without_both": {
+      "removed": 3,
+      "ty": "accepted",
+      "score": 1,
+      "outcomes": {
+        "cancel": "unreached",
+        "duplicate": "unreached",
+        "isolation": "caught",
+        "handoff": "unreached",
+        "early": "unreached"
+      },
+      "witnesses": {
+        "cancel": null,
+        "duplicate": null,
+        "isolation": "test_solution.py::test_reservations_are_atomic_isolated_and_released_once",
+        "handoff": null,
+        "early": null
+      }
+    }
+  },
+  {
+    "task": "lanes",
+    "author": "luna-2",
+    "roundtrip": {
+      "removed": 0,
+      "ty": "accepted",
+      "score": 3,
+      "outcomes": {
+        "cancel": "unreached",
+        "duplicate": "caught",
+        "isolation": "caught",
+        "handoff": "caught",
+        "early": "unreached"
+      },
+      "witnesses": {
+        "cancel": null,
+        "duplicate": "test_solution.py::test_reservations_are_atomic_isolated_and_released_once",
+        "isolation": "test_solution.py::test_reservations_are_atomic_isolated_and_released_once",
+        "handoff": "test_solution.py::test_release_wakes_waiter_and_cancellation_does_not_consume_ticket",
+        "early": null
+      }
+    },
+    "without_unchanged": {
+      "removed": 1,
+      "ty": "accepted",
+      "score": 3,
+      "outcomes": {
+        "cancel": "unreached",
+        "duplicate": "caught",
+        "isolation": "caught",
+        "handoff": "caught",
+        "early": "unreached"
+      },
+      "witnesses": {
+        "cancel": null,
+        "duplicate": "test_solution.py::test_reservations_are_atomic_isolated_and_released_once",
+        "isolation": "test_solution.py::test_reservations_are_atomic_isolated_and_released_once",
+        "handoff": "test_solution.py::test_release_wakes_waiter_and_cancellation_does_not_consume_ticket",
+        "early": null
+      }
+    },
+    "without_conserved": {
+      "removed": 1,
+      "ty": "accepted",
+      "score": 3,
+      "outcomes": {
+        "cancel": "unreached",
+        "duplicate": "caught",
+        "isolation": "caught",
+        "handoff": "caught",
+        "early": "unreached"
+      },
+      "witnesses": {
+        "cancel": null,
+        "duplicate": "test_solution.py::test_reservations_are_atomic_isolated_and_released_once",
+        "isolation": "test_solution.py::test_reservations_are_atomic_isolated_and_released_once",
+        "handoff": "test_solution.py::test_release_wakes_waiter_and_cancellation_does_not_consume_ticket",
+        "early": null
+      }
+    },
+    "without_both": {
+      "removed": 2,
+      "ty": "accepted",
+      "score": 3,
+      "outcomes": {
+        "cancel": "unreached",
+        "duplicate": "caught",
+        "isolation": "caught",
+        "handoff": "caught",
+        "early": "unreached"
+      },
+      "witnesses": {
+        "cancel": null,
+        "duplicate": "test_solution.py::test_reservations_are_atomic_isolated_and_released_once",
+        "isolation": "test_solution.py::test_reservations_are_atomic_isolated_and_released_once",
+        "handoff": "test_solution.py::test_release_wakes_waiter_and_cancellation_does_not_consume_ticket",
+        "early": null
+      }
+    }
+  },
+  {
+    "task": "lanes",
+    "author": "terra-1",
+    "roundtrip": {
+      "removed": 0,
+      "ty": "accepted",
+      "score": 3,
+      "outcomes": {
+        "cancel": "unreached",
+        "duplicate": "caught",
+        "isolation": "caught",
+        "handoff": "caught",
+        "early": "unreached"
+      },
+      "witnesses": {
+        "cancel": null,
+        "duplicate": "test_solution.py::test_reservations_release_and_invalid_tickets",
+        "isolation": "test_solution.py::test_reservations_release_and_invalid_tickets",
+        "handoff": "test_solution.py::test_waiters_recheck_cancellation_and_lane_isolation",
+        "early": null
+      }
+    },
+    "without_unchanged": {
+      "removed": 4,
+      "ty": "accepted",
+      "score": 3,
+      "outcomes": {
+        "cancel": "unreached",
+        "duplicate": "caught",
+        "isolation": "caught",
+        "handoff": "caught",
+        "early": "unreached"
+      },
+      "witnesses": {
+        "cancel": null,
+        "duplicate": "test_solution.py::test_reservations_release_and_invalid_tickets",
+        "isolation": "test_solution.py::test_reservations_release_and_invalid_tickets",
+        "handoff": "test_solution.py::test_waiters_recheck_cancellation_and_lane_isolation",
+        "early": null
+      }
+    },
+    "without_conserved": {
+      "removed": 2,
+      "ty": "accepted",
+      "score": 3,
+      "outcomes": {
+        "cancel": "unreached",
+        "duplicate": "caught",
+        "isolation": "caught",
+        "handoff": "caught",
+        "early": "unreached"
+      },
+      "witnesses": {
+        "cancel": null,
+        "duplicate": "test_solution.py::test_reservations_release_and_invalid_tickets",
+        "isolation": "test_solution.py::test_reservations_release_and_invalid_tickets",
+        "handoff": "test_solution.py::test_waiters_recheck_cancellation_and_lane_isolation",
+        "early": null
+      }
+    },
+    "without_both": {
+      "removed": 6,
+      "ty": "accepted",
+      "score": 3,
+      "outcomes": {
+        "cancel": "unreached",
+        "duplicate": "caught",
+        "isolation": "caught",
+        "handoff": "caught",
+        "early": "unreached"
+      },
+      "witnesses": {
+        "cancel": null,
+        "duplicate": "test_solution.py::test_reservations_release_and_invalid_tickets",
+        "isolation": "test_solution.py::test_reservations_release_and_invalid_tickets",
+        "handoff": "test_solution.py::test_waiters_recheck_cancellation_and_lane_isolation",
+        "early": null
+      }
+    }
+  },
+  {
+    "task": "lanes",
+    "author": "sol-2",
+    "roundtrip": {
+      "removed": 0,
+      "ty": "accepted",
+      "score": 4,
+      "outcomes": {
+        "cancel": "unreached",
+        "duplicate": "caught",
+        "isolation": "caught",
+        "handoff": "caught",
+        "early": "caught"
+      },
+      "witnesses": {
+        "cancel": null,
+        "duplicate": "test_solution.py::test_tickets_restore_only_their_own_units",
+        "isolation": "test_solution.py::test_tickets_restore_only_their_own_units",
+        "handoff": "test_solution.py::test_all_waiters_recheck_partial_and_coalesced_releases",
+        "early": "test_solution.py::test_all_waiters_recheck_partial_and_coalesced_releases"
+      }
+    },
+    "without_unchanged": {
+      "removed": 6,
+      "ty": "accepted",
+      "score": 4,
+      "outcomes": {
+        "cancel": "unreached",
+        "duplicate": "caught",
+        "isolation": "caught",
+        "handoff": "caught",
+        "early": "caught"
+      },
+      "witnesses": {
+        "cancel": null,
+        "duplicate": "test_solution.py::test_tickets_restore_only_their_own_units",
+        "isolation": "test_solution.py::test_tickets_restore_only_their_own_units",
+        "handoff": "test_solution.py::test_all_waiters_recheck_partial_and_coalesced_releases",
+        "early": "test_solution.py::test_all_waiters_recheck_partial_and_coalesced_releases"
+      }
+    },
+    "without_conserved": {
+      "removed": 2,
+      "ty": "accepted",
+      "score": 4,
+      "outcomes": {
+        "cancel": "unreached",
+        "duplicate": "caught",
+        "isolation": "caught",
+        "handoff": "caught",
+        "early": "caught"
+      },
+      "witnesses": {
+        "cancel": null,
+        "duplicate": "test_solution.py::test_tickets_restore_only_their_own_units",
+        "isolation": "test_solution.py::test_tickets_restore_only_their_own_units",
+        "handoff": "test_solution.py::test_all_waiters_recheck_partial_and_coalesced_releases",
+        "early": "test_solution.py::test_all_waiters_recheck_partial_and_coalesced_releases"
+      }
+    },
+    "without_both": {
+      "removed": 8,
+      "ty": "accepted",
+      "score": 4,
+      "outcomes": {
+        "cancel": "unreached",
+        "duplicate": "caught",
+        "isolation": "caught",
+        "handoff": "caught",
+        "early": "caught"
+      },
+      "witnesses": {
+        "cancel": null,
+        "duplicate": "test_solution.py::test_tickets_restore_only_their_own_units",
+        "isolation": "test_solution.py::test_tickets_restore_only_their_own_units",
+        "handoff": "test_solution.py::test_all_waiters_recheck_partial_and_coalesced_releases",
+        "early": "test_solution.py::test_all_waiters_recheck_partial_and_coalesced_releases"
+      }
+    }
+  },
+  {
+    "task": "lanes",
+    "author": "sol-1",
+    "roundtrip": {
+      "removed": 0,
+      "ty": "accepted",
+      "score": 5,
+      "outcomes": {
+        "cancel": "caught",
+        "duplicate": "caught",
+        "isolation": "caught",
+        "handoff": "caught",
+        "early": "caught"
+      },
+      "witnesses": {
+        "cancel": "test_solution.py::test_cancelling_a_queued_reservation_preserves_live_work",
+        "duplicate": "test_solution.py::test_tickets_release_only_their_own_units",
+        "isolation": "test_solution.py::test_tickets_release_only_their_own_units",
+        "handoff": "test_solution.py::test_release_rechecks_all_contenders_without_overbooking",
+        "early": "test_solution.py::test_release_rechecks_all_contenders_without_overbooking"
+      }
+    },
+    "without_unchanged": {
+      "removed": 5,
+      "ty": "accepted",
+      "score": 5,
+      "outcomes": {
+        "cancel": "caught",
+        "duplicate": "caught",
+        "isolation": "caught",
+        "handoff": "caught",
+        "early": "caught"
+      },
+      "witnesses": {
+        "cancel": "test_solution.py::test_cancelling_a_queued_reservation_preserves_live_work",
+        "duplicate": "test_solution.py::test_tickets_release_only_their_own_units",
+        "isolation": "test_solution.py::test_tickets_release_only_their_own_units",
+        "handoff": "test_solution.py::test_release_rechecks_all_contenders_without_overbooking",
+        "early": "test_solution.py::test_release_rechecks_all_contenders_without_overbooking"
+      }
+    },
+    "without_conserved": {
+      "removed": 3,
+      "ty": "accepted",
+      "score": 5,
+      "outcomes": {
+        "cancel": "caught",
+        "duplicate": "caught",
+        "isolation": "caught",
+        "handoff": "caught",
+        "early": "caught"
+      },
+      "witnesses": {
+        "cancel": "test_solution.py::test_cancelling_a_queued_reservation_preserves_live_work",
+        "duplicate": "test_solution.py::test_tickets_release_only_their_own_units",
+        "isolation": "test_solution.py::test_tickets_release_only_their_own_units",
+        "handoff": "test_solution.py::test_release_rechecks_all_contenders_without_overbooking",
+        "early": "test_solution.py::test_release_rechecks_all_contenders_without_overbooking"
+      }
+    },
+    "without_both": {
+      "removed": 8,
+      "ty": "accepted",
+      "score": 5,
+      "outcomes": {
+        "cancel": "caught",
+        "duplicate": "caught",
+        "isolation": "caught",
+        "handoff": "caught",
+        "early": "caught"
+      },
+      "witnesses": {
+        "cancel": "test_solution.py::test_cancelling_a_queued_reservation_preserves_live_work",
+        "duplicate": "test_solution.py::test_tickets_release_only_their_own_units",
+        "isolation": "test_solution.py::test_tickets_release_only_their_own_units",
+        "handoff": "test_solution.py::test_release_rechecks_all_contenders_without_overbooking",
+        "early": "test_solution.py::test_release_rechecks_all_contenders_without_overbooking"
+      }
+    }
+  },
+  {
+    "task": "lanes",
+    "author": "terra-2",
+    "roundtrip": {
+      "removed": 0,
+      "ty": "accepted",
+      "score": 4,
+      "outcomes": {
+        "cancel": "unreached",
+        "duplicate": "caught",
+        "isolation": "caught",
+        "handoff": "caught",
+        "early": "caught"
+      },
+      "witnesses": {
+        "cancel": null,
+        "duplicate": "test_solution.py::test_reservations_release_and_invalid_tickets",
+        "isolation": "test_solution.py::test_reservations_release_and_invalid_tickets",
+        "handoff": "test_solution.py::test_waiters_recheck_and_cancellation_preserves_capacity",
+        "early": "test_solution.py::test_release_wakes_all_contenders_even_if_not_enough"
+      }
+    },
+    "without_unchanged": {
+      "removed": 4,
+      "ty": "accepted",
+      "score": 4,
+      "outcomes": {
+        "cancel": "unreached",
+        "duplicate": "caught",
+        "isolation": "caught",
+        "handoff": "caught",
+        "early": "caught"
+      },
+      "witnesses": {
+        "cancel": null,
+        "duplicate": "test_solution.py::test_reservations_release_and_invalid_tickets",
+        "isolation": "test_solution.py::test_reservations_release_and_invalid_tickets",
+        "handoff": "test_solution.py::test_waiters_recheck_and_cancellation_preserves_capacity",
+        "early": "test_solution.py::test_release_wakes_all_contenders_even_if_not_enough"
+      }
+    },
+    "without_conserved": {
+      "removed": 2,
+      "ty": "accepted",
+      "score": 4,
+      "outcomes": {
+        "cancel": "unreached",
+        "duplicate": "caught",
+        "isolation": "caught",
+        "handoff": "caught",
+        "early": "caught"
+      },
+      "witnesses": {
+        "cancel": null,
+        "duplicate": "test_solution.py::test_reservations_release_and_invalid_tickets",
+        "isolation": "test_solution.py::test_reservations_release_and_invalid_tickets",
+        "handoff": "test_solution.py::test_waiters_recheck_and_cancellation_preserves_capacity",
+        "early": "test_solution.py::test_release_wakes_all_contenders_even_if_not_enough"
+      }
+    },
+    "without_both": {
+      "removed": 6,
+      "ty": "accepted",
+      "score": 4,
+      "outcomes": {
+        "cancel": "unreached",
+        "duplicate": "caught",
+        "isolation": "caught",
+        "handoff": "caught",
+        "early": "caught"
+      },
+      "witnesses": {
+        "cancel": null,
+        "duplicate": "test_solution.py::test_reservations_release_and_invalid_tickets",
+        "isolation": "test_solution.py::test_reservations_release_and_invalid_tickets",
+        "handoff": "test_solution.py::test_waiters_recheck_and_cancellation_preserves_capacity",
+        "early": "test_solution.py::test_release_wakes_all_contenders_even_if_not_enough"
+      }
+    }
+  }
+]

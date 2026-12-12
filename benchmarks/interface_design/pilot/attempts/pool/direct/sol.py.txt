@@ -1,0 +1,106 @@
+import asyncio
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
+
+from direct import fixture, test
+from snektest import assert_eq, assert_false, assert_raises, assert_true
+from subject import Connection, Pool
+
+WAIT_LIMIT = 2.0
+
+
+class Lease:
+    def __init__(self, owner: Pool, connection: Connection) -> None:
+        self.owner = owner
+        self.connection = connection
+        self.returned = False
+
+    def return_to_pool(self) -> None:
+        if not self.returned:
+            self.owner.release(self.connection)
+            self.returned = True
+
+
+@fixture(scope="session")
+async def pool() -> AsyncGenerator[Pool]:
+    owner = Pool()
+    await owner.open()
+    try:
+        yield owner
+    finally:
+        await owner.close()
+
+
+@fixture
+async def lease() -> AsyncGenerator[Lease]:
+    owner = await pool()
+    async with asyncio.timeout(WAIT_LIMIT):
+        connection = await owner.acquire()
+    held = Lease(owner, connection)
+    try:
+        yield held
+    finally:
+        held.return_to_pool()
+
+
+async def acquire_and_return(owner: Pool) -> None:
+    connection = await owner.acquire()
+    owner.release(connection)
+
+
+@asynccontextmanager
+async def contender(owner: Pool) -> AsyncGenerator[asyncio.Task[None]]:
+    owner.waiting.clear()
+    task = asyncio.create_task(acquire_and_return(owner))
+    try:
+        async with asyncio.timeout(WAIT_LIMIT):
+            await owner.waiting.wait()
+        yield task
+    finally:
+        if not task.done():
+            task.cancel()
+        async with asyncio.timeout(WAIT_LIMIT):
+            await asyncio.gather(task, return_exceptions=True)
+
+
+@test
+async def test_second_acquire_waits_for_release() -> None:
+    held = await lease()
+    async with contender(held.owner) as waiting:
+        assert_false(waiting.done())
+        held.return_to_pool()
+        async with asyncio.timeout(WAIT_LIMIT):
+            await waiting
+
+
+@test
+async def test_cancelled_waiter_does_not_prevent_reuse() -> None:
+    held = await lease()
+    async with contender(held.owner) as waiting:
+        assert_false(waiting.done())
+        waiting.cancel()
+        with assert_raises(asyncio.CancelledError):
+            async with asyncio.timeout(WAIT_LIMIT):
+                await waiting
+
+    held.return_to_pool()
+    async with asyncio.timeout(WAIT_LIMIT):
+        replacement = await held.owner.acquire()
+    try:
+        assert_true(replacement is not held.connection)
+    finally:
+        held.owner.release(replacement)
+
+
+@test
+async def test_foreign_release_does_not_displace_current_lease() -> None:
+    held = await lease()
+    with assert_raises(ValueError) as caught:
+        held.owner.release(Connection())
+    assert_eq(str(caught.exception), "not leased")
+
+    async with contender(held.owner) as waiting:
+        assert_false(waiting.done())
+        held.return_to_pool()
+        async with asyncio.timeout(WAIT_LIMIT):
+            await waiting

@@ -1,0 +1,13 @@
+{
+  "job": [
+    "catalog",
+    "luna",
+    "native"
+  ],
+  "checks": [
+    {
+      "source": "from snektest import test\n\nfrom subject import Catalog, Item\n\n\n@test()\ndef test_add_and_find_normalizes_lookup_and_returns_same_item() -> None:\n    catalog = Catalog()\n    item = Item(sku=\"ab-17\", cents=425, labels=(\"sale\", \"fragile\"))\n    catalog.add(item)\n\n    found = catalog.find(\"  aB-17  \")\n    assert found is not None\n    assert found is item\n    assert found.sku == \"ab-17\"\n    assert found.cents == 425\n    assert \"sale\" in found.labels\n    assert \"fragile\" in found.labels\n\n\n@test()\ndef test_find_returns_none_when_missing() -> None:\n    catalog = Catalog()\n    assert catalog.find(\"missing\") is None\n\n\n@test()\ndef test_quote_returns_integer_for_known_item_and_string_when_unavailable() -> None:\n    catalog = Catalog()\n    catalog.add(Item(sku=\"mug\", cents=275, labels=()))\n\n    quote = catalog.quote(\" MUG \", 2)\n    assert isinstance(quote, int)\n    assert quote == 550\n    doubled = quote * 2\n    assert doubled == 1100\n\n    unavailable = catalog.quote(\"unknown\", 1)\n    assert isinstance(unavailable, str)\n    assert unavailable == \"unavailable\"\n\n\n@test()\ndef test_sale_discount_boundary_and_floor_rounding() -> None:\n    catalog = Catalog()\n    catalog.add(Item(sku=\"sale-item\", cents=101, labels=(\"sale\",)))\n\n    two = catalog.quote(\"sale-item\", 2)\n    assert isinstance(two, int)\n    assert two == 202\n\n    three = catalog.quote(\"sale-item\", 3)\n    assert isinstance(three, int)\n    assert three == 272\n\n\n@test()\ndef test_non_sale_item_is_never_discounted() -> None:\n    catalog = Catalog()\n    catalog.add(Item(sku=\"regular\", cents=101, labels=(\"new\",)))\n\n    quote = catalog.quote(\"regular\", 4)\n    assert isinstance(quote, int)\n    assert quote == 404\n\n\n@test()\ndef test_invalid_quantity_raises_value_error_with_exact_message() -> None:\n    catalog = Catalog()\n\n    try:\n        catalog.quote(\"missing\", 0)\n    except ValueError as error:\n        assert str(error) == \"invalid quantity: 0\"\n    else:\n        raise RuntimeError(\"expected invalid quantity to raise ValueError\")\n",
+      "exit": "0 0"
+    }
+  ]
+}

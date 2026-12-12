@@ -1,0 +1,24 @@
+"""Common setup for the three staged worked examples."""
+
+import asyncio
+
+from snektest import assert_eq, assert_false, assert_raises, test
+
+
+class Printer:
+    def __init__(self) -> None:
+        self.checked = asyncio.Event()
+        self.gate = asyncio.Event()
+
+    async def print_page(self) -> str:
+        self.checked.set()
+        await self.gate.wait()
+        return "printed"
+
+    def resume(self) -> None:
+        self.gate.set()
+
+
+@test()
+async def test_print() -> None:
+    printer = Printer()

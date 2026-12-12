@@ -1,0 +1,65 @@
+import asyncio
+
+from snektest import assert_false, assert_raises, assert_true, test
+from subject import RWLock
+
+
+@test()
+async def test_writer_waits_for_all_readers() -> None:
+    lock = RWLock()
+    async with asyncio.timeout(2), asyncio.TaskGroup() as group:
+        await lock.read()
+        await lock.read()
+        lock.write_checked.clear()
+        writer = group.create_task(lock.write())
+        await lock.write_checked.wait()
+        assert_false(writer.done())
+        lock.write_checked.clear()
+        await lock.release_read()
+        await lock.write_checked.wait()
+        assert_false(writer.done())
+        lock.write_checked.clear()
+        await lock.release_read()
+        await lock.write_checked.wait()
+        await writer
+        assert_true(writer.done())
+        await lock.release_write()
+
+
+@test()
+async def test_reader_waits_for_writer() -> None:
+    lock = RWLock()
+    async with asyncio.timeout(2), asyncio.TaskGroup() as group:
+        await lock.write()
+        lock.read_checked.clear()
+        reader = group.create_task(lock.read())
+        await lock.read_checked.wait()
+        assert_false(reader.done())
+        lock.read_checked.clear()
+        await lock.release_write()
+        await lock.read_checked.wait()
+        await reader
+        await lock.release_read()
+
+
+@test()
+async def test_cancelled_writer_does_not_disturb_readers_or_future_writer() -> None:
+    lock = RWLock()
+    async with asyncio.timeout(2), asyncio.TaskGroup() as group:
+        await lock.read()
+        lock.write_checked.clear()
+        abandoned = group.create_task(lock.write())
+        await lock.write_checked.wait()
+        assert_false(abandoned.done())
+        abandoned.cancel()
+        with assert_raises(asyncio.CancelledError):
+            await abandoned
+        lock.write_checked.clear()
+        writer = group.create_task(lock.write())
+        await lock.write_checked.wait()
+        assert_false(writer.done())
+        lock.write_checked.clear()
+        await lock.release_read()
+        await lock.write_checked.wait()
+        await writer
+        await lock.release_write()

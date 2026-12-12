@@ -1,0 +1,58 @@
+import asyncio
+
+from probe import assert_blocked
+from snektest import assert_eq, test
+from subject import Updates
+
+
+@test()
+async def test_revisions_latest_and_non_consuming_reads() -> None:
+    feed = Updates()
+    assert_eq(feed.publish("a", "one"), 1)
+    assert_eq(feed.publish("b", "other"), 1)
+    assert_eq(feed.publish("a", "two"), 2)
+    assert_eq(feed.publish("a", "two"), 3)
+    async with asyncio.timeout(1):
+        assert_eq(await feed.read("a", 0), (3, "two"))
+        assert_eq(await feed.read("a", 2), (3, "two"))
+        assert_eq(await feed.read("a", 0), (3, "two"))
+        assert_eq(await feed.read("b", 0), (1, "other"))
+
+
+@test()
+async def test_cursor_and_unrelated_publications() -> None:
+    feed = Updates()
+    assert_eq(feed.publish("a", "first"), 1)
+    async with assert_blocked(lambda check: feed.read("a", 2, checked=check)) as job:
+        async with job.still_blocked():
+            assert_eq(feed.publish("b", "unrelated"), 1)
+        async with job.still_blocked():
+            assert_eq(feed.publish("a", "second"), 2)
+        assert_eq(feed.publish("a", "third"), 3)
+        assert_eq(await job.completes(), (3, "third"))
+
+
+@test()
+async def test_multiple_readers_and_cancellation() -> None:
+    feed = Updates()
+    async with assert_blocked(lambda check: feed.read("a", 0, checked=check)) as first:
+        async with assert_blocked(lambda check: feed.read("a", 0, checked=check)) as second:
+            async with assert_blocked(lambda check: feed.read("a", 1, checked=check)) as later:
+                await first.cancel()
+                async with later.still_blocked():
+                    assert_eq(feed.publish("a", "one"), 1)
+                assert_eq(await second.completes(), (1, "one"))
+                assert_eq(feed.publish("a", "two"), 2)
+                assert_eq(await later.completes(), (2, "two"))
+    async with asyncio.timeout(1):
+        assert_eq(await feed.read("a", 0), (2, "two"))
+
+
+@test()
+async def test_coalesced_publications_return_latest() -> None:
+    feed = Updates()
+    async with assert_blocked(lambda check: feed.read("news", 0, checked=check)) as job:
+        assert_eq(feed.publish("news", "first"), 1)
+        assert_eq(feed.publish("news", "second"), 2)
+        assert_eq(feed.publish("news", "last"), 3)
+        assert_eq(await job.completes(), (3, "last"))

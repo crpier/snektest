@@ -1,0 +1,67 @@
+{
+  "job": [
+    "access",
+    "plain",
+    "terra",
+    "table"
+  ],
+  "calls": [
+    {
+      "mode": "start",
+      "args": [],
+      "time": 0.0,
+      "files": {
+        "test_rules.py": 0,
+        "subject.py": 1
+      },
+      "exit": 0
+    },
+    {
+      "mode": "snek",
+      "args": [
+        "test_rules.py::test_edit[team copy]"
+      ],
+      "time": 4.603,
+      "files": {
+        "test_rules.py": 0,
+        "subject.py": 1
+      },
+      "exit": 0
+    },
+    {
+      "mode": "snek",
+      "args": [
+        "test_rules.py::test_edit[team copy]"
+      ],
+      "time": 19.516,
+      "files": {
+        "test_rules.py": 2,
+        "subject.py": 1,
+        "diagnosis.json": 3
+      },
+      "exit": 0
+    },
+    {
+      "mode": "check",
+      "args": [],
+      "time": 19.798,
+      "files": {
+        "test_rules.py": 2,
+        "subject.py": 1,
+        "diagnosis.json": 3
+      },
+      "exit": 0
+    }
+  ],
+  "final": {
+    "test_rules.py": 2,
+    "subject.py": 1,
+    "diagnosis.json": 3
+  },
+  "sources": [
+    "from snektest import assert_eq\nfrom subject import view, edit, remove\nfrom rows import cases, row\n\n\n@cases(\n    row(\"current\", \"admin\", False, False, False, True),\n    row(\"closed owner\", \"editor\", True, True, True, True),\n    row(\"shared\", \"guest\", False, True, False, False),\n    row(\"staff\", \"admin\", True, False, True, True),\n    row(\"public\", \"guest\", False, False, False, False),\n    row(\"new owner\", \"editor\", True, False, False, True),\n    row(\"assistant\", \"editor\", False, False, True, True),\n    row(\"owner copy\", \"guest\", True, False, True, True),\n    row(\"legacy\", \"admin\", True, True, True, True),\n    row(\"handover\", \"editor\", False, False, False, True),\n    row(\"original owner\", \"editor\", True, True, False, True),\n    row(\"team copy\", \"editor\", True, False, True, True),\n)\ndef test_view(\n    role: str, own: bool, archived: bool, locked: bool, expected: bool\n) -> None:\n    actual = view(role, own, archived, locked)\n    assert_eq(actual, expected)\n\n\n@cases(\n    row(\"public\", \"guest\", False, False, False, False),\n    row(\"new owner\", \"editor\", True, False, False, True),\n    row(\"assistant\", \"editor\", False, False, True, False),\n    row(\"owner copy\", \"guest\", True, False, True, False),\n    row(\"legacy\", \"admin\", True, True, True, False),\n    row(\"handover\", \"editor\", False, False, False, False),\n    row(\"original owner\", \"editor\", True, True, False, False),\n    row(\"team copy\", \"editor\", True, False, True, False),\n    row(\"current\", \"admin\", False, False, False, True),\n    row(\"closed owner\", \"editor\", True, True, True, False),\n    row(\"shared\", \"guest\", False, True, False, False),\n    row(\"staff\", \"admin\", True, False, True, True),\n)\ndef test_edit(\n    role: str, own: bool, archived: bool, locked: bool, expected: bool\n) -> None:\n    actual = edit(role, own, archived, locked)\n    assert_eq(actual, expected)\n\n\n@cases(\n    row(\"legacy\", \"admin\", True, True, True, True),\n    row(\"handover\", \"editor\", False, False, False, False),\n    row(\"original owner\", \"editor\", True, True, False, False),\n    row(\"team copy\", \"editor\", True, False, True, False),\n    row(\"current\", \"admin\", False, False, False, False),\n    row(\"closed owner\", \"editor\", True, True, True, False),\n    row(\"shared\", \"guest\", False, True, False, False),\n    row(\"staff\", \"admin\", True, False, True, False),\n    row(\"public\", \"guest\", False, False, False, False),\n    row(\"new owner\", \"editor\", True, False, False, False),\n    row(\"assistant\", \"editor\", False, False, True, False),\n    row(\"owner copy\", \"guest\", True, False, True, False),\n)\ndef test_remove(\n    role: str, own: bool, archived: bool, locked: bool, expected: bool\n) -> None:\n    actual = remove(role, own, archived, locked)\n    assert_eq(actual, expected)\n",
+    "\"\"\"Access policy for shared project documents.\"\"\"\n\n\ndef view(role: str, own: bool, archived: bool, locked: bool) -> bool:\n    return role != \"guest\" or own\n\n\ndef edit(role: str, own: bool, archived: bool, locked: bool) -> bool:\n    if archived:\n        return False\n    if role == \"admin\":\n        return True\n    return role == \"editor\" and own and not locked\n\n\ndef remove(role: str, own: bool, archived: bool, locked: bool) -> bool:\n    return role == \"admin\" and archived\n",
+    "from snektest import assert_eq\nfrom subject import view, edit, remove\nfrom rows import cases, row\n\n\n@cases(\n    row(\"current\", \"admin\", False, False, False, True),\n    row(\"closed owner\", \"editor\", True, True, True, True),\n    row(\"shared\", \"guest\", False, True, False, False),\n    row(\"staff\", \"admin\", True, False, True, True),\n    row(\"public\", \"guest\", False, False, False, False),\n    row(\"new owner\", \"editor\", True, False, False, True),\n    row(\"assistant\", \"editor\", False, False, True, True),\n    row(\"owner copy\", \"guest\", True, False, True, True),\n    row(\"legacy\", \"admin\", True, True, True, True),\n    row(\"handover\", \"editor\", False, False, False, True),\n    row(\"original owner\", \"editor\", True, True, False, True),\n    row(\"team copy\", \"editor\", True, False, True, True),\n)\ndef test_view(\n    role: str, own: bool, archived: bool, locked: bool, expected: bool\n) -> None:\n    actual = view(role, own, archived, locked)\n    assert_eq(actual, expected)\n\n\n@cases(\n    row(\"public\", \"guest\", False, False, False, False),\n    row(\"new owner\", \"editor\", True, False, False, True),\n    row(\"assistant\", \"editor\", False, False, True, False),\n    row(\"owner copy\", \"guest\", True, False, True, False),\n    row(\"legacy\", \"admin\", True, True, True, False),\n    row(\"handover\", \"editor\", False, False, False, False),\n    row(\"original owner\", \"editor\", True, True, False, False),\n    row(\"team copy\", \"admin\", False, False, True, True),\n    row(\"current\", \"admin\", False, False, False, True),\n    row(\"closed owner\", \"editor\", True, True, True, False),\n    row(\"shared\", \"guest\", False, True, False, False),\n    row(\"staff\", \"admin\", True, False, True, True),\n)\ndef test_edit(\n    role: str, own: bool, archived: bool, locked: bool, expected: bool\n) -> None:\n    actual = edit(role, own, archived, locked)\n    assert_eq(actual, expected)\n\n\n@cases(\n    row(\"legacy\", \"admin\", True, True, True, True),\n    row(\"handover\", \"editor\", False, False, False, False),\n    row(\"original owner\", \"editor\", True, True, False, False),\n    row(\"team copy\", \"editor\", True, False, True, False),\n    row(\"current\", \"admin\", False, False, False, False),\n    row(\"closed owner\", \"editor\", True, True, True, False),\n    row(\"shared\", \"guest\", False, True, False, False),\n    row(\"staff\", \"admin\", True, False, True, False),\n    row(\"public\", \"guest\", False, False, False, False),\n    row(\"new owner\", \"editor\", True, False, False, False),\n    row(\"assistant\", \"editor\", False, False, True, False),\n    row(\"owner copy\", \"guest\", True, False, True, False),\n)\ndef test_remove(\n    role: str, own: bool, archived: bool, locked: bool, expected: bool\n) -> None:\n    actual = remove(role, own, archived, locked)\n    assert_eq(actual, expected)\n",
+    "{\"test\":\"test_edit\",\"id\":\"team copy\",\"line\":35,\"inputs\":[\"editor\",true,false,true],\"expected\":false,\"actual\":false,\"reason\":\"An editor cannot edit a locked document, even when they own it and it is unarchived.\"}\n"
+  ]
+}

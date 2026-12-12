@@ -1,0 +1,58 @@
+import asyncio
+from collections.abc import Callable
+
+from probe import assert_blocked
+from snektest import AssertionFailure, assert_eq, assert_raises, test
+from subject import Credits
+
+
+@test()
+async def test_stale_and_unrelated_signals_do_not_count() -> None:
+    account = Credits()
+    callbacks: list[Callable[[], None]] = []
+
+    async def spend(check: Callable[[], None]) -> int:
+        callbacks.append(check)
+        return await account.spend(3, checked=check)
+
+    async with assert_blocked(spend, timeout=0.1) as first:
+        with assert_raises(TimeoutError):
+            async with first.still_blocked():
+                pass
+        with assert_raises(RuntimeError):
+            callbacks[0]()
+        with assert_raises(TimeoutError):
+            async with first.still_blocked():
+                async with assert_blocked(spend) as other:
+                    await other.cancel()
+        async with first.still_blocked():
+            account.add(2)
+        account.add(1)
+        assert_eq(await first.completes(), 0)
+    with assert_raises(RuntimeError):
+        callbacks[0]()
+
+
+@test()
+async def test_premature_success_fails() -> None:
+    account = Credits()
+    account.add(1)
+    with assert_raises(AssertionFailure):
+        async with assert_blocked(lambda check: account.spend(1, checked=check)):
+            pass
+    with assert_raises(AssertionFailure):
+        async with assert_blocked(lambda check: account.spend(1, checked=check)) as job:
+            async with job.still_blocked():
+                account.add(1)
+
+
+@test()
+async def test_escaped_and_overlapping_calls() -> None:
+    account = Credits()
+    async with assert_blocked(lambda check: account.spend(2, checked=check)) as pending:
+        async with pending.still_blocked():
+            with assert_raises(RuntimeError):
+                async with pending.still_blocked():
+                    pass
+            account.add(1)
+        await pending.cancel()

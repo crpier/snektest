@@ -1,0 +1,45 @@
+"""Scorer controls: intentionally failing cases, run one selector at a time."""
+
+from collections.abc import Generator
+
+from snektest import AssertionFailure, fail, fixture, load_fixture, test
+
+
+@test()
+def test_direct() -> None:
+    fail("expected assertion")
+
+
+@test()
+def test_nested() -> None:
+    inner = ExceptionGroup("inner", [AssertionFailure("first")])
+    raise ExceptionGroup("outer", [inner, AssertionFailure("second")])
+
+
+@test()
+def test_mixed() -> None:
+    inner = ExceptionGroup("inner", [AssertionFailure("first"), ValueError("other")])
+    raise ExceptionGroup("outer", [inner, AssertionFailure("second")])
+
+
+@test()
+def test_clipped() -> None:
+    members: list[Exception] = [AssertionFailure("first") for _ in range(100)]
+    members.append(ValueError("omitted"))
+    raise ExceptionGroup("wide", members)
+
+
+@test()
+def test_timeout() -> None:
+    raise TimeoutError("deadline")
+
+
+@fixture
+def broken() -> Generator[int]:
+    yield 1
+    fail("teardown only")
+
+
+@test()
+def test_teardown() -> None:
+    _ = load_fixture(broken())

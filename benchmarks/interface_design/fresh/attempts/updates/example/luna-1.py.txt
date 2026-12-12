@@ -1,0 +1,62 @@
+import asyncio
+
+from snektest import assert_eq, assert_false, assert_true, test
+
+from subject import Updates
+
+
+@test()
+async def test_revisions_are_per_topic_and_reads_are_non_consuming() -> None:
+    updates = Updates()
+
+    assert_eq(updates.publish("news", "first"), 1)
+    assert_eq(updates.publish("weather", "sunny"), 1)
+    assert_eq(updates.publish("news", "latest"), 2)
+
+    assert_eq(await updates.read("news", 0), (2, "latest"))
+    assert_eq(await updates.read("news", 1), (2, "latest"))
+    assert_eq(await updates.read("weather", 0), (1, "sunny"))
+
+
+@test()
+async def test_waiters_recheck_on_any_publish_and_cancellation_is_local() -> None:
+    updates = Updates()
+    checked = asyncio.Event()
+    check_count = 0
+
+    def record_check() -> None:
+        nonlocal check_count
+        check_count += 1
+        checked.set()
+
+    async with asyncio.timeout(2):
+        cancelled_reader = asyncio.create_task(
+            updates.read("target", 0, checked=record_check)
+        )
+        try:
+            await checked.wait()
+            assert_false(cancelled_reader.done())
+
+            checked.clear()
+            assert_eq(updates.publish("other", "unrelated"), 1)
+            await checked.wait()
+            assert_eq(check_count, 2)
+            assert_false(cancelled_reader.done())
+
+            cancelled_reader.cancel()
+            try:
+                await cancelled_reader
+            except asyncio.CancelledError:
+                pass
+            else:
+                assert_true(False)
+
+            assert_eq(updates.publish("target", "available"), 1)
+            assert_eq(await updates.read("target", 0), (1, "available"))
+        finally:
+            if not cancelled_reader.done():
+                cancelled_reader.cancel()
+                try:
+                    await cancelled_reader
+                except asyncio.CancelledError:
+                    pass

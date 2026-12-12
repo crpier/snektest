@@ -1,0 +1,76 @@
+import asyncio
+
+from probe import assert_blocked
+from snektest import assert_eq, assert_false, assert_true, test
+from subject import Cache
+
+
+@test()
+async def test_cancelled_follower_does_not_cancel_single_flight() -> None:
+    cache = Cache()
+    started = asyncio.Event()
+    release = asyncio.Event()
+    leader_calls = 0
+    follower_calls = 0
+    other_calls = 0
+
+    async def leader_compute() -> str:
+        nonlocal leader_calls
+        leader_calls += 1
+        started.set()
+        await release.wait()
+        return "shared value"
+
+    async def follower_compute() -> str:
+        nonlocal follower_calls
+        follower_calls += 1
+        return "unexpected follower value"
+
+    async def other_compute() -> str:
+        nonlocal other_calls
+        other_calls += 1
+        return "other value"
+
+    async with assert_blocked(cache.get("shared", leader_compute), until=started) as leader:
+        cache.attempted.clear()
+        async with assert_blocked(cache.get("shared", follower_compute), until=cache.attempted) as abandoned:
+            assert_eq(follower_calls, 0)
+            await abandoned.cancel()
+        assert_eq(await asyncio.wait_for(cache.get("other", other_compute), 1.0), "other value")
+        assert_eq(other_calls, 1)
+        cache.attempted.clear()
+        async with assert_blocked(cache.get("shared", follower_compute), until=cache.attempted) as follower:
+            assert_eq(follower_calls, 0)
+            assert_eq(leader_calls, 1)
+            release.set()
+            assert_eq(await leader.completes(), "shared value")
+            assert_eq(await follower.completes(), "shared value")
+        assert_eq(await asyncio.wait_for(cache.get("shared", follower_compute), 1.0), "shared value")
+        assert_eq(await asyncio.wait_for(cache.get("other", follower_compute), 1.0), "other value")
+        assert_eq(follower_calls, 0)
+        assert_eq(leader_calls, 1)
+
+
+@test()
+async def test_cache_keys_and_attempted_event() -> None:
+    cache = Cache()
+    calls = 0
+
+    async def compute() -> str:
+        nonlocal calls
+        calls += 1
+        return f"value-{calls}"
+
+    assert_false(cache.attempted.is_set())
+    assert_eq(await asyncio.wait_for(cache.get("a", compute), 1.0), "value-1")
+    assert_true(cache.attempted.is_set())
+    cache.attempted.clear()
+    assert_eq(await asyncio.wait_for(cache.get("a", compute), 1.0), "value-1")
+    assert_true(cache.attempted.is_set())
+    assert_eq(calls, 1)
+    cache.attempted.clear()
+    assert_eq(await asyncio.wait_for(cache.get("b", compute), 1.0), "value-2")
+    assert_true(cache.attempted.is_set())
+    assert_eq(await asyncio.wait_for(cache.get("a", compute), 1.0), "value-1")
+    assert_eq(await asyncio.wait_for(cache.get("b", compute), 1.0), "value-2")
+    assert_eq(calls, 2)

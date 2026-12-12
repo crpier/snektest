@@ -1,0 +1,26 @@
+{
+  "suspended": [
+    "if suspended:",
+    "if suspended and role != \"admin\":"
+  ],
+  "read": [
+    "action == \"read\"",
+    "(action == \"read\" and role != \"viewer\")"
+  ],
+  "owner": [
+    "(owner or",
+    "(not owner or"
+  ],
+  "editor": [
+    "or action == \"write\"",
+    "or False"
+  ],
+  "viewer": [
+    "role == \"editor\"",
+    "role != \"admin\""
+  ],
+  "admin": [
+    "role == \"admin\"",
+    "(role == \"admin\" and (owner or action != \"delete\"))"
+  ]
+}

@@ -1,0 +1,110 @@
+"""Inject a case context into tests and infer fixture scope from its context."""
+
+lazy from collections.abc import AsyncGenerator, Callable, Generator
+lazy from contextlib import aclosing
+lazy from functools import wraps
+lazy from inspect import Parameter, isasyncgenfunction, signature
+lazy from typing import Any, get_type_hints
+
+lazy from snektest import FixtureError, load_fixture
+lazy from snektest import fixture as stock_fixture
+lazy from snektest import test as stock_test
+
+lazy from _cases import TestBody, register_cases
+
+
+class Session:
+    """Context available during session fixture setup and teardown."""
+
+
+class Case(Session):
+    """Context available to a test and its function fixtures."""
+
+
+def _context_type(func: Callable[..., Any]) -> object:
+    first = next(iter(signature(func).parameters.values()), None)
+    if first is None or first.kind not in (
+        Parameter.POSITIONAL_ONLY,
+        Parameter.POSITIONAL_OR_KEYWORD,
+    ):
+        msg = "Expected a positional context parameter first"
+        raise TypeError(msg)
+    if isinstance(first.annotation, str):
+        return get_type_hints(func).get(first.name)
+    return first.annotation
+
+
+def _require_case(func: TestBody) -> None:
+    if _context_type(func) is not Case:
+        msg = "Tests must take a Case as their first parameter"
+        raise TypeError(msg)
+
+
+def test(func: TestBody) -> TestBody:
+    _require_case(func)
+    signature(func).bind(None)
+
+    @wraps(func)
+    def run() -> Any:
+        return func(Case())
+
+    return stock_test()(run)
+
+
+def cases(func: TestBody) -> TestBody:
+    _require_case(func)
+    return register_cases(func, Case)
+
+
+def _session_generator(func: Callable[..., Any]) -> Callable[..., Any]:
+    # The stock session fixture must have a zero-argument generator as its key.
+    # Do not set __wrapped__: stock validates that key's inspected signature.
+    name = getattr(func, "__name__", "fixture")
+    if isasyncgenfunction(func):
+
+        async def generate_async() -> AsyncGenerator[Any]:
+            async with aclosing(func(Session())) as resource:
+                async for value in resource:
+                    yield value
+
+        generate_async.__name__ = name
+        return generate_async
+
+    def generate_sync() -> Generator[Any]:
+        yield from func(Session())
+
+    generate_sync.__name__ = name
+    return generate_sync
+
+
+def fixture(func: Callable[..., Any]) -> Callable[..., Any]:
+    kind = _context_type(func)
+    if kind is Session:
+        if len(signature(func).parameters) != 1:
+            msg = "Session fixtures can only accept their Session context"
+            raise TypeError(msg)
+        make_session = stock_fixture(scope="session")(_session_generator(func))
+
+        @wraps(func)
+        def load_session(ctx: Session, /) -> Any:
+            if not isinstance(ctx, Session):
+                msg = "A session fixture requires a Session context"
+                raise FixtureError(msg)
+            return load_fixture(make_session())
+
+        return load_session
+
+    if kind is Case:
+        make_case = stock_fixture(func)
+
+        @wraps(func)
+        def load_case(ctx: Case, /, *args: Any, **kwargs: Any) -> Any:
+            if not isinstance(ctx, Case):
+                msg = "A function fixture requires a Case context"
+                raise FixtureError(msg)
+            return load_fixture(make_case(Case(), *args, **kwargs))
+
+        return load_case
+
+    msg = "Fixtures must take a Session or Case as their first parameter"
+    raise TypeError(msg)

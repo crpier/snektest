@@ -1,0 +1,13 @@
+{
+  "job": [
+    "queue",
+    "sol",
+    "mixed"
+  ],
+  "checks": [
+    {
+      "source": "from snektest import assert_eq, assert_is_none, assert_raises, test\n\nfrom subject import Queue, Receipt\n\n\ndef check_receipt(\n    receipt: Receipt | None, number: int, body: bytes, retry: bool\n) -> Receipt:\n    assert receipt is not None\n    assert_eq(receipt.number, number)\n    assert_eq(receipt.body, body)\n    assert receipt.retry is retry\n    return receipt\n\n\n@test()\nasync def test_empty_document_is_rejected_without_using_a_number() -> None:\n    queue = Queue()\n    check_receipt(await queue.put(b\"first\"), 1, b\"first\", False)\n\n    with assert_raises(ValueError) as caught:\n        await queue.put(b\"\")\n\n    assert_eq(str(caught.exception), \"empty document\")\n    check_receipt(await queue.put(b\"second\"), 2, b\"second\", False)\n    check_receipt(await queue.take(), 1, b\"first\", False)\n    check_receipt(await queue.take(), 2, b\"second\", False)\n    assert_is_none(await queue.take())\n\n\n@test()\nasync def test_retry_joins_the_tail_and_pending_is_a_snapshot() -> None:\n    queue = Queue()\n    assert_is_none(await queue.take())\n    binary = b\"\\x00\\xff\\x80\\n\"\n    check_receipt(await queue.put(binary), 1, binary, False)\n    check_receipt(await queue.put(b\"second\"), 2, b\"second\", False)\n    check_receipt(await queue.put(b\"third\"), 3, b\"third\", False)\n    first = check_receipt(await queue.take(), 1, binary, False)\n\n    await queue.retry(first)\n\n    expected: list[dict[str, int | bool]] = [\n        {\"number\": 2, \"retry\": False},\n        {\"number\": 3, \"retry\": False},\n        {\"number\": 1, \"retry\": True},\n    ]\n    snapshot = queue.pending()\n    assert_eq(snapshot, expected)\n    assert snapshot[0][\"retry\"] is False\n    assert snapshot[1][\"retry\"] is False\n    assert snapshot[2][\"retry\"] is True\n    snapshot[0][\"number\"] = 99\n    snapshot[2][\"retry\"] = False\n    snapshot.reverse()\n    snapshot.pop()\n    assert_eq(queue.pending(), expected)\n\n    check_receipt(await queue.take(), 2, b\"second\", False)\n    check_receipt(await queue.take(), 3, b\"third\", False)\n    check_receipt(await queue.take(), 1, binary, True)\n    assert_is_none(await queue.take())\n",
+      "exit": "0 0"
+    }
+  ]
+}

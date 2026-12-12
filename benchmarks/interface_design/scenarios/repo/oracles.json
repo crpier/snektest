@@ -1,0 +1,22 @@
+{
+  "subtype": [
+    "raise Duplicate(\"email taken\")",
+    "_hit()\n            class Specific(Duplicate): pass\n            raise Specific(\"email taken\")"
+  ],
+  "corrupt": [
+    "raise Duplicate(\"email taken\")",
+    "_hit()\n            self._db.execute(\"UPDATE users SET rowid=rowid+1000\")\n            raise Duplicate(\"email taken\")"
+  ],
+  "first": [
+    "self._db.execute(\"DELETE FROM users WHERE rowid=?\", (user_id,))",
+    "if self._db.execute(\"SELECT MIN(rowid) FROM users\").fetchone()[0] != user_id:\n            _hit()\n        self._db.execute(\"DELETE FROM users WHERE rowid=(SELECT MIN(rowid) FROM users)\")"
+  ],
+  "last": [
+    "self._db.execute(\"DELETE FROM users WHERE rowid=?\", (user_id,))",
+    "if self._db.execute(\"SELECT MAX(rowid) FROM users\").fetchone()[0] != user_id:\n            _hit()\n        self._db.execute(\"DELETE FROM users WHERE rowid=(SELECT MAX(rowid) FROM users)\")"
+  ],
+  "lookup_spaces": [
+    "row = self._db.execute(\"SELECT rowid FROM users WHERE email=?\", (email.strip().lower(),)).fetchone()",
+    "if email.strip() != email:\n            _hit()\n        row = self._db.execute(\"SELECT rowid FROM users WHERE email=?\", (email.lower(),)).fetchone()"
+  ]
+}

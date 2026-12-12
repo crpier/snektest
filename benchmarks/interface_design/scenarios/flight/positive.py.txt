@@ -1,0 +1,42 @@
+import asyncio
+from snektest import assert_eq, assert_false, assert_raises, test
+from subject import Cache
+
+
+@test()
+async def test_coalescing() -> None:
+    cache = Cache()
+    gate = asyncio.Event()
+    started = asyncio.Event()
+    calls: list[str] = []
+
+    async def compute() -> str:
+        calls.append("leader")
+        started.set()
+        await gate.wait()
+        return "value"
+
+    async def other() -> str:
+        calls.append("other")
+        return "different"
+
+    async with asyncio.timeout(1), asyncio.TaskGroup() as tasks:
+        leader = tasks.create_task(cache.get("a", compute))
+        await started.wait()
+        cache.attempted.clear()
+        abandoned = tasks.create_task(cache.get("a", other))
+        await cache.attempted.wait()
+        abandoned.cancel()
+        with assert_raises(asyncio.CancelledError):
+            await abandoned
+        cache.attempted.clear()
+        follower = tasks.create_task(cache.get("a", other))
+        await cache.attempted.wait()
+        assert_false(follower.done())
+        assert_eq(calls, ["leader"])
+        assert_eq(await cache.get("b", other), "different")
+        gate.set()
+        assert_eq(await leader, "value")
+        assert_eq(await follower, "value")
+        assert_eq(await cache.get("a", other), "value")
+        assert_eq(calls, ["leader", "other"])

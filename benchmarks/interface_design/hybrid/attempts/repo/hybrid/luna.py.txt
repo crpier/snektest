@@ -1,0 +1,77 @@
+from collections.abc import Generator
+
+from hybrid import (
+    assert_eq,
+    assert_is_none,
+    assert_is_not_none,
+    assert_raises,
+    cases,
+    fixture,
+    test,
+)
+from subject import Duplicate, Store
+
+
+@fixture(scope="session")
+def shared_store() -> Generator[Store]:
+    store = Store()
+    try:
+        yield store
+    finally:
+        store.close()
+
+
+@fixture
+def transaction() -> Generator[Store]:
+    store = shared_store()
+    store.begin()
+    try:
+        yield store
+    finally:
+        store.rollback()
+
+
+def create_user(store: Store, email: str) -> int:
+    return store.create(email)
+
+
+@cases
+def test_create_and_find(email: str, lookup: str) -> None:
+    store = transaction()
+    user_id = create_user(store, email)
+    assert_eq(store.find(lookup), user_id)
+    assert_eq(store.find("missing@example.com"), None)
+
+
+test_create_and_find.case("basic", "alice@example.com", "alice@example.com")
+test_create_and_find.case("mixed-case", "  Bob@Example.COM  ", "bOB@example.com")
+test_create_and_find.case("distinct", "carol+tag@example.org", "CAROL+TAG@EXAMPLE.ORG")
+
+
+@test
+def test_duplicate_is_rejected_without_changing_original() -> None:
+    store = transaction()
+    original_id = create_user(store, " Person@Example.com ")
+    with assert_raises(Duplicate) as caught:
+        create_user(store, "person@example.COM")
+
+    assert_eq(type(caught.exception), Duplicate)
+    assert_eq(str(caught.exception), "email taken")
+    found_id = assert_is_not_none(store.find("PERSON@example.com"))
+    assert_eq(found_id, original_id)
+    assert_is_none(store.find("other@example.com"))
+    assert_eq(create_user(store, "other@example.com") > original_id, True)
+
+
+@test
+def test_delete_removes_only_requested_user() -> None:
+    store = transaction()
+    removed_id = create_user(store, "remove@example.com")
+    retained_id = create_user(store, "keep@example.com")
+
+    store.delete(removed_id)
+
+    assert_is_none(store.find("remove@example.com"))
+    assert_eq(store.find("keep@example.com"), retained_id)
+    store.delete(-1)
+    assert_eq(store.find("keep@example.com"), retained_id)

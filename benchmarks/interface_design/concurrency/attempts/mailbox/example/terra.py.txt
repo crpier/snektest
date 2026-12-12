@@ -1,0 +1,54 @@
+import asyncio
+
+from snektest import assert_eq, assert_false, assert_raises, assert_true, test
+
+from subject import Mailbox
+
+
+@test()
+async def test_cancelled_put_does_not_replace_original() -> None:
+    mailbox = Mailbox()
+    async with asyncio.timeout(2), asyncio.TaskGroup() as group:
+        await mailbox.put("original")
+        assert_true(mailbox.attempted.is_set())
+        mailbox.attempted.clear()
+        abandoned = group.create_task(mailbox.put("abandoned"))
+        await mailbox.attempted.wait()
+        assert_false(abandoned.done())
+        abandoned.cancel()
+        with assert_raises(asyncio.CancelledError):
+            await abandoned
+
+        mailbox.attempted.clear()
+        replacement = group.create_task(mailbox.put("replacement"))
+        await mailbox.attempted.wait()
+        assert_false(replacement.done())
+        assert_eq(await mailbox.take(), "original")
+        await replacement
+        assert_eq(await mailbox.take(), "replacement")
+
+        empty_take = group.create_task(mailbox.take())
+        # Yield to the taker without relying on a timer.
+        ready = asyncio.Event()
+        asyncio.get_running_loop().call_soon(ready.set)
+        await ready.wait()
+        assert_false(empty_take.done())
+        empty_take.cancel()
+        with assert_raises(asyncio.CancelledError):
+            await empty_take
+
+
+@test()
+async def test_waiting_producer_progresses_after_slot_is_freed() -> None:
+    mailbox = Mailbox()
+    async with asyncio.timeout(2), asyncio.TaskGroup() as group:
+        await mailbox.put("first")
+        mailbox.attempted.clear()
+        producer = group.create_task(mailbox.put("second"))
+        await mailbox.attempted.wait()
+        assert_true(mailbox.attempted.is_set())
+        assert_false(producer.done())
+        assert_eq(await mailbox.take(), "first")
+        await producer
+        assert_eq(await mailbox.take(), "second")
+        assert_true(mailbox.attempted.is_set())

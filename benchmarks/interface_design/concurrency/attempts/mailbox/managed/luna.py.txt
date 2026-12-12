@@ -1,0 +1,43 @@
+import asyncio
+
+from snektest import assert_eq, assert_false, assert_true, test
+
+from probe import test_task
+from subject import Mailbox
+
+
+@test()
+async def test_cancelled_put_does_not_publish_or_free_full_slot() -> None:
+    mailbox = Mailbox()
+    await mailbox.put("original")
+    assert_true(mailbox.attempted.is_set())
+
+    mailbox.attempted.clear()
+    async with test_task(mailbox.put("cancelled")) as abandoned:
+        await abandoned.wait_for(mailbox.attempted)
+        abandoned.assert_pending()
+        await abandoned.cancel()
+
+    assert_eq(await mailbox.take(), "original")
+    mailbox.attempted.clear()
+    async with test_task(mailbox.put("replacement")) as replacement:
+        await replacement.wait_for(mailbox.attempted)
+        await replacement.result()
+
+    assert_eq(await mailbox.take(), "replacement")
+
+
+@test()
+async def test_replacement_waits_for_original_message_to_be_taken() -> None:
+    mailbox = Mailbox()
+    await mailbox.put("first")
+
+    mailbox.attempted.clear()
+    async with test_task(mailbox.put("second")) as contender:
+        await contender.wait_for(mailbox.attempted)
+        contender.assert_pending()
+        assert_eq(await mailbox.take(), "first")
+        assert_eq(await contender.result(), None)
+
+    assert_eq(await mailbox.take(), "second")
+    assert_true(mailbox.attempted.is_set())

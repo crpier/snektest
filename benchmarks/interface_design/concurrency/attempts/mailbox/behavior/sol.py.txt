@@ -1,0 +1,50 @@
+import asyncio
+
+from probe import assert_blocked
+from snektest import assert_eq, test
+from subject import Mailbox
+
+
+@test()
+async def test_full_mailbox_delivers_in_fifo_order() -> None:
+    mailbox = Mailbox()
+    await asyncio.wait_for(mailbox.put("first"), timeout=1.0)
+
+    mailbox.attempted.clear()
+    async with assert_blocked(
+        mailbox.put("second"), until=mailbox.attempted, timeout=1.0
+    ) as producer:
+        assert_eq(await asyncio.wait_for(mailbox.take(), timeout=1.0), "first")
+        await producer.completes()
+        assert_eq(await asyncio.wait_for(mailbox.take(), timeout=1.0), "second")
+
+
+@test()
+async def test_cancelled_put_preserves_slot_for_original_message() -> None:
+    mailbox = Mailbox()
+    await asyncio.wait_for(mailbox.put("original"), timeout=1.0)
+
+    mailbox.attempted.clear()
+    async with assert_blocked(
+        mailbox.put("cancelled"), until=mailbox.attempted, timeout=1.0
+    ) as abandoned:
+        await abandoned.cancel()
+
+    mailbox.attempted.clear()
+    async with assert_blocked(
+        mailbox.put("replacement"), until=mailbox.attempted, timeout=1.0
+    ) as replacement:
+        assert_eq(await asyncio.wait_for(mailbox.take(), timeout=1.0), "original")
+        await replacement.completes()
+        assert_eq(await asyncio.wait_for(mailbox.take(), timeout=1.0), "replacement")
+
+    taking = asyncio.Event()
+
+    async def take_from_drained_mailbox() -> str:
+        taking.set()
+        return await mailbox.take()
+
+    async with assert_blocked(
+        take_from_drained_mailbox(), until=taking, timeout=1.0
+    ) as reader:
+        await reader.cancel()

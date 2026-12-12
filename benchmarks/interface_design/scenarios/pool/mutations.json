@@ -1,0 +1,26 @@
+{
+  "capacity": [
+    "self.waiting.set()",
+    "self.waiting.set()\n            self._slots.release()"
+  ],
+  "swallowed": [
+    "            raise\n",
+    "            return Connection()\n"
+  ],
+  "consumed": [
+    "            raise\n",
+    "            self._active = None\n            raise\n"
+  ],
+  "foreign": [
+    "if conn is not self._active:",
+    "if False:"
+  ],
+  "message": [
+    "\"not leased\"",
+    "\"invalid\""
+  ],
+  "reuse": [
+    "self._active = Connection()",
+    "self._active = getattr(self, \"_last\", Connection())\n        self._last = self._active"
+  ]
+}

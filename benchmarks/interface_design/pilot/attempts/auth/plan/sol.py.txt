@@ -1,0 +1,24 @@
+from plan import each, rows, using
+from snektest import assert_eq
+from subject import Action, Role, authorize
+
+type Decisions = tuple[tuple[bool, bool], tuple[bool, bool]]
+type PermissionRow = tuple[Role, Action, Decisions]
+
+# Pairs are active then suspended; within each pair: non-owner then owner.
+@using(
+    rows(
+        admin_read=("admin", "read", ((True, True), (False, False))),
+        admin_write=("admin", "write", ((True, True), (False, False))),
+        admin_delete=("admin", "delete", ((True, True), (False, False))),
+        editor_read=("editor", "read", ((True, True), (False, False))),
+        editor_write=("editor", "write", ((True, True), (False, False))),
+        editor_delete=("editor", "delete", ((False, True), (False, False))),
+        viewer_read=("viewer", "read", ((True, True), (False, False))),
+        viewer_write=("viewer", "write", ((False, False), (False, False))),
+        viewer_delete=("viewer", "delete", ((False, False), (False, False))),
+    )
+).and_(each(non_owner=False, owner=True)).and_(each(active=False, suspended=True)).test
+def test_authorize(row: PermissionRow, owner: bool, suspended: bool) -> None:
+    role, action, decisions = row
+    assert_eq(authorize(role, action, owner=owner, suspended=suspended), decisions[suspended][owner])

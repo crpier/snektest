@@ -1,0 +1,13 @@
+{
+  "job": [
+    "catalog",
+    "terra",
+    "mixed"
+  ],
+  "checks": [
+    {
+      "source": "from snektest import assert_eq, assert_in, assert_is, assert_is_none, assert_raises, test\nfrom subject import Catalog, Item\n\n\n@test()\ndef test_find_normalizes_and_preserves_identity() -> None:\n    catalog = Catalog()\n    item = Item(sku=\"  aBc-1  \", cents=101, labels=(\"sale\", \"fresh\"))\n    catalog.add(item)\n    found = catalog.find(\"  abc-1  \")\n    assert found is not None\n    assert_is(found, item)\n    assert_eq(found.sku, \"  aBc-1  \")\n    assert_eq(found.cents, 101)\n    assert_in(\"sale\", found.labels)\n    assert_is_none(catalog.find(\"missing\"))\n\n\n@test()\ndef test_quote_discount_and_controls() -> None:\n    catalog = Catalog()\n    catalog.add(Item(sku=\"sale\", cents=101, labels=(\"sale\",)))\n    catalog.add(Item(sku=\"regular\", cents=101, labels=(\"fresh\",)))\n    below = catalog.quote(\" SALE \", 2)\n    assert type(below) is int\n    assert_eq(below, 202)\n    discounted = catalog.quote(\"sale\", 3)\n    assert type(discounted) is int\n    assert_eq(discounted, 272)\n    assert_eq(discounted + 1, 273)\n    regular = catalog.quote(\"regular\", 3)\n    assert type(regular) is int\n    assert_eq(regular, 303)\n    single = catalog.quote(\"sale\", 1)\n    assert type(single) is int\n    assert_eq(single, 101)\n    missing = catalog.quote(\"missing\", 3)\n    assert isinstance(missing, str)\n    assert_eq(missing, \"unavailable\")\n\n\n@test()\ndef test_invalid_quantity() -> None:\n    catalog = Catalog()\n    with assert_raises(ValueError) as caught:\n        catalog.quote(\"missing\", 0)\n    assert_eq(str(caught.exception), \"invalid quantity: 0\")\n",
+      "exit": "0 0"
+    }
+  ]
+}

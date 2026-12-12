@@ -1,0 +1,98 @@
+import asyncio
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
+
+from plan import fixture, load, using
+from snektest import assert_eq, assert_false, assert_raises, assert_true
+
+from subject import Connection, Pool
+
+
+WAIT_SECONDS = 2.0
+
+
+class Lease:
+    def __init__(self, pool: Pool, connection: Connection) -> None:
+        self.pool = pool
+        self.connection = connection
+        self.returned = False
+
+    def release(self) -> None:
+        self.pool.release(self.connection)
+        self.returned = True
+
+
+@fixture(scope="session")
+async def opened_pool() -> AsyncGenerator[Pool]:
+    pool = Pool()
+    await pool.open()
+    try:
+        yield pool
+    finally:
+        await pool.close()
+
+
+@fixture
+async def leased_connection() -> AsyncGenerator[Lease]:
+    pool = await load(opened_pool())
+    lease = Lease(pool, await asyncio.wait_for(pool.acquire(), WAIT_SECONDS))
+    try:
+        yield lease
+    finally:
+        if not lease.returned:
+            lease.release()
+
+
+@asynccontextmanager
+async def contender(pool: Pool) -> AsyncGenerator[asyncio.Task[Connection]]:
+    pool.waiting.clear()
+    task = asyncio.create_task(pool.acquire())
+    try:
+        await asyncio.wait_for(pool.waiting.wait(), WAIT_SECONDS)
+        yield task
+    finally:
+        if not task.done():
+            task.cancel()
+        done, _ = await asyncio.wait({task}, timeout=WAIT_SECONDS)
+        assert_true(task in done)
+        if not task.cancelled():
+            pool.release(task.result())
+
+
+@using(leased_connection()).test
+async def test_second_acquire_waits_for_the_slot(lease: Lease) -> None:
+    async with contender(lease.pool) as task:
+        assert_false(task.done())
+        lease.release()
+        replacement = await asyncio.wait_for(asyncio.shield(task), WAIT_SECONDS)
+        assert_true(replacement is not lease.connection)
+
+
+@using(leased_connection()).test
+async def test_cancelled_waiter_does_not_consume_the_slot(lease: Lease) -> None:
+    async with contender(lease.pool) as task:
+        assert_false(task.done())
+        task.cancel()
+        done, _ = await asyncio.wait({task}, timeout=WAIT_SECONDS)
+        assert_true(task in done)
+        with assert_raises(asyncio.CancelledError):
+            task.result()
+
+    lease.release()
+    replacement = await asyncio.wait_for(lease.pool.acquire(), WAIT_SECONDS)
+    try:
+        assert_true(replacement is not lease.connection)
+    finally:
+        lease.pool.release(replacement)
+
+
+@using(leased_connection()).test
+async def test_foreign_release_preserves_the_real_lease(lease: Lease) -> None:
+    foreign = Connection()
+    with assert_raises(ValueError) as caught:
+        lease.pool.release(foreign)
+    assert_eq(str(caught.exception), "not leased")
+
+    async with contender(lease.pool) as task:
+        assert_false(task.done())
+    lease.release()

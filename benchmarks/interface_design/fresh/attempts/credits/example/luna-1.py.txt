@@ -1,0 +1,83 @@
+import asyncio
+
+from snektest import assert_eq, assert_false, assert_raises, assert_true, test
+
+from subject import Credits
+
+
+@test()
+async def test_spend_waits_rechecks_after_add_and_deducts_atomically() -> None:
+    credits = Credits()
+    checked = asyncio.Event()
+    checks = 0
+
+    def observe_check() -> None:
+        nonlocal checks
+        checks += 1
+        checked.set()
+
+    async with asyncio.timeout(2), asyncio.TaskGroup() as group:
+        job = group.create_task(credits.spend(5, checked=observe_check))
+        await checked.wait()
+        assert_false(job.done())
+        assert_eq(checks, 1)
+
+        checked.clear()
+        credits.add(2)
+        await checked.wait()
+        assert_false(job.done())
+        assert_eq(checks, 2)
+
+        checked.clear()
+        credits.add(4)
+        await checked.wait()
+        assert_eq(await job, 1)
+
+    with assert_raises(ValueError):
+        credits.add(0)
+    with assert_raises(ValueError):
+        await credits.spend(-1)
+    with assert_raises(ValueError):
+        credits.add(-3)
+
+
+@test()
+async def test_every_waiter_rechecks_and_total_spending_never_overdraws() -> None:
+    credits = Credits()
+    checked = [asyncio.Event(), asyncio.Event(), asyncio.Event()]
+
+    async def spend_one(index: int) -> int:
+        return await credits.spend(1, checked=checked[index].set)
+
+    async with asyncio.timeout(2), asyncio.TaskGroup() as group:
+        jobs = [group.create_task(spend_one(index)) for index in range(3)]
+        for event in checked:
+            await event.wait()
+        for job in jobs:
+            assert_false(job.done())
+
+        for event in checked:
+            event.clear()
+        credits.add(3)
+        for event in checked:
+            await event.wait()
+        balances = [await job for job in jobs]
+
+    assert_eq(sorted(balances), [0, 1, 2])
+    assert_true(all(balance >= 0 for balance in balances))
+
+
+@test()
+async def test_cancelling_waiter_propagates_without_spending() -> None:
+    credits = Credits()
+    checked = asyncio.Event()
+
+    async with asyncio.timeout(2), asyncio.TaskGroup() as group:
+        job = group.create_task(credits.spend(4, checked=checked.set))
+        await checked.wait()
+        assert_false(job.done())
+        job.cancel()
+        with assert_raises(asyncio.CancelledError):
+            await job
+        credits.add(3)
+        assert_eq(await credits.spend(3), 0)

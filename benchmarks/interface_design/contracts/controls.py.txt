@@ -1,0 +1,50 @@
+import asyncio
+from snektest import AssertionFailure, assert_eq, assert_raises, test
+from probe import assert_unchanged, assert_conserved
+
+
+@test()
+async def test_success_and_violations() -> None:
+    points = {"a": 2, "b": 1}
+    async with assert_conserved(lambda: sum(points.values())):
+        points["a"] -= 1
+        points["b"] += 1
+    with assert_unchanged(lambda: (points["a"], ("b", points["b"]))):
+        with assert_raises(KeyError):
+            del points["missing"]
+    with assert_raises(AssertionFailure):
+        async with assert_unchanged(lambda: tuple(points.values())):
+            points["a"] += 1
+    with assert_raises(AssertionFailure):
+        with assert_conserved(lambda: sum(points.values())):
+            points["b"] -= 1
+
+
+@test()
+async def test_no_masking() -> None:
+    calls: list[int] = []
+
+    def observe() -> int:
+        calls.append(0)
+        return len(calls)
+
+    with assert_raises(ValueError):
+        with assert_unchanged(observe):
+            raise ValueError("body")
+    with assert_raises(asyncio.CancelledError):
+        async with assert_conserved(observe):
+            raise asyncio.CancelledError
+    assert_eq(len(calls), 2)
+
+
+@test()
+def test_observation_bounds() -> None:
+    scope = assert_unchanged(lambda: None)
+    with scope:
+        pass
+    with assert_raises(RuntimeError):
+        with scope:
+            pass
+    with assert_raises(TypeError):
+        with assert_conserved(lambda: False):
+            pass

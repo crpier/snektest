@@ -1,0 +1,59 @@
+from probe import assert_conserved, assert_unchanged
+from snektest import assert_eq, assert_raises, test
+
+from subject import Conflict, Stockroom
+
+
+@test()
+def test_successful_move_conserves_stock_and_replays_original_receipt() -> None:
+    stockroom = Stockroom({"north": 8, "south": 3, "reserve": 5})
+
+    with assert_conserved(
+        lambda: stockroom.count("north")
+        + stockroom.count("south")
+        + stockroom.count("reserve")
+    ):
+        assert_eq(stockroom.move("transfer-1", "north", "south", 4), 7)
+
+    assert_eq(stockroom.count("north"), 4)
+    assert_eq(stockroom.count("south"), 7)
+    assert_eq(stockroom.count("reserve"), 5)
+    assert_eq(stockroom.move("transfer-1", "north", "south", 4), 7)
+    assert_eq(stockroom.count("north"), 4)
+    assert_eq(stockroom.count("south"), 7)
+
+    with assert_raises(Conflict):
+        stockroom.move("transfer-1", "north", "reserve", 4)
+
+    assert_eq(stockroom.count("north"), 4)
+    assert_eq(stockroom.count("south"), 7)
+    assert_eq(stockroom.count("reserve"), 5)
+
+
+@test()
+def test_rejected_moves_preserve_bins_and_do_not_claim_their_keys() -> None:
+    stockroom = Stockroom({"source": 2, "target": 6, "other": 1})
+
+    with assert_unchanged(
+        lambda: (
+            stockroom.count("source"),
+            stockroom.count("target"),
+            stockroom.count("other"),
+        )
+    ):
+        with assert_raises(ValueError):
+            stockroom.move("same-bin", "source", "source", 1)
+        with assert_raises(ValueError):
+            stockroom.move("zero", "source", "target", 0)
+        with assert_raises(ValueError):
+            stockroom.move("negative", "source", "target", -1)
+        with assert_raises(ValueError):
+            stockroom.move("too-many", "source", "target", 3)
+
+    assert_eq(stockroom.move("same-bin", "source", "target", 1), 7)
+    assert_eq(stockroom.move("zero", "other", "target", 1), 8)
+    assert_eq(stockroom.move("negative", "target", "other", 2), 2)
+    assert_eq(stockroom.move("too-many", "target", "source", 2), 4)
+    assert_eq(stockroom.count("source"), 3)
+    assert_eq(stockroom.count("target"), 4)
+    assert_eq(stockroom.count("other"), 2)

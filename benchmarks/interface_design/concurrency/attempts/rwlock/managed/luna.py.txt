@@ -1,0 +1,55 @@
+import asyncio
+
+from snektest import assert_eq, test
+
+from probe import test_task
+from subject import RWLock
+
+
+@test()
+async def test_readers_share_access_but_writer_waits_for_all_readers() -> None:
+    lock = RWLock()
+    await lock.read()
+    await lock.read()
+
+    lock.write_checked.clear()
+    async with test_task(lock.write()) as writer:
+        await writer.wait_for(lock.write_checked)
+        writer.assert_pending()
+
+        lock.write_checked.clear()
+        await lock.release_read()
+        await writer.wait_for(lock.write_checked)
+        writer.assert_pending()
+
+        await lock.release_read()
+        await writer.result()
+
+    lock.read_checked.clear()
+    async with test_task(lock.read()) as reader:
+        await reader.wait_for(lock.read_checked)
+        reader.assert_pending()
+
+        await lock.release_write()
+        await reader.result()
+    await lock.release_read()
+
+
+@test()
+async def test_cancelled_waiting_writer_does_not_block_future_writer() -> None:
+    lock = RWLock()
+    await lock.read()
+
+    lock.write_checked.clear()
+    async with test_task(lock.write()) as abandoned:
+        await abandoned.wait_for(lock.write_checked)
+        abandoned.assert_pending()
+        await abandoned.cancel()
+
+    await lock.release_read()
+
+    lock.write_checked.clear()
+    async with test_task(lock.write()) as writer:
+        await writer.wait_for(lock.write_checked)
+        await writer.result()
+        await lock.release_write()

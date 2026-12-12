@@ -1,0 +1,86 @@
+import asyncio
+from collections.abc import AsyncGenerator, Generator
+
+from context import Case, Session, fixture, test
+from snektest import assert_eq, assert_false, assert_is_not_none, assert_true, assert_raises
+
+from subject import Connection, Pool
+
+
+@fixture
+async def get_pool(ctx: Session) -> AsyncGenerator[Pool]:
+    del ctx
+    instance = Pool()
+    await instance.open()
+    try:
+        yield instance
+    finally:
+        await instance.close()
+
+
+@fixture
+async def get_lease(ctx: Case, pool: Pool) -> AsyncGenerator[Connection]:
+    del ctx
+    conn = await pool.acquire()
+    try:
+        yield conn
+    finally:
+        pool.release(conn)
+
+
+@test
+async def test_second_acquire_waits_until_lease_is_returned(ctx: Case) -> None:
+    pool = await get_pool(ctx)
+    lease = await get_lease(ctx, pool)
+    pool.waiting.clear()
+    contender = asyncio.create_task(pool.acquire())
+    try:
+        await asyncio.wait_for(pool.waiting.wait(), timeout=1)
+        assert_false(contender.done())
+        pool.release(lease)
+        replacement = await asyncio.wait_for(contender, timeout=1)
+        assert_true(replacement is not lease)
+        pool.release(replacement)
+    finally:
+        if not contender.done():
+            contender.cancel()
+        await asyncio.gather(contender, return_exceptions=True)
+
+
+@test
+async def test_cancelled_waiter_does_not_consume_slot(ctx: Case) -> None:
+    pool = await get_pool(ctx)
+    lease = await get_lease(ctx, pool)
+    pool.waiting.clear()
+    waiter = asyncio.create_task(pool.acquire())
+    try:
+        await asyncio.wait_for(pool.waiting.wait(), timeout=1)
+        waiter.cancel()
+        outcome = await asyncio.gather(waiter, return_exceptions=True)
+        assert_true(isinstance(outcome[0], asyncio.CancelledError))
+        pool.release(lease)
+        reused = await asyncio.wait_for(pool.acquire(), timeout=1)
+        assert_true(reused is not lease)
+        pool.release(reused)
+    finally:
+        if not waiter.done():
+            waiter.cancel()
+        await asyncio.gather(waiter, return_exceptions=True)
+
+
+@test
+async def test_foreign_release_preserves_lease_and_pool_reuses_connection(ctx: Case) -> None:
+    pool = await get_pool(ctx)
+    lease = await get_lease(ctx, pool)
+    foreign = Connection()
+    with assert_raises(ValueError) as caught:
+        pool.release(foreign)
+    assert_eq(str(caught.exception), "not leased")
+    with assert_raises(RuntimeError) as close_error:
+        await pool.close()
+    assert_eq(str(close_error.exception), "lease outstanding")
+    pool.release(lease)
+    fresh = assert_is_not_none(await asyncio.wait_for(pool.acquire(), timeout=1))
+    assert_true(fresh is not lease)
+    pool.release(fresh)
+    await pool.close()

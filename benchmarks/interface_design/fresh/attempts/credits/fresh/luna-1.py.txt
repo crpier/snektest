@@ -1,0 +1,64 @@
+import asyncio
+
+from probe import assert_blocked
+from snektest import assert_eq, assert_false, assert_true, test
+
+from subject import Credits
+
+
+@test()
+async def test_amounts_must_be_positive() -> None:
+    account = Credits()
+
+    for invalid in (0, -1):
+        with_error = False
+        try:
+            account.add(invalid)
+        except ValueError:
+            with_error = True
+        assert_true(with_error)
+
+        with_error = False
+        try:
+            await asyncio.wait_for(account.spend(invalid), timeout=1)
+        except ValueError:
+            with_error = True
+        assert_true(with_error)
+
+    account.add(5)
+    assert_eq(await asyncio.wait_for(account.spend(3), timeout=1), 2)
+
+
+@test()
+async def test_waiting_jobs_recheck_after_credit_and_spend_atomically() -> None:
+    account = Credits()
+    async with assert_blocked(
+        lambda check: account.spend(4, checked=check)
+    ) as first:
+        async with assert_blocked(
+            lambda check: account.spend(4, checked=check)
+        ) as second:
+            account.add(8)
+            first_result, second_result = await asyncio.wait_for(
+                asyncio.gather(first.completes(), second.completes()), timeout=1
+            )
+            assert_eq({first_result, second_result}, {4, 0})
+
+    assert_true(first_result >= 0)
+    assert_true(second_result >= 0)
+
+
+@test()
+async def test_cancelled_waiter_has_no_effect_and_can_retry_on_later_credit() -> None:
+    account = Credits()
+    async with assert_blocked(lambda check: account.spend(6, checked=check)) as job:
+        await job.cancel()
+
+    account.add(6)
+    assert_eq(await asyncio.wait_for(account.spend(6), timeout=1), 0)
+
+    async with assert_blocked(lambda check: account.spend(3, checked=check)) as retry:
+        async with retry.still_blocked():
+            account.add(2)
+        account.add(1)
+        assert_eq(await asyncio.wait_for(retry.completes(), timeout=1), 0)

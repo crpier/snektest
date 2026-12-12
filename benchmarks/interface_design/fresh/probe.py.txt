@@ -1,0 +1,69 @@
+"""Task-bound checkpoints for callback-instrumented asyncio operations."""
+
+lazy import asyncio
+lazy from collections.abc import AsyncGenerator, Callable, Coroutine
+lazy from contextlib import asynccontextmanager
+lazy from typing import Never
+
+lazy from _managed import ManagedTask, manage
+
+__all__ = ["assert_blocked"]
+
+type _Start[T] = Callable[[Callable[[], None]], Coroutine[object, Never, T]]
+
+
+class _Signal:
+    def __init__(self) -> None:
+        self.event = asyncio.Event()
+        self.owner: asyncio.Task[object] | None = None
+
+    def check(self) -> None:
+        if self.owner is None or asyncio.current_task() is not self.owner:
+            raise RuntimeError("checkpoint belongs to a different or retired operation")
+        self.event.set()
+
+    async def run[T](self, start: _Start[T]) -> T:
+        self.owner = asyncio.current_task()
+        try:
+            return await start(self.check)
+        finally:
+            self.owner = None
+
+
+class _Pending[T]:
+    def __init__(self, operation: ManagedTask[T], signal: _Signal) -> None:
+        self._operation = operation
+        self._signal = signal
+        self._checking = False
+
+    @asynccontextmanager
+    async def still_blocked(self) -> AsyncGenerator[None]:
+        """Arm before the trigger, never reuse evidence from a prior check."""
+        if self._checking:
+            raise RuntimeError("overlapping checkpoint scopes")
+        self._operation.assert_pending()
+        self._checking = True
+        event = self._signal.event = asyncio.Event()
+        try:
+            yield
+            await self._operation.wait_for(event)
+            self._operation.assert_pending()
+        finally:
+            self._checking = False
+
+    async def completes(self) -> T:
+        return await self._operation.result()
+
+    async def cancel(self) -> None:
+        await self._operation.cancel()
+
+
+@asynccontextmanager
+async def assert_blocked[T](
+    start: _Start[T], *, timeout: float = 1.0
+) -> AsyncGenerator[_Pending[T]]:
+    signal = _Signal()
+    async with manage(signal.run(start), timeout) as operation:
+        await operation.wait_for(signal.event)
+        operation.assert_pending()
+        yield _Pending(operation, signal)

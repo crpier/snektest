@@ -1,0 +1,13 @@
+{
+  "job": [
+    "catalog",
+    "luna",
+    "mixed"
+  ],
+  "checks": [
+    {
+      "source": "from snektest import assert_eq, assert_in, assert_is, assert_is_none, assert_raises, test\n\nfrom subject import Catalog, Item\n\n\n@test()\ndef test_find_normalizes_key_and_returns_same_item() -> None:\n    catalog = Catalog()\n    item = Item(\"sku-1\", 275, (\"sale\", \"fragile\"))\n    catalog.add(item)\n\n    found = catalog.find(\"  sKu-1  \")\n    assert found is not None\n    assert_is(found, item)\n    assert_eq(found.sku, \"sku-1\")\n    assert_eq(found.cents, 275)\n    assert_in(\"sale\", found.labels)\n    assert_in(\"fragile\", found.labels)\n\n\n@test()\ndef test_find_returns_none_when_missing() -> None:\n    catalog = Catalog()\n\n    assert_is_none(catalog.find(\"missing\"))\n\n\n@test()\ndef test_quote_regular_and_unknown_items() -> None:\n    catalog = Catalog()\n    catalog.add(Item(\"plain\", 125, ()))\n\n    regular = catalog.quote(\"plain\", 2)\n    assert isinstance(regular, int)\n    assert_eq(regular, 250)\n    assert_eq(regular + 25, 275)\n\n    unavailable = catalog.quote(\"unknown\", 1)\n    assert isinstance(unavailable, str)\n    assert_eq(unavailable, \"unavailable\")\n\n\n@test()\ndef test_sale_discount_boundary_and_flooring() -> None:\n    catalog = Catalog()\n    catalog.add(Item(\"sale\", 101, (\"sale\",)))\n    catalog.add(Item(\"not-sale\", 101, (\"clearance\",)))\n\n    below_threshold = catalog.quote(\"sale\", 2)\n    assert isinstance(below_threshold, int)\n    assert_eq(below_threshold, 202)\n\n    discounted = catalog.quote(\"sale\", 3)\n    assert isinstance(discounted, int)\n    assert_eq(discounted, 272)\n\n    non_sale = catalog.quote(\"not-sale\", 3)\n    assert isinstance(non_sale, int)\n    assert_eq(non_sale, 303)\n\n\n@test()\ndef test_invalid_quantity_raises_value_error_with_exact_message() -> None:\n    catalog = Catalog()\n\n    with assert_raises(ValueError) as caught:\n        catalog.quote(\"anything\", 0)\n\n    assert_eq(str(caught.exception), \"invalid quantity: 0\")\n",
+      "exit": "0 0"
+    }
+  ]
+}

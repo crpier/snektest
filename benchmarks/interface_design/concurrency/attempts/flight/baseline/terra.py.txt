@@ -1,0 +1,105 @@
+import asyncio
+
+from snektest import assert_eq, assert_false, assert_raises, assert_true, test
+from subject import Cache
+
+
+@test()
+async def test_followers_share_result_and_cache() -> None:
+    cache = Cache()
+    started = asyncio.Event()
+    release = asyncio.Event()
+    calls = 0
+    follower_calls = 0
+    tasks: list[asyncio.Task[str]] = []
+
+    async def compute() -> str:
+        nonlocal calls
+        calls += 1
+        started.set()
+        await release.wait()
+        return "shared value"
+
+    async def follower_compute() -> str:
+        nonlocal follower_calls
+        follower_calls += 1
+        return "unexpected"
+
+    try:
+        leader = asyncio.create_task(cache.get("key", compute))
+        tasks.append(leader)
+        await asyncio.wait_for(started.wait(), 2)
+        cache.attempted.clear()
+        follower = asyncio.create_task(cache.get("key", follower_compute))
+        tasks.append(follower)
+        await asyncio.wait_for(cache.attempted.wait(), 2)
+        assert_false(follower.done())
+        release.set()
+        assert_eq(await asyncio.wait_for(leader, 2), "shared value")
+        assert_eq(await asyncio.wait_for(follower, 2), "shared value")
+        assert_eq(await asyncio.wait_for(cache.get("key", follower_compute), 2), "shared value")
+        assert_eq(calls, 1)
+        assert_eq(follower_calls, 0)
+    finally:
+        for task in tasks:
+            if not task.done():
+                task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+
+@test()
+async def test_cancelled_follower_does_not_cancel_leader_or_new_follower() -> None:
+    cache = Cache()
+    started = asyncio.Event()
+    release = asyncio.Event()
+    calls = 0
+    other_calls = 0
+    tasks: list[asyncio.Task[str]] = []
+
+    async def compute() -> str:
+        nonlocal calls
+        calls += 1
+        started.set()
+        await release.wait()
+        return "first key"
+
+    async def other_compute() -> str:
+        nonlocal other_calls
+        other_calls += 1
+        return "second key"
+
+    try:
+        leader = asyncio.create_task(cache.get("first", compute))
+        tasks.append(leader)
+        await asyncio.wait_for(started.wait(), 2)
+        cache.attempted.clear()
+        follower = asyncio.create_task(cache.get("first", other_compute))
+        tasks.append(follower)
+        await asyncio.wait_for(cache.attempted.wait(), 2)
+        assert_false(follower.done())
+        follower.cancel()
+        with assert_raises(asyncio.CancelledError):
+            await asyncio.wait_for(follower, 2)
+        assert_false(leader.done())
+
+        cache.attempted.clear()
+        replacement = asyncio.create_task(cache.get("first", other_compute))
+        tasks.append(replacement)
+        await asyncio.wait_for(cache.attempted.wait(), 2)
+        assert_false(replacement.done())
+        assert_eq(await asyncio.wait_for(cache.get("second", other_compute), 2), "second key")
+        assert_eq(other_calls, 1)
+        assert_false(leader.done())
+        release.set()
+        assert_eq(await asyncio.wait_for(leader, 2), "first key")
+        assert_eq(await asyncio.wait_for(replacement, 2), "first key")
+        assert_eq(await asyncio.wait_for(cache.get("first", other_compute), 2), "first key")
+        assert_eq(await asyncio.wait_for(cache.get("second", compute), 2), "second key")
+        assert_eq(calls, 1)
+        assert_eq(other_calls, 1)
+        assert_true(cache.attempted.is_set())
+    finally:
+        for task in tasks:
+            if not task.done():
+                task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)

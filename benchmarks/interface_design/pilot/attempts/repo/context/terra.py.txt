@@ -1,0 +1,73 @@
+from collections.abc import Generator
+
+from context import Case, Session, cases, fixture, test
+from snektest import assert_eq, assert_is_none, assert_raises, assert_true
+
+from subject import Duplicate, Store
+
+
+@fixture
+def store(ctx: Session) -> Generator[Store]:
+    value = Store()
+    try:
+        yield value
+    finally:
+        value.close()
+
+
+@fixture
+def transaction(ctx: Case) -> Generator[Store]:
+    value = store(ctx)
+    value.begin()
+    try:
+        yield value
+    finally:
+        value.rollback()
+
+
+def create_user(value: Store, email: str) -> int:
+    user_id = value.create(email)
+    assert_true(user_id > 0)
+    return user_id
+
+
+@cases
+def test_normalized_round_trip(ctx: Case, inserted: str, lookup: str) -> None:
+    value = transaction(ctx)
+    assert_is_none(value.find(lookup))
+    user_id = create_user(value, inserted)
+    assert_eq(value.find(lookup), user_id)
+    assert_eq(value.find(inserted), user_id)
+
+
+test_normalized_round_trip.case("alice", "  Alice@Example.COM  ", "alice@example.com")
+test_normalized_round_trip.case("bob", "bob@example.org", "  BOB@EXAMPLE.ORG \t")
+test_normalized_round_trip.case("carol", " \tCarol@Example.net ", "  CAROL@example.NET ")
+
+
+@test
+def test_duplicate_preserves_original_and_transaction(ctx: Case) -> None:
+    value = transaction(ctx)
+    original = create_user(value, "first@example.com")
+    with assert_raises(Duplicate) as caught:
+        value.create("  FIRST@EXAMPLE.COM ")
+    assert_eq(type(caught.exception), Duplicate)
+    assert_eq(str(caught.exception), "email taken")
+    assert_eq(value.find("FIRST@example.com"), original)
+    other = create_user(value, "second@example.com")
+    assert_true(other != original)
+    assert_eq(value.find("second@example.com"), other)
+    assert_eq(value.find("first@example.com"), original)
+
+
+@test
+def test_delete_only_requested_user(ctx: Case) -> None:
+    value = transaction(ctx)
+    assert_is_none(value.find("missing@example.com"))
+    first = create_user(value, "first@example.com")
+    second = create_user(value, "second@example.com")
+    value.delete(first)
+    assert_is_none(value.find("first@example.com"))
+    assert_eq(value.find("second@example.com"), second)
+    value.delete(first)
+    assert_eq(value.find("second@example.com"), second)

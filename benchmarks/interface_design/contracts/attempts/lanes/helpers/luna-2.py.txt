@@ -1,0 +1,99 @@
+import asyncio
+
+from snektest import assert_eq, assert_raises, assert_true, test
+
+from probe import assert_conserved, assert_unchanged
+from subject import Lanes
+
+
+@test()
+async def test_reservations_are_atomic_isolated_and_released_once() -> None:
+    lanes = Lanes({"red": 3, "blue": 2})
+    first = await lanes.reserve("red", 2)
+    second = await lanes.reserve("blue", 2)
+    assert_eq(lanes.available("red"), 1)
+    assert_eq(lanes.occupied("red"), 2)
+    assert_eq(lanes.available("blue"), 0)
+    assert_eq(lanes.occupied("blue"), 2)
+
+    with assert_raises(KeyError):
+        lanes.release(-1)
+    assert_eq((lanes.available("red"), lanes.occupied("red")), (1, 2))
+
+    lanes.release(first)
+    assert_eq((lanes.available("red"), lanes.occupied("red")), (3, 0))
+    with assert_raises(KeyError):
+        lanes.release(first)
+    assert_eq((lanes.available("red"), lanes.occupied("red")), (3, 0))
+    lanes.release(second)
+    assert_eq((lanes.available("blue"), lanes.occupied("blue")), (2, 0))
+
+
+@test()
+async def test_queued_cancellation_preserves_capacity_and_other_lane() -> None:
+    lanes = Lanes({"cpu": 2, "io": 1})
+    held = await lanes.reserve("cpu", 2)
+    io_ticket = await lanes.reserve("io", 1)
+    checks = 0
+    checked = asyncio.Event()
+
+    def observe_check() -> None:
+        nonlocal checks
+        checks += 1
+        checked.set()
+
+    async def waiter() -> int:
+        return await lanes.reserve("cpu", 1, checked=observe_check)
+
+    async with asyncio.timeout(1):
+        async with asyncio.TaskGroup() as group:
+            task = group.create_task(waiter())
+            await checked.wait()
+            task.cancel()
+            with assert_raises(asyncio.CancelledError):
+                await task
+
+    assert_true(checks >= 1)
+    assert_eq((lanes.available("cpu"), lanes.occupied("cpu")), (0, 2))
+    assert_eq((lanes.available("io"), lanes.occupied("io")), (0, 1))
+    lanes.release(io_ticket)
+    assert_eq((lanes.available("io"), lanes.occupied("io")), (1, 0))
+
+    with assert_conserved(lambda: lanes.available("cpu") + lanes.occupied("cpu")):
+        lanes.release(held)
+    assert_eq((lanes.available("cpu"), lanes.occupied("cpu")), (2, 0))
+
+
+@test()
+async def test_release_wakes_waiter_and_cancellation_does_not_consume_ticket() -> None:
+    lanes = Lanes({"jobs": 1})
+    held = await lanes.reserve("jobs", 1)
+    entered = asyncio.Event()
+    checked = asyncio.Event()
+    checks = 0
+
+    def observe_check() -> None:
+        nonlocal checks
+        checks += 1
+        checked.set()
+
+    async def waiter() -> int:
+        entered.set()
+        return await lanes.reserve("jobs", 1, checked=observe_check)
+
+    async with asyncio.timeout(1):
+        async with asyncio.TaskGroup() as group:
+            task = group.create_task(waiter())
+            await entered.wait()
+            await checked.wait()
+            lanes.release(held)
+            ticket = await task
+            assert_eq((lanes.available("jobs"), lanes.occupied("jobs")), (0, 1))
+            assert_true(checks >= 2)
+            lanes.release(ticket)
+
+    assert_eq((lanes.available("jobs"), lanes.occupied("jobs")), (1, 0))
+
+    with assert_unchanged(lambda: (lanes.available("jobs"), lanes.occupied("jobs"))):
+        with assert_raises(KeyError):
+            lanes.release(ticket)

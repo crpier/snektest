@@ -1,0 +1,184 @@
+{
+  "helpers": {
+    "unrelated.py": {
+      "valid": false,
+      "errors": []
+    },
+    "argument_ordering.py": {
+      "valid": false,
+      "errors": []
+    },
+    "forgotten_await.py": {
+      "valid": false,
+      "errors": []
+    },
+    "membership.py": {
+      "valid": false,
+      "errors": []
+    },
+    "none_narrow.py": {
+      "valid": true,
+      "errors": []
+    },
+    "type_narrow.py": {
+      "valid": true,
+      "errors": []
+    },
+    "second_branch.py": {
+      "valid": true,
+      "errors": []
+    },
+    "heterogeneous.py": {
+      "valid": true,
+      "errors": []
+    },
+    "binary.py": {
+      "valid": true,
+      "errors": []
+    },
+    "awaited.py": {
+      "valid": true,
+      "errors": []
+    }
+  },
+  "native": {
+    "unrelated.py": {
+      "valid": false,
+      "errors": []
+    },
+    "argument_ordering.py": {
+      "valid": false,
+      "errors": [
+        "unsupported-operator"
+      ]
+    },
+    "forgotten_await.py": {
+      "valid": false,
+      "errors": []
+    },
+    "membership.py": {
+      "valid": false,
+      "errors": [
+        "unsupported-operator"
+      ]
+    },
+    "none_narrow.py": {
+      "valid": true,
+      "errors": []
+    },
+    "type_narrow.py": {
+      "valid": true,
+      "errors": []
+    },
+    "second_branch.py": {
+      "valid": true,
+      "errors": []
+    },
+    "heterogeneous.py": {
+      "valid": true,
+      "errors": []
+    },
+    "binary.py": {
+      "valid": true,
+      "errors": []
+    },
+    "awaited.py": {
+      "valid": true,
+      "errors": []
+    }
+  },
+  "mixed": {
+    "unrelated.py": {
+      "valid": false,
+      "errors": []
+    },
+    "argument_ordering.py": {
+      "valid": false,
+      "errors": []
+    },
+    "forgotten_await.py": {
+      "valid": false,
+      "errors": []
+    },
+    "membership.py": {
+      "valid": false,
+      "errors": []
+    },
+    "none_narrow.py": {
+      "valid": true,
+      "errors": []
+    },
+    "type_narrow.py": {
+      "valid": true,
+      "errors": []
+    },
+    "second_branch.py": {
+      "valid": true,
+      "errors": []
+    },
+    "heterogeneous.py": {
+      "valid": true,
+      "errors": []
+    },
+    "binary.py": {
+      "valid": true,
+      "errors": []
+    },
+    "awaited.py": {
+      "valid": true,
+      "errors": []
+    }
+  },
+  "fluent": {
+    "unrelated.py": {
+      "valid": false,
+      "errors": [
+        "invalid-argument-type"
+      ]
+    },
+    "argument_ordering.py": {
+      "valid": false,
+      "errors": [
+        "invalid-argument-type"
+      ]
+    },
+    "forgotten_await.py": {
+      "valid": false,
+      "errors": [
+        "invalid-argument-type"
+      ]
+    },
+    "membership.py": {
+      "valid": false,
+      "errors": []
+    },
+    "none_narrow.py": {
+      "valid": true,
+      "errors": []
+    },
+    "type_narrow.py": {
+      "valid": true,
+      "errors": []
+    },
+    "second_branch.py": {
+      "valid": true,
+      "errors": []
+    },
+    "heterogeneous.py": {
+      "valid": true,
+      "errors": [
+        "invalid-argument-type"
+      ]
+    },
+    "binary.py": {
+      "valid": true,
+      "errors": [
+        "invalid-argument-type"
+      ]
+    },
+    "awaited.py": {
+      "valid": true,
+      "errors": []
+    }
+  }
+}

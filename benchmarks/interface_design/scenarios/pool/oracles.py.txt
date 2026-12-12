@@ -1,0 +1,37 @@
+import asyncio
+from subject import Connection, Pool
+
+
+async def blocked(pool):
+    pool.waiting.clear()
+    task = asyncio.create_task(pool.acquire())
+    await asyncio.wait_for(pool.waiting.wait(), 1)
+    if task.done():
+        raise AssertionError("extra permit")
+    task.cancel()
+    try:
+        await task
+    except asyncio.CancelledError:
+        return
+    raise AssertionError("cancellation swallowed")
+
+
+async def verify():
+    pool = Pool()
+    await pool.open()
+    first = await pool.acquire()
+    try:
+        pool.release(Connection())
+    except ValueError:
+        pass
+    await blocked(pool)
+    await blocked(pool)
+    pool.release(first)
+    second = await asyncio.wait_for(pool.acquire(), 1)
+    if first is second:
+        raise AssertionError("connection recycled")
+    pool.release(second)
+    await pool.close()
+
+
+asyncio.run(verify())

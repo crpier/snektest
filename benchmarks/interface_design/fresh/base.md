@@ -1,0 +1,3 @@
+Use Snektest. From snektest import test and the assertions you need. Decorate zero-argument async test_* functions with @test() (parentheses required); tests run under asyncio. Use assert_eq(actual, expected), assert_true(condition), assert_false(condition), assert_is_none(value), assert_is_not_none(value) returns the narrowed value. Use with assert_raises(ValueError) as caught: ... then caught.exception. No bare assert.
+
+Write at least two independently rerunnable tests, self-contained. No fixtures required. Use only the public interface, real async operations and deterministic synchronization, no sleeps. Bound waits and clean up unfinished tasks on every exit. For ordinary asyncio a one- or two-second timeout is fine.

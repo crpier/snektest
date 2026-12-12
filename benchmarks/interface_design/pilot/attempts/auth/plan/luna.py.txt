@@ -1,0 +1,55 @@
+from plan import rows, using
+from snektest import assert_eq
+
+from subject import Action, Role, authorize
+
+
+CASES = rows(
+    admin_read_owner_active=("admin", "read", True, False, True),
+    admin_read_nonowner_active=("admin", "read", False, False, True),
+    admin_read_owner_suspended=("admin", "read", True, True, False),
+    admin_read_nonowner_suspended=("admin", "read", False, True, False),
+    admin_write_owner_active=("admin", "write", True, False, True),
+    admin_write_nonowner_active=("admin", "write", False, False, True),
+    admin_write_owner_suspended=("admin", "write", True, True, False),
+    admin_write_nonowner_suspended=("admin", "write", False, True, False),
+    admin_delete_owner_active=("admin", "delete", True, False, True),
+    admin_delete_nonowner_active=("admin", "delete", False, False, True),
+    admin_delete_owner_suspended=("admin", "delete", True, True, False),
+    admin_delete_nonowner_suspended=("admin", "delete", False, True, False),
+    editor_read_owner_active=("editor", "read", True, False, True),
+    editor_read_nonowner_active=("editor", "read", False, False, True),
+    editor_read_owner_suspended=("editor", "read", True, True, False),
+    editor_read_nonowner_suspended=("editor", "read", False, True, False),
+    editor_write_owner_active=("editor", "write", True, False, True),
+    editor_write_nonowner_active=("editor", "write", False, False, True),
+    editor_write_owner_suspended=("editor", "write", True, True, False),
+    editor_write_nonowner_suspended=("editor", "write", False, True, False),
+    editor_delete_owner_active=("editor", "delete", True, False, True),
+    editor_delete_nonowner_active=("editor", "delete", False, False, False),
+    editor_delete_owner_suspended=("editor", "delete", True, True, False),
+    editor_delete_nonowner_suspended=("editor", "delete", False, True, False),
+    viewer_read_owner_active=("viewer", "read", True, False, True),
+    viewer_read_nonowner_active=("viewer", "read", False, False, True),
+    viewer_read_owner_suspended=("viewer", "read", True, True, False),
+    viewer_read_nonowner_suspended=("viewer", "read", False, True, False),
+    viewer_write_owner_active=("viewer", "write", True, False, False),
+    viewer_write_nonowner_active=("viewer", "write", False, False, False),
+    viewer_write_owner_suspended=("viewer", "write", True, True, False),
+    viewer_write_nonowner_suspended=("viewer", "write", False, True, False),
+    viewer_delete_owner_active=("viewer", "delete", True, False, False),
+    viewer_delete_nonowner_active=("viewer", "delete", False, False, False),
+    viewer_delete_owner_suspended=("viewer", "delete", True, True, False),
+    viewer_delete_nonowner_suspended=("viewer", "delete", False, True, False),
+)
+
+
+@using(CASES).test
+def test_authorization_matrix(
+    case: tuple[Role, Action, bool, bool, bool],
+) -> None:
+    role, action, owner, suspended, expected = case
+    assert_eq(
+        authorize(role, action, owner=owner, suspended=suspended),
+        expected,
+    )

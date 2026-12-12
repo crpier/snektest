@@ -1,0 +1,88 @@
+from collections.abc import Generator
+
+from snektest import Param, assert_eq, assert_is_none, assert_raises, assert_true
+from snektest import fixture, load_fixture, test
+
+from subject import Duplicate, Store
+
+
+@fixture(scope="session")
+def session_store() -> Generator[Store]:
+    store = Store()
+    try:
+        yield store
+    finally:
+        store.close()
+
+
+@fixture
+def transaction_store() -> Generator[Store]:
+    store = load_fixture(session_store())
+    store.begin()
+    try:
+        yield store
+    finally:
+        store.rollback()
+
+
+def create_user(store: Store, email: str) -> int:
+    assert_is_none(store.find(email))
+    user_id = store.create(email)
+    assert_true(user_id > 0)
+    return user_id
+
+
+@test(
+    [
+        Param(value=("alice@example.com", " \tALIce@EXAMPLE.Com\n", "\nAlice@Example.COM "), name="alice"),
+        Param(value=("bob+news@example.net", "\tBoB+NEWS@Example.NET ", " BOB+news@EXAMPLE.Net\t"), name="plus-address"),
+        Param(value=("o'neil@example.org", "  O'Neil@Example.ORG\t", "\tO'NEIL@EXAMPLE.Org  "), name="apostrophe"),
+    ]
+)
+def test_email_round_trip(addresses: tuple[str, str, str]) -> None:
+    canonical, submitted, lookup = addresses
+    store = load_fixture(transaction_store())
+    assert_is_none(store.find(canonical))
+    user_id = create_user(store, submitted)
+    assert_eq(store.find(canonical), user_id)
+    assert_eq(store.find(lookup), user_id)
+
+
+@test(
+    [
+        Param(value="alice@example.com", name="exact"),
+        Param(value=" \tALICE@Example.COM ", name="normalized"),
+    ]
+)
+def test_duplicate_preserves_transaction(duplicate_email: str) -> None:
+    store = load_fixture(transaction_store())
+    alice = create_user(store, "alice@example.com")
+    bob = create_user(store, "bob+news@example.net")
+
+    with assert_raises(Duplicate) as caught:
+        store.create(duplicate_email)
+
+    assert_true(type(caught.exception) is Duplicate)
+    assert_eq(str(caught.exception), "email taken")
+    assert_eq(store.find("alice@example.com"), alice)
+    assert_eq(store.find("bob+news@example.net"), bob)
+    new_user = create_user(store, "o'neil@example.org")
+    assert_eq(store.find("o'neil@example.org"), new_user)
+    assert_eq(store.find("alice@example.com"), alice)
+    assert_eq(store.find("bob+news@example.net"), bob)
+
+
+@test()
+def test_delete_removes_only_requested_user() -> None:
+    store = load_fixture(transaction_store())
+    alice = create_user(store, "alice@example.com")
+    bob = create_user(store, "bob+news@example.net")
+    assert_true(bob != alice)
+    assert_eq(store.find("alice@example.com"), alice)
+    assert_eq(store.find("bob+news@example.net"), bob)
+    assert_is_none(store.find("missing@example.com"))
+
+    store.delete(bob)
+
+    assert_is_none(store.find(" BOB+NEWS@EXAMPLE.NET "))
+    assert_eq(store.find("alice@example.com"), alice)

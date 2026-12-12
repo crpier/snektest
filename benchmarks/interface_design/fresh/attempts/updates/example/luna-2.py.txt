@@ -1,0 +1,79 @@
+import asyncio
+
+from snektest import assert_eq, assert_false, assert_true, test
+
+from subject import Updates
+
+
+@test()
+async def test_revisions_are_per_topic_and_reads_are_non_consuming() -> None:
+    updates = Updates()
+    assert_eq(updates.publish("news", "first"), 1)
+    assert_eq(updates.publish("weather", "sunny"), 1)
+    assert_eq(updates.publish("news", "second"), 2)
+
+    assert_eq(await updates.read("news", 0), (2, "second"))
+    assert_eq(await updates.read("news", 1), (2, "second"))
+    assert_eq(await updates.read("weather", 0), (1, "sunny"))
+
+
+@test()
+async def test_waiters_wake_for_unrelated_publish_and_share_update() -> None:
+    updates = Updates()
+    reached = [asyncio.Event(), asyncio.Event()]
+    checks = [0, 0]
+
+    def checked(index: int) -> None:
+        checks[index] += 1
+        reached[index].set()
+
+    async with asyncio.timeout(2), asyncio.TaskGroup() as group:
+        first = group.create_task(
+            updates.read("target", 0, checked=lambda: checked(0))
+        )
+        second = group.create_task(
+            updates.read("target", 0, checked=lambda: checked(1))
+        )
+        await asyncio.gather(reached[0].wait(), reached[1].wait())
+        assert_false(first.done())
+        assert_false(second.done())
+
+        for event in reached:
+            event.clear()
+        updates.publish("other", "irrelevant")
+        await asyncio.gather(reached[0].wait(), reached[1].wait())
+        assert_true(checks[0] >= 2)
+        assert_true(checks[1] >= 2)
+        assert_false(first.done())
+        assert_false(second.done())
+
+        updates.publish("target", "ready")
+        assert_eq(await first, (1, "ready"))
+        assert_eq(await second, (1, "ready"))
+
+
+@test()
+async def test_cancelling_waiter_does_not_change_feed_or_other_reader() -> None:
+    updates = Updates()
+    checked = asyncio.Event()
+    survivor_checked = asyncio.Event()
+
+    async def cancel_me() -> tuple[int, str]:
+        return await updates.read("topic", 0, checked=checked.set)
+
+    async with asyncio.timeout(2), asyncio.TaskGroup() as group:
+        cancelled = group.create_task(cancel_me())
+        survivor = group.create_task(
+            updates.read("topic", 0, checked=survivor_checked.set)
+        )
+        await asyncio.gather(checked.wait(), survivor_checked.wait())
+        cancelled.cancel()
+        try:
+            await cancelled
+        except asyncio.CancelledError:
+            pass
+        assert_false(survivor.done())
+
+        updates.publish("topic", "still available")
+        assert_eq(await survivor, (1, "still available"))
+        assert_eq(await updates.read("topic", 0), (1, "still available"))

@@ -1,0 +1,42 @@
+from direct import cases
+from snektest import assert_eq
+
+from subject import Action, Role, authorize
+
+
+@cases
+def test_authorization(
+    role: Role, action: Action, owner: bool, suspended: bool, expected: bool
+) -> None:
+    assert_eq(authorize(role, action, owner=owner, suspended=suspended), expected)
+
+
+active_cases: list[tuple[Role, Action, bool, bool]] = [
+    ("admin", "read", False, True),
+    ("admin", "read", True, True),
+    ("admin", "write", False, True),
+    ("admin", "write", True, True),
+    ("admin", "delete", False, True),
+    ("admin", "delete", True, True),
+    ("editor", "read", False, True),
+    ("editor", "read", True, True),
+    ("editor", "write", False, True),
+    ("editor", "write", True, True),
+    ("editor", "delete", False, False),
+    ("editor", "delete", True, True),
+    ("viewer", "read", False, True),
+    ("viewer", "read", True, True),
+    ("viewer", "write", False, False),
+    ("viewer", "write", True, False),
+    ("viewer", "delete", False, False),
+    ("viewer", "delete", True, False),
+]
+
+for role, action, owner, expected in active_cases:
+    owner_name = "owner" if owner else "nonowner"
+    test_authorization.case(
+        f"{role}-{action}-{owner_name}-active", role, action, owner, False, expected
+    )
+    test_authorization.case(
+        f"{role}-{action}-{owner_name}-suspended", role, action, owner, True, False
+    )

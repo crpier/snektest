@@ -1,0 +1,32 @@
+import asyncio
+from snektest import assert_eq, assert_false, assert_raises, test
+from subject import Updates
+
+
+@test()
+async def test_contract() -> None:
+    async with asyncio.timeout(1), asyncio.TaskGroup() as tasks:
+        feed = Updates()
+        a, b = asyncio.Event(), asyncio.Event()
+        first = tasks.create_task(feed.read("a", 0, checked=a.set))
+        second = tasks.create_task(feed.read("a", 0, checked=b.set))
+        await a.wait()
+        await b.wait()
+        a.clear()
+        b.clear()
+        feed.publish("b", "noise")
+        await a.wait()
+        await b.wait()
+        assert_false(first.done())
+        assert_false(second.done())
+        feed.publish("a", "initial")
+        assert_eq(await first, (1, "initial"))
+        assert_eq(await second, (1, "initial"))
+        a.clear()
+        waiting = tasks.create_task(feed.read("a", 1, checked=a.set))
+        await a.wait()
+        assert_false(waiting.done())
+        waiting.cancel()
+        with assert_raises(asyncio.CancelledError):
+            await waiting
+        assert_eq(feed.publish("a", "later"), 2)

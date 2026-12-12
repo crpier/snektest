@@ -1,0 +1,35 @@
+import asyncio
+from snektest import assert_eq, assert_false, assert_raises, test
+from subject import Lanes
+
+
+@test()
+async def test_reservations() -> None:
+    lanes = Lanes({"a": 3, "b": 1})
+    check = asyncio.Event()
+    async with asyncio.timeout(1), asyncio.TaskGroup() as tasks:
+        first = await lanes.reserve("a", 1)
+        second = await lanes.reserve("a", 2)
+        other = await lanes.reserve("b", 1)
+        waiting = tasks.create_task(lanes.reserve("a", 3, checked=check.set))
+        await check.wait()
+        check.clear()
+        lanes.release(first)
+        await check.wait()
+        assert_false(waiting.done())
+        assert_eq(lanes.available("b"), 0)
+        waiting.cancel()
+        with assert_raises(asyncio.CancelledError):
+            await waiting
+        assert_eq(lanes.available("a"), 1)
+        with assert_raises(KeyError):
+            lanes.release(first)
+        assert_eq(lanes.available("a"), 1)
+        check.clear()
+        successor = tasks.create_task(lanes.reserve("a", 3, checked=check.set))
+        await check.wait()
+        lanes.release(second)
+        ticket = await successor
+        assert_eq(lanes.available("a"), 0)
+        lanes.release(ticket)
+        lanes.release(other)

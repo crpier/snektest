@@ -1,0 +1,41 @@
+import asyncio
+from snektest import assert_eq, assert_false, assert_raises, test
+from subject import Credits
+
+
+@test()
+async def test_contract() -> None:
+    async with asyncio.timeout(1), asyncio.TaskGroup() as tasks:
+        account = Credits()
+        a, b = asyncio.Event(), asyncio.Event()
+        abandoned = tasks.create_task(account.spend(2, checked=a.set))
+        await a.wait()
+        abandoned.cancel()
+        with assert_raises(asyncio.CancelledError):
+            await abandoned
+        a.clear()
+        spender = tasks.create_task(account.spend(2, checked=a.set))
+        await a.wait()
+        assert_false(spender.done())
+        a.clear()
+        account.add(1)
+        await a.wait()
+        assert_false(spender.done())
+        account.add(1)
+        assert_eq(await spender, 0)
+        a.clear()
+        one = tasks.create_task(account.spend(1, checked=a.set))
+        two = tasks.create_task(account.spend(1, checked=b.set))
+        await a.wait()
+        await b.wait()
+        assert_false(one.done())
+        assert_false(two.done())
+        a.clear()
+        b.clear()
+        account.add(1)
+        await a.wait()
+        await b.wait()
+        assert_eq(sum(task.done() for task in (one, two)), 1)
+        account.add(1)
+        assert_eq(await one, 0)
+        assert_eq(await two, 0)

@@ -1,0 +1,94 @@
+import asyncio
+
+from probe import test_task
+from snektest import assert_eq, test
+from subject import Cache
+
+
+@test()
+async def test_cancelled_follower_does_not_cancel_shared_computation() -> None:
+    cache = Cache()
+    started = asyncio.Event()
+    release = asyncio.Event()
+    leader_calls = 0
+    follower_calls = 0
+
+    async def leader_compute() -> str:
+        nonlocal leader_calls
+        leader_calls += 1
+        started.set()
+        await release.wait()
+        return "shared value"
+
+    async def follower_compute() -> str:
+        nonlocal follower_calls
+        follower_calls += 1
+        return "unexpected"
+
+    async with test_task(cache.get("key", leader_compute)) as leader:
+        await leader.wait_for(started)
+        cache.attempted.clear()
+        async with test_task(cache.get("key", follower_compute)) as abandoned:
+            await abandoned.wait_for(cache.attempted)
+            abandoned.assert_pending()
+            await abandoned.cancel()
+        cache.attempted.clear()
+        async with test_task(cache.get("key", follower_compute)) as follower:
+            await follower.wait_for(cache.attempted)
+            follower.assert_pending()
+            leader.assert_pending()
+            release.set()
+            assert_eq(await leader.result(), "shared value")
+            assert_eq(await follower.result(), "shared value")
+        async with test_task(cache.get("key", follower_compute)) as cached:
+            assert_eq(await cached.result(), "shared value")
+    assert_eq(leader_calls, 1)
+    assert_eq(follower_calls, 0)
+
+
+@test()
+async def test_distinct_keys_progress_independently_and_cache_results() -> None:
+    cache = Cache()
+    started = asyncio.Event()
+    release = asyncio.Event()
+    slow_calls = 0
+    fast_calls = 0
+    unexpected_calls = 0
+
+    async def slow_compute() -> str:
+        nonlocal slow_calls
+        slow_calls += 1
+        started.set()
+        await release.wait()
+        return "slow result"
+
+    async def fast_compute() -> str:
+        nonlocal fast_calls
+        fast_calls += 1
+        return "fast result"
+
+    async def unexpected_compute() -> str:
+        nonlocal unexpected_calls
+        unexpected_calls += 1
+        return "unexpected"
+
+    async with test_task(cache.get("slow", slow_compute)) as slow:
+        await slow.wait_for(started)
+        cache.attempted.clear()
+        async with test_task(cache.get("slow", unexpected_compute)) as follower:
+            await follower.wait_for(cache.attempted)
+            follower.assert_pending()
+            async with test_task(cache.get("fast", fast_compute)) as fast:
+                assert_eq(await fast.result(), "fast result")
+            slow.assert_pending()
+            follower.assert_pending()
+            async with test_task(cache.get("fast", unexpected_compute)) as cached_fast:
+                assert_eq(await cached_fast.result(), "fast result")
+            release.set()
+            assert_eq(await slow.result(), "slow result")
+            assert_eq(await follower.result(), "slow result")
+        async with test_task(cache.get("slow", unexpected_compute)) as cached_slow:
+            assert_eq(await cached_slow.result(), "slow result")
+    assert_eq(slow_calls, 1)
+    assert_eq(fast_calls, 1)
+    assert_eq(unexpected_calls, 0)

@@ -1,0 +1,74 @@
+from probe import test_task
+from snektest import assert_eq, test
+from subject import Limiter
+
+
+@test()
+async def test_initial_permit_and_reblocking() -> None:
+    limiter = Limiter()
+    limiter.attempted.clear()
+    async with test_task(limiter.acquire()) as first:
+        await first.wait_for(limiter.attempted)
+        assert_eq(await first.result(), 0)
+
+    limiter.attempted.clear()
+    async with test_task(limiter.acquire()) as second:
+        await second.wait_for(limiter.attempted)
+        second.assert_pending()
+        limiter.advance()
+        assert_eq(await second.result(), 1)
+
+    limiter.attempted.clear()
+    async with test_task(limiter.acquire()) as third:
+        await third.wait_for(limiter.attempted)
+        third.assert_pending()
+        limiter.advance()
+        assert_eq(await third.result(), 2)
+
+
+@test()
+async def test_idle_advances_do_not_accumulate() -> None:
+    limiter = Limiter()
+    limiter.advance()
+    limiter.advance()
+    limiter.advance()
+    limiter.attempted.clear()
+    async with test_task(limiter.acquire()) as first:
+        await first.wait_for(limiter.attempted)
+        assert_eq(await first.result(), 3)
+
+    limiter.attempted.clear()
+    async with test_task(limiter.acquire()) as next_job:
+        await next_job.wait_for(limiter.attempted)
+        next_job.assert_pending()
+        limiter.advance()
+        assert_eq(await next_job.result(), 4)
+
+
+@test()
+async def test_cancelled_waiter_does_not_create_credit() -> None:
+    limiter = Limiter()
+    limiter.attempted.clear()
+    async with test_task(limiter.acquire()) as initial:
+        await initial.wait_for(limiter.attempted)
+        assert_eq(await initial.result(), 0)
+
+    limiter.attempted.clear()
+    async with test_task(limiter.acquire()) as abandoned:
+        await abandoned.wait_for(limiter.attempted)
+        abandoned.assert_pending()
+        await abandoned.cancel()
+
+    limiter.attempted.clear()
+    async with test_task(limiter.acquire()) as successor:
+        await successor.wait_for(limiter.attempted)
+        successor.assert_pending()
+        limiter.advance()
+        assert_eq(await successor.result(), 1)
+
+    limiter.attempted.clear()
+    async with test_task(limiter.acquire()) as later:
+        await later.wait_for(limiter.attempted)
+        later.assert_pending()
+        limiter.advance()
+        assert_eq(await later.result(), 2)

@@ -1,0 +1,19 @@
+from subject import Duplicate, Store
+
+store = Store()
+store.begin()
+first, second, third = (store.create(key) for key in ("a", "b", "c"))
+try:
+    store.create("A")
+except Duplicate as exc:
+    if type(exc) is not Duplicate:
+        raise AssertionError("subtype") from exc
+else:
+    raise AssertionError("duplicate accepted")
+if store.find(" a ") != first:
+    raise AssertionError("whitespace or corruption")
+store.delete(second)
+if [store.find(k) for k in ("a", "b", "c")] != [first, None, third]:
+    raise AssertionError("wrong deletion target")
+store.rollback()
+store.close()
