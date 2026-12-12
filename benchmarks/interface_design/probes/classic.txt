@@ -1,0 +1,9 @@
+from snektest import Param, test
+
+
+@test(
+    [Param(value=1, name="one")],
+    [Param(value="hi", name="text")],
+    [Param(value=True, name="on")],
+)
+def test_three(n: int, s: str, flag: bool) -> None: ...

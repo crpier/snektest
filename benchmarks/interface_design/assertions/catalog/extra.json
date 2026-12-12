@@ -1,0 +1,22 @@
+[
+  [
+    "second-label",
+    "\"sale\" in item.labels",
+    "\"sale\" in item.labels[:1]"
+  ],
+  [
+    "larger",
+    "quantity >= 3",
+    "quantity == 3"
+  ],
+  [
+    "case",
+    "key.strip().upper()",
+    "key.strip()"
+  ],
+  [
+    "precedence",
+    "if quantity < 1:",
+    "if quantity < 1 and self.find(key) is not None:"
+  ]
+]

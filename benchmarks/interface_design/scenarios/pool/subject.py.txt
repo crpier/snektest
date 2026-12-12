@@ -1,0 +1,35 @@
+import asyncio
+
+
+class Connection:
+    pass
+
+
+class Pool:
+    def __init__(self) -> None:
+        self.waiting = asyncio.Event()
+        self._active: Connection | None = None
+        self._slots = asyncio.Semaphore(0)
+
+    async def open(self) -> None:
+        self._slots.release()
+
+    async def close(self) -> None:
+        if self._active is not None:
+            raise RuntimeError("lease outstanding")
+
+    async def acquire(self) -> Connection:
+        if self._active is not None:
+            self.waiting.set()
+        try:
+            await self._slots.acquire()
+        except asyncio.CancelledError:
+            raise
+        self._active = Connection()
+        return self._active
+
+    def release(self, conn: Connection) -> None:
+        if conn is not self._active:
+            raise ValueError("not leased")
+        self._active = None
+        self._slots.release()

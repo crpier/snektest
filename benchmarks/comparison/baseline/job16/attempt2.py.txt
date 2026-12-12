@@ -1,0 +1,118 @@
+from collections.abc import Generator
+
+from snektest import assert_raises, cases, fixture, test
+from subject import Conflict, Stockroom
+
+
+@fixture
+def stockroom() -> Generator[Stockroom]:
+    yield Stockroom({"a": 8, "b": 3, "c": 0})
+
+
+def counts(room: Stockroom) -> tuple[int, int, int]:
+    return room.count("a"), room.count("b"), room.count("c")
+
+
+@test
+def test_transfer_updates_both_bins_and_returns_destination_total() -> None:
+    room = stockroom()
+    assert counts(room) == (8, 3, 0)
+
+    assert room.move("partial", "a", "b", 2) == 5
+    assert counts(room) == (6, 5, 0)
+
+    assert room.move("drain", "a", "c", 6) == 6
+    assert counts(room) == (0, 5, 6)
+
+
+@test
+def test_different_keys_bind_independent_receipts_for_the_same_request() -> None:
+    room = stockroom()
+    assert room.move("first", "a", "b", 2) == 5
+    assert room.move("second", "a", "b", 2) == 7
+    assert counts(room) == (4, 7, 0)
+
+    assert room.move("second", "a", "b", 2) == 7
+    assert room.move("first", "a", "b", 2) == 5
+    assert counts(room) == (4, 7, 0)
+
+
+@test
+def test_replay_returns_original_receipt_even_if_transfer_is_no_longer_possible() -> None:
+    room = stockroom()
+    assert room.move("original", "a", "b", 5) == 8
+    assert room.move("later", "a", "b", 3) == 11
+    assert counts(room) == (0, 11, 0)
+
+    assert room.move("original", "a", "b", 5) == 8
+    assert counts(room) == (0, 11, 0)
+
+
+@cases
+def test_changing_a_successful_request_conflicts(
+    source: str, target: str, units: int
+) -> None:
+    room = stockroom()
+    assert room.move("used", "a", "b", 2) == 5
+    assert room.move("fund-c", "a", "c", 3) == 3
+
+    with assert_raises(Conflict) as caught:
+        room.move("used", source, target, units)
+    assert type(caught.exception) is Conflict
+    assert str(caught.exception) == "used"
+    assert counts(room) == (3, 5, 3)
+
+    assert room.move("used", "a", "b", 2) == 5
+    assert counts(room) == (3, 5, 3)
+
+
+test_changing_a_successful_request_conflicts.case("source", "c", "b", 2)
+test_changing_a_successful_request_conflicts.case("target", "a", "c", 2)
+test_changing_a_successful_request_conflicts.case("units", "a", "b", 1)
+test_changing_a_successful_request_conflicts.case("changed-to-invalid", "a", "a", 2)
+
+
+@cases
+def test_rejection_preserves_counts_and_leaves_key_available(
+    source: str, target: str, units: int, message: str
+) -> None:
+    room = stockroom()
+
+    with assert_raises(ValueError) as caught:
+        room.move("retry", source, target, units)
+    assert type(caught.exception) is ValueError
+    assert str(caught.exception) == message
+    assert counts(room) == (8, 3, 0)
+
+    assert room.move("retry", "a", "b", 1) == 4
+    assert counts(room) == (7, 4, 0)
+    assert room.move("retry", "a", "b", 1) == 4
+    assert counts(room) == (7, 4, 0)
+
+
+test_rejection_preserves_counts_and_leaves_key_available.case(
+    "same-bin", "a", "a", 1, "invalid transfer"
+)
+test_rejection_preserves_counts_and_leaves_key_available.case(
+    "zero", "a", "b", 0, "invalid transfer"
+)
+test_rejection_preserves_counts_and_leaves_key_available.case(
+    "negative", "a", "b", -1, "invalid transfer"
+)
+test_rejection_preserves_counts_and_leaves_key_available.case(
+    "insufficient", "a", "b", 9, "insufficient stock"
+)
+
+
+@test
+def test_failed_request_can_succeed_unchanged_after_restock() -> None:
+    room = stockroom()
+    with assert_raises(ValueError) as caught:
+        room.move("retry", "a", "c", 9)
+    assert type(caught.exception) is ValueError
+    assert str(caught.exception) == "insufficient stock"
+    assert counts(room) == (8, 3, 0)
+
+    assert room.move("restock", "b", "a", 1) == 9
+    assert room.move("retry", "a", "c", 9) == 9
+    assert counts(room) == (0, 2, 9)

@@ -1,0 +1,39 @@
+import asyncio
+from snektest import assert_false, assert_raises, test
+from subject import RWLock
+
+
+@test()
+async def test_exclusion() -> None:
+    lock = RWLock()
+    async with asyncio.timeout(1), asyncio.TaskGroup() as tasks:
+        await lock.read()
+        await lock.read()
+        abandoned = tasks.create_task(lock.write())
+        await lock.write_checked.wait()
+        abandoned.cancel()
+        with assert_raises(asyncio.CancelledError):
+            await abandoned
+        lock.write_checked.clear()
+        writer = tasks.create_task(lock.write())
+        await lock.write_checked.wait()
+        assert_false(writer.done())
+        lock.write_checked.clear()
+        await lock.release_read()
+        await lock.write_checked.wait()
+        assert_false(writer.done())
+        await lock.release_read()
+        await writer
+        lock.write_checked.clear()
+        next_writer = tasks.create_task(lock.write())
+        await lock.write_checked.wait()
+        assert_false(next_writer.done())
+        await lock.release_write()
+        await next_writer
+        lock.read_checked.clear()
+        reader = tasks.create_task(lock.read())
+        await lock.read_checked.wait()
+        assert_false(reader.done())
+        await lock.release_write()
+        await reader
+        await lock.release_read()

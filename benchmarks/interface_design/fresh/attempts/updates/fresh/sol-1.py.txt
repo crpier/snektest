@@ -1,0 +1,78 @@
+import asyncio
+
+from probe import assert_blocked
+from snektest import assert_eq, test
+from subject import Updates
+
+
+@test()
+async def test_revisions_are_per_topic_and_reads_return_the_latest_without_consuming() -> None:
+    feed = Updates()
+    assert_eq(feed.publish("news", "first"), 1)
+    assert_eq(feed.publish("weather", "sunny"), 1)
+    assert_eq(feed.publish("news", "second"), 2)
+    assert_eq(feed.publish("news", "second"), 3)
+
+    async with asyncio.timeout(1):
+        assert_eq(await feed.read("news", 0), (3, "second"))
+        assert_eq(await feed.read("weather", 0), (1, "sunny"))
+        assert_eq(await feed.read("news", 2), (3, "second"))
+        assert_eq(await feed.read("news", 0), (3, "second"))
+
+
+@test()
+async def test_waiting_readers_recheck_on_unrelated_publishes_and_receive_latest() -> None:
+    feed = Updates()
+    async with (
+        assert_blocked(lambda check: feed.read("weather", 0, checked=check)) as current,
+        assert_blocked(lambda check: feed.read("weather", 2, checked=check)) as ahead,
+        assert_blocked(lambda check: feed.read("weather", 0, checked=check)) as peer,
+    ):
+        async with current.still_blocked(), ahead.still_blocked(), peer.still_blocked():
+            feed.publish("news", "unrelated")
+
+        async with ahead.still_blocked():
+            feed.publish("weather", "cloudy")
+            feed.publish("weather", "rain")
+            assert_eq(await current.completes(), (2, "rain"))
+            assert_eq(await peer.completes(), (2, "rain"))
+
+        feed.publish("weather", "clear")
+        assert_eq(await ahead.completes(), (3, "clear"))
+
+
+@test()
+async def test_cancelling_a_read_leaves_other_readers_and_feed_intact() -> None:
+    feed = Updates()
+    feed.publish("news", "first")
+    async with (
+        assert_blocked(lambda check: feed.read("news", 1, checked=check)) as abandoned,
+        assert_blocked(lambda check: feed.read("news", 1, checked=check)) as survivor,
+    ):
+        await abandoned.cancel()
+        async with asyncio.timeout(1):
+            assert_eq(await feed.read("news", 0), (1, "first"))
+        async with survivor.still_blocked():
+            feed.publish("weather", "sunny")
+        assert_eq(feed.publish("news", "second"), 2)
+        assert_eq(await survivor.completes(), (2, "second"))
+
+    async with asyncio.timeout(1):
+        assert_eq(await feed.read("news", 0), (2, "second"))
+        assert_eq(await feed.read("weather", 0), (1, "sunny"))
+
+
+@test()
+async def test_checked_runs_in_the_reading_task_before_the_first_eligibility_check() -> None:
+    feed = Updates()
+    feed.publish("news", "before callback")
+    reading_task = asyncio.current_task()
+    checked_in_reader: list[bool] = []
+
+    def checked() -> None:
+        checked_in_reader.append(asyncio.current_task() is reading_task)
+        feed.publish("news", "from callback")
+
+    async with asyncio.timeout(1):
+        assert_eq(await feed.read("news", 0, checked=checked), (2, "from callback"))
+    assert_eq(checked_in_reader, [True])

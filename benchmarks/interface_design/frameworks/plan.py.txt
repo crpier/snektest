@@ -1,0 +1,144 @@
+"""Experimental typed sources and Cartesian test plans backed by Snektest."""
+
+lazy from collections.abc import (
+    AsyncGenerator,
+    Awaitable,
+    Callable,
+    Coroutine,
+    Generator,
+)
+lazy from dataclasses import dataclass
+lazy from functools import wraps
+lazy from typing import Any, Literal, cast, overload
+
+lazy from snektest import AsyncFixture, Fixture, Param, load_fixture
+lazy from snektest import fixture as _fixture
+lazy from snektest import test as _test
+
+__all__ = [
+    "AsyncSource",
+    "Plan",
+    "Source",
+    "SyncSource",
+    "each",
+    "fixture",
+    "load",
+    "rows",
+    "test",
+    "using",
+]
+
+
+class Source[T]:
+    """One argument of a plan."""
+
+
+@dataclass(frozen=True, slots=True)
+class SyncSource[T](Source[T]):
+    handle: Fixture[T]
+
+
+@dataclass(frozen=True, slots=True)
+class AsyncSource[T](Source[T]):
+    handle: AsyncFixture[T]
+
+
+@dataclass(frozen=True, slots=True)
+class _Choices[T](Source[T]):
+    params: tuple[Param[T], ...]
+
+
+def each[T](**choices: T) -> Source[T]:
+    return _Choices(
+        tuple(Param(value=value, name=name) for name, value in choices.items())
+    )
+
+
+rows = each
+
+
+def fixture(
+    func: Callable[..., Generator[Any] | AsyncGenerator[Any]] | None = None,
+    /,
+    *,
+    scope: Literal["function", "session"] = "function",
+) -> Any:
+    def decorate(
+        generator: Callable[..., Generator[Any] | AsyncGenerator[Any]],
+    ) -> Callable[..., SyncSource[Any] | AsyncSource[Any]]:
+        # The public stub checks the generator kind and scope-specific signature.
+        register = cast(
+            "Callable[..., Callable[..., Fixture[Any] | AsyncFixture[Any]]]",
+            _fixture(scope=scope),
+        )
+        make_handle = register(generator)
+
+        @wraps(generator)
+        def make_source(
+            *args: Any, **kwargs: Any
+        ) -> SyncSource[Any] | AsyncSource[Any]:
+            handle = make_handle(*args, **kwargs)
+            if isinstance(handle, AsyncFixture):
+                return AsyncSource(handle)
+            return SyncSource(handle)
+
+        return make_source
+
+    return decorate if func is None else decorate(func)
+
+
+@overload
+def load[T](src: SyncSource[T], /) -> T: ...
+@overload
+def load[T](src: AsyncSource[T], /) -> Awaitable[T]: ...
+def load[T](src: SyncSource[T] | AsyncSource[T], /) -> T | Awaitable[T]:
+    if isinstance(src, AsyncSource):
+        return load_fixture(src.handle)
+    return load_fixture(src.handle)
+
+
+class Plan[*Ts]:
+    def __init__(self, sources: tuple[Source[Any], ...]) -> None:
+        self._sources = sources
+
+    def and_[T](self, src: Source[T], /) -> Plan[*Ts, T]:
+        return cast("Plan[*Ts, T]", Plan((*self._sources, src)))
+
+    def test(
+        self, func: Callable[[*Ts], Awaitable[None] | None], /
+    ) -> Callable[..., Awaitable[None]]:
+        # Only choices contribute to the selector and Cartesian expansion.
+        axes = [list(src.params) for src in self._sources if isinstance(src, _Choices)]
+
+        @wraps(func)
+        async def run(*values: Any) -> None:
+            choices = iter(values)
+            arguments: list[Any] = []
+            for src in self._sources:
+                match src:
+                    case _Choices():
+                        arguments.append(next(choices))
+                    case AsyncSource():
+                        arguments.append(await load(src))
+                    case SyncSource():
+                        arguments.append(load(src))
+                    case _:
+                        msg = "Expected a fixture or choice source"
+                        raise TypeError(msg)
+            result = func(*arguments)
+            if result is not None:
+                await result
+
+        _ = _test(*axes)(run)
+        return run
+
+
+def using[T](src: Source[T], /) -> Plan[T]:
+    return Plan[T]((src,))
+
+
+def test[R: Coroutine[None, None, None] | None](
+    func: Callable[[], R], /
+) -> Callable[[], R]:
+    _ = _test()(func)
+    return func

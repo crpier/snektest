@@ -1,0 +1,86 @@
+[
+  [
+    "public",
+    "guest",
+    false,
+    false,
+    false
+  ],
+  [
+    "new owner",
+    "editor",
+    true,
+    false,
+    false
+  ],
+  [
+    "assistant",
+    "editor",
+    false,
+    false,
+    true
+  ],
+  [
+    "owner copy",
+    "guest",
+    true,
+    false,
+    true
+  ],
+  [
+    "legacy",
+    "admin",
+    true,
+    true,
+    true
+  ],
+  [
+    "handover",
+    "editor",
+    false,
+    false,
+    false
+  ],
+  [
+    "original owner",
+    "editor",
+    true,
+    true,
+    false
+  ],
+  [
+    "team copy",
+    "editor",
+    true,
+    false,
+    true
+  ],
+  [
+    "current",
+    "admin",
+    false,
+    false,
+    false
+  ],
+  [
+    "closed owner",
+    "editor",
+    true,
+    true,
+    true
+  ],
+  [
+    "shared",
+    "guest",
+    false,
+    true,
+    false
+  ],
+  [
+    "staff",
+    "admin",
+    true,
+    false,
+    true
+  ]
+]

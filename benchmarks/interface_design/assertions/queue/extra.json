@@ -1,0 +1,22 @@
+[
+  [
+    "retry-position",
+    "self._pending.append(Receipt(",
+    "self._pending.insert(0, Receipt("
+  ],
+  [
+    "next-after-retry",
+    "self._pending.append(Receipt(",
+    "self._next += 1\n        self._pending.append(Receipt("
+  ],
+  [
+    "reject-clears",
+    "raise ValueError(\"empty document\")",
+    "self._pending.clear()\n            raise ValueError(\"empty document\")"
+  ],
+  [
+    "reversed",
+    "for r in self._pending]",
+    "for r in reversed(self._pending)]"
+  ]
+]

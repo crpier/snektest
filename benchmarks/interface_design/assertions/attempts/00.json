@@ -1,0 +1,13 @@
+{
+  "job": [
+    "catalog",
+    "sol",
+    "native"
+  ],
+  "checks": [
+    {
+      "source": "from snektest import assert_raises, test\n\nfrom subject import Catalog, Item\n\n\n@test()\ndef test_find_normalizes_sku_and_returns_original_item() -> None:\n    catalog = Catalog()\n    item = Item(sku=\"  aB-12  \", cents=107, labels=(\"fragile\", \"sale\"))\n    catalog.add(item)\n\n    found = catalog.find(\" AB-12 \")\n    assert found is not None\n    assert found.sku == \"  aB-12  \"\n    assert found.cents == 107\n    assert \"fragile\" in found.labels\n    assert found is item\n    assert catalog.find(\"ab-12\") is item\n    assert catalog.find(\"AB-1\") is None\n    assert Catalog().find(\"AB-12\") is None\n\n\n@test()\ndef test_quote_sale_threshold_and_rounding() -> None:\n    catalog = Catalog()\n    catalog.add(Item(sku=\"A1\", cents=107, labels=(\"fragile\", \"sale\")))\n\n    single = catalog.quote(\" a1 \", 1)\n    assert type(single) is int\n    assert single == 107\n    assert single + 1 == 108\n\n    for quantity, expected in ((2, 214), (3, 288), (4, 385)):\n        total = catalog.quote(\"A1\", quantity)\n        assert type(total) is int\n        assert total == expected\n\n\n@test()\ndef test_quote_without_sale_label_is_full_price() -> None:\n    catalog = Catalog()\n    catalog.add(Item(sku=\"B2\", cents=107, labels=(\"wholesale\",)))\n\n    total = catalog.quote(\"B2\", 3)\n    assert type(total) is int\n    assert total == 321\n\n\n@test()\ndef test_quote_unknown_sku_is_unavailable() -> None:\n    catalog = Catalog()\n    catalog.add(Item(sku=\"A1\", cents=107, labels=()))\n\n    quote = catalog.quote(\"A2\", 2)\n    assert type(quote) is str\n    assert quote == \"unavailable\"\n\n\n@test()\ndef test_quote_rejects_zero_quantity() -> None:\n    catalog = Catalog()\n    catalog.add(Item(sku=\"A1\", cents=107, labels=()))\n\n    with assert_raises(ValueError) as caught:\n        catalog.quote(\"A1\", 0)\n\n    assert str(caught.exception) == \"invalid quantity: 0\"\n",
+      "exit": "0 0"
+    }
+  ]
+}

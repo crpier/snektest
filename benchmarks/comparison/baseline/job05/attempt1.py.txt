@@ -1,0 +1,44 @@
+from snektest import cases
+
+from subject import Action, Role, authorize
+
+
+@cases
+def test_authorize(
+    role: Role, action: Action, *, owner: bool, suspended: bool, expected: bool
+) -> None:
+    actual = authorize(role, action, owner=owner, suspended=suspended)
+    assert actual is expected, (
+        f"{role=} {action=} {owner=} {suspended=}: expected {expected}, got {actual}"
+    )
+
+
+# Columns: active non-owner, active owner, suspended non-owner, suspended owner.
+_permissions: tuple[tuple[Role, Action, tuple[bool, bool, bool, bool]], ...] = (
+    ("admin", "read", (True, True, False, False)),
+    ("admin", "write", (True, True, False, False)),
+    ("admin", "delete", (True, True, False, False)),
+    ("editor", "read", (True, True, False, False)),
+    ("editor", "write", (True, True, False, False)),
+    ("editor", "delete", (False, True, False, False)),
+    ("viewer", "read", (True, True, False, False)),
+    ("viewer", "write", (False, False, False, False)),
+    ("viewer", "delete", (False, False, False, False)),
+)
+_states = (
+    ("active-non-owner", False, False),
+    ("active-owner", True, False),
+    ("suspended-non-owner", False, True),
+    ("suspended-owner", True, True),
+)
+
+for _role, _action, _outcomes in _permissions:
+    for (_state, _owner, _suspended), _expected in zip(_states, _outcomes, strict=True):
+        test_authorize.case(
+            f"{_role}-{_action}-{_state}",
+            _role,
+            _action,
+            owner=_owner,
+            suspended=_suspended,
+            expected=_expected,
+        )

@@ -1,0 +1,123 @@
+import asyncio
+
+from snektest import assert_eq, assert_false, assert_true, test
+
+from subject import Lanes
+
+
+@test()
+async def test_atomic_reservations_wait_and_release_progress() -> None:
+    lanes = Lanes({"cpu": 3, "io": 2})
+    first = await lanes.reserve("cpu", 2)
+    second = await lanes.reserve("cpu", 1)
+    other = await lanes.reserve("io", 2)
+    assert_eq(lanes.available("cpu"), 0)
+    assert_eq(lanes.occupied("cpu"), 3)
+    assert_eq(lanes.available("io"), 0)
+    assert_eq(lanes.occupied("io"), 2)
+
+    checked = asyncio.Event()
+    attempted: list[int] = []
+
+    def observe_check() -> None:
+        attempted.append(1)
+        checked.set()
+
+    async def waiter() -> int:
+        return await lanes.reserve("cpu", 2, checked=observe_check)
+
+    async with asyncio.timeout(1):
+        async with asyncio.TaskGroup() as group:
+            pending = group.create_task(waiter())
+            await checked.wait()
+            assert_false(pending.done())
+            assert_eq(lanes.available("cpu"), 0)
+            assert_eq(lanes.occupied("cpu"), 3)
+            lanes.release(first)
+            result = await pending
+
+    assert_true(result >= 1)
+    assert_eq(len(attempted), 2)
+    assert_eq(lanes.available("cpu"), 0)
+    assert_eq(lanes.occupied("cpu"), 3)
+    assert_eq(lanes.available("io"), 0)
+    assert_eq(lanes.occupied("io"), 2)
+    lanes.release(second)
+    lanes.release(result)
+    lanes.release(other)
+    assert_eq(lanes.available("cpu"), 3)
+    assert_eq(lanes.occupied("cpu"), 0)
+    assert_eq(lanes.available("io"), 2)
+    assert_eq(lanes.occupied("io"), 0)
+
+
+@test()
+async def test_cancelled_waiter_preserves_reservations_and_lane_isolation() -> None:
+    lanes = Lanes({"main": 2, "side": 1})
+    held = await lanes.reserve("main", 2)
+    side = await lanes.reserve("side", 1)
+    checked = asyncio.Event()
+
+    def observe_check() -> None:
+        checked.set()
+
+    async def waiter() -> int:
+        return await lanes.reserve("main", 1, checked=observe_check)
+
+    async with asyncio.timeout(1):
+        async with asyncio.TaskGroup() as group:
+            pending = group.create_task(waiter())
+            await checked.wait()
+            assert_false(pending.done())
+            assert_eq(lanes.available("main"), 0)
+            assert_eq(lanes.occupied("main"), 2)
+            pending.cancel()
+
+    assert_true(pending.cancelled())
+    assert_eq(lanes.available("main"), 0)
+    assert_eq(lanes.occupied("main"), 2)
+    assert_eq(lanes.available("side"), 0)
+    assert_eq(lanes.occupied("side"), 1)
+
+    lanes.release(held)
+    assert_eq(lanes.available("main"), 2)
+    assert_eq(lanes.occupied("main"), 0)
+    replacement = await lanes.reserve("main", 2)
+    assert_eq(lanes.available("main"), 0)
+    assert_eq(lanes.occupied("main"), 2)
+    lanes.release(replacement)
+    lanes.release(side)
+    assert_eq(lanes.available("main"), 2)
+    assert_eq(lanes.available("side"), 1)
+
+
+@test()
+async def test_ticket_releases_are_exact_and_invalid_release_is_non_mutating() -> None:
+    lanes = Lanes({"bulk": 5})
+    small = await lanes.reserve("bulk", 1)
+    large = await lanes.reserve("bulk", 3)
+    before = (lanes.available("bulk"), lanes.occupied("bulk"))
+    lanes.release(small)
+    assert_eq(lanes.available("bulk"), 2)
+    assert_eq(lanes.occupied("bulk"), 3)
+
+    after_first_release = (lanes.available("bulk"), lanes.occupied("bulk"))
+    try:
+        lanes.release(small)
+    except KeyError:
+        pass
+    else:
+        raise ValueError("a released ticket must be rejected")
+    assert_eq((lanes.available("bulk"), lanes.occupied("bulk")), after_first_release)
+
+    try:
+        lanes.release(-1)
+    except KeyError:
+        pass
+    else:
+        raise ValueError("an unknown ticket must be rejected")
+    assert_eq((lanes.available("bulk"), lanes.occupied("bulk")), after_first_release)
+    assert_eq(before, (1, 4))
+    lanes.release(large)
+    assert_eq(lanes.available("bulk"), 5)
+    assert_eq(lanes.occupied("bulk"), 0)

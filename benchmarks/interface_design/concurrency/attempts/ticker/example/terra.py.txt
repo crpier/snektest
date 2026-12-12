@@ -1,0 +1,62 @@
+import asyncio
+
+from snektest import assert_eq, assert_false, assert_raises, assert_true, test
+from subject import Limiter
+
+
+@test()
+async def test_idle_advances_do_not_accumulate_permits() -> None:
+    limiter = Limiter()
+    async with asyncio.timeout(2), asyncio.TaskGroup() as group:
+        limiter.advance()
+        limiter.advance()
+        limiter.advance()
+        limiter.attempted.clear()
+        first = group.create_task(limiter.acquire())
+        await limiter.attempted.wait()
+        assert_eq(await first, 3)
+
+        limiter.attempted.clear()
+        second = group.create_task(limiter.acquire())
+        await limiter.attempted.wait()
+        assert_false(second.done())
+        limiter.advance()
+        assert_eq(await second, 4)
+
+        limiter.attempted.clear()
+        third = group.create_task(limiter.acquire())
+        await limiter.attempted.wait()
+        assert_false(third.done())
+        limiter.advance()
+        assert_eq(await third, 5)
+
+
+@test()
+async def test_cancelled_waiter_does_not_create_credit() -> None:
+    limiter = Limiter()
+    async with asyncio.timeout(2), asyncio.TaskGroup() as group:
+        limiter.attempted.clear()
+        assert_eq(await limiter.acquire(), 0)
+        assert_true(limiter.attempted.is_set())
+
+        limiter.attempted.clear()
+        abandoned = group.create_task(limiter.acquire())
+        await limiter.attempted.wait()
+        assert_false(abandoned.done())
+        abandoned.cancel()
+        with assert_raises(asyncio.CancelledError):
+            await abandoned
+
+        limiter.attempted.clear()
+        successor = group.create_task(limiter.acquire())
+        await limiter.attempted.wait()
+        assert_false(successor.done())
+        limiter.advance()
+        assert_eq(await successor, 1)
+
+        limiter.attempted.clear()
+        next_waiter = group.create_task(limiter.acquire())
+        await limiter.attempted.wait()
+        assert_false(next_waiter.done())
+        limiter.advance()
+        assert_eq(await next_waiter, 2)

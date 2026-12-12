@@ -1,0 +1,7 @@
+import itertools
+from subject import authorize
+
+rules = {"admin": ("rwd", "rwd"), "editor": ("rw", "rwd"), "viewer": ("r", "r")}
+for r, a, o, s in itertools.product(rules, ("read", "write", "delete"), (False, True), (False, True)):
+    if authorize(r, a, owner=o, suspended=s) != (not s and a[0] in rules[r][o]):
+        raise AssertionError((r, a, o, s))

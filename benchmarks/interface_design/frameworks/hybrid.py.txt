@@ -1,0 +1,15 @@
+"""One import surface: acquire resources directly; compose only data axes."""
+
+lazy from direct import cases as cases, fixture as fixture, test as test
+lazy from plan import each as each, using as using
+lazy from snektest import (
+    assert_eq as assert_eq,
+    assert_false as assert_false,
+    assert_in as assert_in,
+    assert_is as assert_is,
+    assert_is_none as assert_is_none,
+    assert_is_not_none as assert_is_not_none,
+    assert_is_not as assert_is_not,
+    assert_raises as assert_raises,
+    assert_true as assert_true,
+)

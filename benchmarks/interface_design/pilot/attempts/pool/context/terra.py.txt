@@ -1,0 +1,87 @@
+import asyncio
+from collections.abc import AsyncGenerator
+
+from context import Case, Session, fixture, test
+from snektest import assert_eq, assert_false, assert_raises, assert_true
+from subject import Connection, Pool
+
+
+@fixture
+async def pool(ctx: Session) -> AsyncGenerator[Pool]:
+    resource = Pool()
+    await resource.open()
+    try:
+        yield resource
+    finally:
+        await resource.close()
+
+
+@fixture
+async def lease(ctx: Case) -> AsyncGenerator[Connection]:
+    resource = await pool(ctx)
+    conn = await asyncio.wait_for(resource.acquire(), 1)
+    try:
+        yield conn
+    finally:
+        resource.release(conn)
+
+
+@test
+async def test_exclusive_access(ctx: Case) -> None:
+    resource = await pool(ctx)
+    conn = await lease(ctx)
+    resource.waiting.clear()
+    contender = asyncio.create_task(resource.acquire())
+    try:
+        await asyncio.wait_for(resource.waiting.wait(), 1)
+        assert_false(contender.done())
+        assert_true(isinstance(conn, Connection))
+    finally:
+        contender.cancel()
+        try:
+            acquired = await contender
+        except asyncio.CancelledError:
+            pass
+        else:
+            resource.release(acquired)
+
+
+@test
+async def test_cancel_waiter_preserves_lease(ctx: Case) -> None:
+    resource = await pool(ctx)
+    conn = await lease(ctx)
+    resource.waiting.clear()
+    contender = asyncio.create_task(resource.acquire())
+    try:
+        await asyncio.wait_for(resource.waiting.wait(), 1)
+        contender.cancel()
+        with assert_raises(asyncio.CancelledError):
+            await contender
+        with assert_raises(ValueError) as caught:
+            resource.release(Connection())
+        assert_eq(str(caught.exception), "not leased")
+        assert_true(isinstance(conn, Connection))
+    finally:
+        if not contender.done():
+            contender.cancel()
+            try:
+                acquired = await contender
+            except asyncio.CancelledError:
+                pass
+            else:
+                resource.release(acquired)
+
+
+@test
+async def test_reuse_after_release(ctx: Case) -> None:
+    resource = await pool(ctx)
+    first = await asyncio.wait_for(resource.acquire(), 1)
+    resource.release(first)
+    second = await asyncio.wait_for(resource.acquire(), 1)
+    try:
+        assert_true(first is not second)
+        with assert_raises(ValueError) as caught:
+            resource.release(first)
+        assert_eq(str(caught.exception), "not leased")
+    finally:
+        resource.release(second)

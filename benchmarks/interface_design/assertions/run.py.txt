@@ -1,0 +1,277 @@
+"""Staged, standalone replay; takes a new output directory."""
+
+import io
+import json
+import re
+import sys
+import textwrap
+import tokenize
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from benchmarks.interface_design.prepare import invoke
+
+from stage import ARMS, HERE, TEST, assignments, install
+
+PYTHON = sys.executable
+TY = str(Path(PYTHON).with_name("ty"))
+ALL = (*ARMS, "plain")
+
+
+def frozen(work):
+    output = HERE / "attempts"
+    output.mkdir()
+    for i, job in enumerate(assignments()):
+        folder = work / f"job{i:02}"
+        checks = [
+            {
+                "source": (attempt / "source.txt").read_text(),
+                "exit": (attempt / "status").read_text().strip(),
+            }
+            for attempt in sorted(folder.glob(".attempt*"))
+        ]
+        if len(checks) > 2 or checks[-1]["source"] != (folder / TEST).read_text():
+            raise ValueError(job)
+        (output / f"{i:02}.json").write_text(
+            json.dumps({"job": job, "checks": checks}, indent=2) + "\n"
+        )
+
+
+def status(folder, *args, optimized=False):
+    code, out = invoke(
+        folder,
+        folder,
+        [
+            PYTHON,
+            *(["-O"] if optimized else []),
+            "-m",
+            "snektest",
+            "--json-output",
+            *args,
+        ],
+    )
+    if code not in (0, 1):
+        raise RuntimeError(code, out[:800])
+    data = json.loads(out)
+    if not data["tests"] or data["exit_code"] != code:
+        raise ValueError(data)
+    return data["tests"]
+
+
+def run(folder, subject, selector=TEST):
+    (folder / "subject.py").write_text(subject)
+    return status(folder, selector)
+
+
+def clean(cases):
+    return all(
+        c["status"] == "passed" and not c.get("fixture_teardown_failures")
+        for c in cases
+    )
+
+
+def catches(folder, reference, broken):
+    cases = run(folder, broken)
+    for result in cases:
+        if result["status"] != "failed" or result["exception"][
+            "qualified_type"
+        ] not in ("AssertionError", "snektest.models.AssertionFailure"):
+            continue
+        selector = result["name"]
+        witness = run(folder, broken, selector)
+        green = run(folder, reference, selector)
+        if (
+            len(witness) == len(green) == 1
+            and clean(green)
+            and witness[0]["status"] == "failed"
+            and witness[0]["name"] == green[0]["name"] == selector
+            and witness[0]["exception"]["qualified_type"]
+            == result["exception"]["qualified_type"]
+        ):
+            return selector
+    return "green" if clean(cases) else "error"
+
+
+def measure(pair, extra=False):
+    i, arm = pair
+    record = json.loads((HERE / f"attempts/{i:02}.json").read_text())
+    task, model, origin = record["job"]
+    if origin != arm and (origin, arm) != ("native", "plain"):
+        raise ValueError(record)
+    checks = record["checks"]
+    source = checks[-1]["source"]
+    tokens = sum(
+        t.type
+        not in (
+            tokenize.NL,
+            tokenize.NEWLINE,
+            tokenize.INDENT,
+            tokenize.DEDENT,
+            tokenize.ENDMARKER,
+            tokenize.COMMENT,
+        )
+        for t in tokenize.generate_tokens(io.StringIO(source).readline)
+    )
+    with TemporaryDirectory() as tmp:
+        folder = Path(tmp)
+        install(folder, arm)
+        (folder / TEST).write_text(source)
+        reference = (HERE / task / "subject.py.txt").read_text()
+        green = run(folder, reference)
+        rc, out = invoke(folder, folder, [TY, "check", "--python", PYTHON, TEST])
+        results = {}
+        if rc == 0 and clean(green):
+            for label, old, new in json.loads(
+                (HERE / task / ("extra.json" if extra else "faults.json")).read_text()
+            ):
+                if reference.count(old) != 1:
+                    raise ValueError(old)
+                results[label] = catches(folder, reference, reference.replace(old, new))
+        return {
+            "job": i,
+            "arm": arm,
+            "task": task,
+            "model": model,
+            "first": checks[0]["exit"] == "0 0",
+            "valid": rc == 0 and clean(green),
+            "tokens": tokens,
+            "cases": len(green),
+            "faults": results,
+            "detected": sum(v.startswith(TEST + "::") for v in results.values()),
+        }
+
+
+def variant(arm, kind):
+    if arm in ("helpers", "context"):
+        return 1
+    if arm == "mixed":
+        return 0 if kind in {"none-narrow", "type-narrow", "second-branch"} else 1
+    if arm == "fluent":
+        return 2
+    return 0
+
+
+def inputs(arm):
+    if arm == "fluent":
+        return "from expect import expect\n"
+    if arm in ("helpers", "mixed", "context"):
+        return "from snektest import assert_eq, assert_le, assert_lt, assert_in, assert_is_none, assert_is_not_none, assert_isinstance\n"
+    return ""
+
+
+def static(arm):
+    with TemporaryDirectory() as tmp:
+        folder = Path(tmp)
+        install(folder, arm)
+        template = """from typing import assert_type
+
+async def answer() -> int: return 1
+
+async def exercise(count:int, text:str, maybe:str|None, unknown:object, union:str|int, ratio:float, blob:bytes, view:bytearray) -> None:
+"""
+        truth = {}
+        for key, valid, *options in json.loads((HERE / "static.json").read_text()):
+            path = folder / (key.replace("-", "_") + ".py")
+            path.write_text(
+                inputs(arm)
+                + template
+                + textwrap.indent(options[variant(arm, key)], "    ")
+                + "\n"
+            )
+            truth[path.name] = valid == "True"
+        code, out = invoke(
+            folder,
+            folder,
+            [TY, "check", "--python", PYTHON, "--output-format", "concise", *truth],
+        )
+        diagnostics = {name: [] for name in truth}
+        for line in out.splitlines():
+            if match := re.match(r"(\w+.py):\d+:\d+: error\[(.+?)\]", line):
+                diagnostics[match[1]].append(match[2])
+            elif "error" in line:
+                raise RuntimeError(line)
+        if code != int(any(diagnostics.values())):
+            raise RuntimeError(out)
+        return {
+            name: {"valid": valid, "errors": diagnostics[name]}
+            for name, valid in truth.items()
+        }
+
+
+def logs(arm):
+    with TemporaryDirectory() as tmp:
+        folder = Path(tmp)
+        install(folder, arm)
+        (folder / "observations.py").write_text(
+            (HERE / "observations.py.txt").read_text()
+        )
+        pytest = arm == "pytest"
+        source = inputs(arm) + "from observations import *\n"
+        if not pytest:
+            source += "from snektest import test\n"
+        outcomes = json.loads((HERE / "diagnosis.json").read_text())
+        for key, _, *items in outcomes:
+            option = items[variant(arm, key)]
+            expr = "assert " + option if variant(arm, key) == 0 else option
+            source += (
+                "\n"
+                + ("" if pytest else "@test()\n")
+                + f"def test_{key}() -> None:\n"
+                + textwrap.indent(expr, "    ")
+                + "\n"
+            )
+        (folder / TEST).write_text(source)
+        if not pytest:
+            local = status(folder, TEST)
+            worker = status(folder, "-n", "2", TEST)
+            for report in (local, worker):
+                if len(report) != len(outcomes) or not all(
+                    c["status"] == "failed" for c in report
+                ):
+                    raise RuntimeError([(c["name"], c["status"]) for c in report])
+            if [(c["name"], c["exception"]["message"]) for c in local] != [
+                (c["name"], c["exception"]["message"]) for c in worker
+            ]:
+                raise RuntimeError(arm)
+        reports = {}
+        for key, *_ in outcomes:
+            selector = f"{TEST}::test_{key}"
+            command = (
+                ["pytest", "-q", "--color=no", "--assert=rewrite"]
+                if pytest
+                else ["snektest"]
+            )
+            code, out = invoke(folder, folder, [PYTHON, "-m", *command, selector])
+            if code != 1 or "FAILED" not in out:
+                raise RuntimeError(key, out)
+            out = out.replace(str(folder), ".")
+            out = re.sub(r"\b\d+\.\d+s\b", "TIME", out)
+            out = re.sub(r" +\n", "\n", out)
+            reports[key] = out
+        return reports
+
+
+def main():
+    directory = Path(sys.argv[1])
+    directory.mkdir()
+    if len(sys.argv) > 2:
+        frozen(Path(sys.argv[2]))
+
+    def save(name, data):
+        (directory / f"{name}.json").write_text(json.dumps(data, indent=2) + "\n")
+
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        save("static", dict(zip(ARMS, pool.map(static, ARMS), strict=True)))
+        panels = (*ALL, "pytest")
+        save("logs", dict(zip(panels, pool.map(logs, panels), strict=True)))
+        pairs = [
+            (i, r)
+            for i, (_, _, arm) in enumerate(assignments())
+            for r in ([arm, "plain"] if arm == "native" else [arm])
+        ]
+        save("results", list(pool.map(measure, pairs)))
+
+
+if __name__ == "__main__":
+    main()

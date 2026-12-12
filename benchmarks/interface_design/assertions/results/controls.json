@@ -1,0 +1,139 @@
+{
+  "helpers": {
+    "local": {
+      "test_operator_hooks": "passed",
+      "test_application_error": "error",
+      "test_application_xfail": "error",
+      "test_manual_raise": "error",
+      "test_known": "expected_failure",
+      "test_failure": "failed"
+    },
+    "worker": {
+      "test_operator_hooks": "passed",
+      "test_application_error": "error",
+      "test_application_xfail": "error",
+      "test_manual_raise": "error",
+      "test_known": "expected_failure",
+      "test_failure": "failed"
+    },
+    "optimized": {
+      "test_operator_hooks": "passed",
+      "test_application_error": "error",
+      "test_application_xfail": "error",
+      "test_manual_raise": "error",
+      "test_known": "expected_failure",
+      "test_failure": "failed"
+    }
+  },
+  "native": {
+    "local": {
+      "test_order_and_await": "passed",
+      "test_short_circuit": "passed",
+      "test_operator_hooks": "passed",
+      "test_walrus": "passed",
+      "test_application_error": "error",
+      "test_application_xfail": "error",
+      "test_manual_raise": "error",
+      "test_known": "expected_failure",
+      "test_failure": "failed"
+    },
+    "worker": {
+      "test_order_and_await": "passed",
+      "test_short_circuit": "passed",
+      "test_operator_hooks": "passed",
+      "test_walrus": "passed",
+      "test_application_error": "error",
+      "test_application_xfail": "error",
+      "test_manual_raise": "error",
+      "test_known": "expected_failure",
+      "test_failure": "failed"
+    },
+    "optimized": {
+      "test_order_and_await": "passed",
+      "test_short_circuit": "passed",
+      "test_operator_hooks": "passed",
+      "test_walrus": "passed",
+      "test_application_error": "error",
+      "test_application_xfail": "error",
+      "test_manual_raise": "error",
+      "test_known": "expected_failure",
+      "test_failure": "failed"
+    }
+  },
+  "mixed": {
+    "local": {
+      "test_order_and_await": "passed",
+      "test_short_circuit": "passed",
+      "test_operator_hooks": "passed",
+      "test_walrus": "passed",
+      "test_application_error": "error",
+      "test_application_xfail": "error",
+      "test_manual_raise": "error",
+      "test_known": "expected_failure",
+      "test_failure": "failed"
+    },
+    "worker": {
+      "test_order_and_await": "passed",
+      "test_short_circuit": "passed",
+      "test_operator_hooks": "passed",
+      "test_walrus": "passed",
+      "test_application_error": "error",
+      "test_application_xfail": "error",
+      "test_manual_raise": "error",
+      "test_known": "expected_failure",
+      "test_failure": "failed"
+    },
+    "optimized": "refused"
+  },
+  "fluent": {
+    "local": {
+      "test_operator_hooks": "passed",
+      "test_application_error": "error",
+      "test_application_xfail": "error",
+      "test_manual_raise": "error",
+      "test_known": "expected_failure",
+      "test_failure": "failed"
+    },
+    "worker": {
+      "test_operator_hooks": "passed",
+      "test_application_error": "error",
+      "test_application_xfail": "error",
+      "test_manual_raise": "error",
+      "test_known": "expected_failure",
+      "test_failure": "failed"
+    },
+    "optimized": {
+      "test_operator_hooks": "passed",
+      "test_application_error": "error",
+      "test_application_xfail": "error",
+      "test_manual_raise": "error",
+      "test_known": "expected_failure",
+      "test_failure": "failed"
+    }
+  },
+  "plain": {
+    "local": {
+      "test_order_and_await": "passed",
+      "test_short_circuit": "passed",
+      "test_operator_hooks": "passed",
+      "test_walrus": "passed",
+      "test_application_error": "error",
+      "test_application_xfail": "error",
+      "test_manual_raise": "error",
+      "test_known": "expected_failure",
+      "test_failure": "failed"
+    },
+    "worker": {
+      "test_order_and_await": "passed",
+      "test_short_circuit": "passed",
+      "test_operator_hooks": "passed",
+      "test_walrus": "passed",
+      "test_application_error": "error",
+      "test_application_xfail": "error",
+      "test_manual_raise": "error",
+      "test_known": "expected_failure",
+      "test_failure": "failed"
+    },
+    "optimized": "refused"
+  }
+}

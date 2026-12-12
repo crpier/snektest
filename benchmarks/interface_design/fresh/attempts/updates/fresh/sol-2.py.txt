@@ -1,0 +1,104 @@
+import asyncio
+
+from probe import assert_blocked
+from snektest import assert_eq, assert_true, test
+from subject import Updates
+
+
+@test()
+async def test_revisions_are_per_topic_and_reads_are_nonconsuming() -> None:
+    feed = Updates()
+    assert_eq(feed.publish("alpha", "same"), 1)
+    assert_eq(feed.publish("beta", "other"), 1)
+    assert_eq(feed.publish("alpha", "same"), 2)
+    assert_eq(feed.publish("alpha", ""), 3)
+    assert_eq(feed.publish("beta", "replacement"), 2)
+
+    async with asyncio.timeout(1):
+        assert_eq(await feed.read("alpha", 0), (3, ""))
+        assert_eq(await feed.read("alpha", 2), (3, ""))
+        assert_eq(await feed.read("beta", 1), (2, "replacement"))
+
+
+@test()
+async def test_checked_runs_in_reader_before_eligibility_check() -> None:
+    feed = Updates()
+    feed.publish("topic", "original")
+    reader = asyncio.current_task()
+    check_count = 0
+    checked_in_reader = False
+
+    def checked() -> None:
+        nonlocal check_count, checked_in_reader
+        check_count += 1
+        checked_in_reader = asyncio.current_task() is reader
+        if check_count == 1:
+            feed.publish("topic", "from callback")
+
+    async with asyncio.timeout(1):
+        assert_eq(await feed.read("topic", 0, checked=checked), (2, "from callback"))
+    assert_eq(check_count, 1)
+    assert_true(checked_in_reader)
+
+
+@test()
+async def test_missing_topic_rechecks_on_unrelated_publish() -> None:
+    feed = Updates()
+    feed.publish("other", "already present")
+    async with assert_blocked(
+        lambda check: feed.read("wanted", 0, checked=check)
+    ) as waiting:
+        async with waiting.still_blocked():
+            feed.publish("other", "still unrelated")
+        assert_eq(feed.publish("wanted", "first"), 1)
+        assert_eq(await waiting.completes(), (1, "first"))
+
+
+@test()
+async def test_future_cursor_requires_strictly_newer_revision() -> None:
+    feed = Updates()
+    feed.publish("topic", "one")
+    async with assert_blocked(
+        lambda check: feed.read("topic", 3, checked=check)
+    ) as waiting:
+        async with waiting.still_blocked():
+            feed.publish("topic", "two")
+        async with waiting.still_blocked():
+            feed.publish("topic", "three")
+        feed.publish("topic", "four")
+        assert_eq(await waiting.completes(), (4, "four"))
+
+
+@test()
+async def test_waiters_share_latest_after_coalesced_publications() -> None:
+    feed = Updates()
+    feed.publish("topic", "one")
+    async with (
+        assert_blocked(lambda check: feed.read("topic", 1, checked=check)) as first,
+        assert_blocked(lambda check: feed.read("topic", 2, checked=check)) as second,
+    ):
+        feed.publish("topic", "two")
+        feed.publish("topic", "three")
+        assert_eq(await first.completes(), (3, "three"))
+        assert_eq(await second.completes(), (3, "three"))
+
+
+@test()
+async def test_cancelling_one_waiter_leaves_the_feed_and_peer_usable() -> None:
+    feed = Updates()
+    feed.publish("topic", "one")
+    async with (
+        assert_blocked(lambda check: feed.read("topic", 1, checked=check)) as stopped,
+        assert_blocked(lambda check: feed.read("topic", 1, checked=check)) as peer,
+    ):
+        await stopped.cancel()
+        async with asyncio.timeout(1):
+            assert_eq(await feed.read("topic", 0), (1, "one"))
+        assert_eq(feed.publish("topic", "two"), 2)
+        assert_eq(await peer.completes(), (2, "two"))
+
+    async with assert_blocked(
+        lambda check: feed.read("topic", 2, checked=check)
+    ) as later:
+        assert_eq(feed.publish("topic", "three"), 3)
+        assert_eq(await later.completes(), (3, "three"))

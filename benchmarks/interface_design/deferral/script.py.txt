@@ -1,0 +1,11 @@
+lazy import asyncio
+
+lazy from test_service import serving
+
+
+async def main() -> None:
+    async with serving("billing") as url:
+        print(url)
+
+
+asyncio.run(main())

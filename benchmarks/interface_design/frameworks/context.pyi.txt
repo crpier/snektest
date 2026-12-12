@@ -1,0 +1,30 @@
+from collections.abc import AsyncGenerator, Callable, Coroutine, Generator
+from typing import Concatenate, overload
+
+from _cases import RegisteredCases
+
+type _TestResult = Coroutine[None, None, None] | None
+
+class Session: ...
+class Case(Session): ...
+
+def test[R: _TestResult](func: Callable[[Case], R], /) -> Callable[[], R]: ...
+def cases[**P](
+    func: Callable[Concatenate[Case, P], _TestResult], /
+) -> RegisteredCases[P]: ...
+@overload
+def fixture[T](
+    func: Callable[[Session], Generator[T]], /
+) -> Callable[[Session], T]: ...
+@overload
+def fixture[T](
+    func: Callable[[Session], AsyncGenerator[T]], /
+) -> Callable[[Session], Coroutine[None, None, T]]: ...
+@overload
+def fixture[**P, T](
+    func: Callable[Concatenate[Case, P], Generator[T]], /
+) -> Callable[Concatenate[Case, P], T]: ...
+@overload
+def fixture[**P, T](
+    func: Callable[Concatenate[Case, P], AsyncGenerator[T]], /
+) -> Callable[Concatenate[Case, P], Coroutine[None, None, T]]: ...

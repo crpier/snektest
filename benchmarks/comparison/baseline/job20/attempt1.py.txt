@@ -1,0 +1,98 @@
+from collections.abc import Generator
+
+import pytest
+from subject import Duplicate, Store
+
+
+@pytest.fixture(scope="session")
+def store() -> Generator[Store]:
+    shared = Store()
+    try:
+        yield shared
+    finally:
+        shared.close()
+
+
+@pytest.fixture
+def transaction(store: Store) -> Generator[Store]:
+    store.begin()
+    try:
+        yield store
+    finally:
+        store.rollback()
+
+
+def create_user(store: Store, email: str) -> int:
+    assert store.find(email) is None
+    return store.create(email)
+
+
+@pytest.mark.parametrize(
+    "email,canonical,lookup",
+    [
+        pytest.param(
+            "  Alice@Example.COM  ", "alice@example.com", "\tALIce@EXAMPLE.com\n",
+            id="alice",
+        ),
+        pytest.param(
+            "\tBOB+Work@Example.org\n", "bob+work@example.org", " bOb+WORK@example.ORG ",
+            id="bob-plus-tag",
+        ),
+        pytest.param(
+            "\nCasey.Jones@EXAMPLE.net\t", "casey.jones@example.net",
+            "\tCASEY.jones@Example.NET  ", id="casey-dotted",
+        ),
+    ],
+)
+def test_email_round_trip(
+    transaction: Store, email: str, canonical: str, lookup: str
+) -> None:
+    assert transaction.find(canonical) is None
+    user_id = create_user(transaction, email)
+    assert transaction.find(canonical) == user_id
+    assert transaction.find(lookup) == user_id
+
+
+@pytest.mark.parametrize(
+    "duplicate_email",
+    [
+        pytest.param("alice@example.com", id="exact"),
+        pytest.param("ALICE@Example.COM", id="different-case"),
+        pytest.param(" \talice@example.com\n", id="surrounding-whitespace"),
+    ],
+)
+def test_duplicate_preserves_original_and_allows_writes(
+    transaction: Store, duplicate_email: str
+) -> None:
+    original_email = "alice@example.com"
+    original_id = create_user(transaction, original_email)
+
+    with pytest.raises(Duplicate) as caught:
+        transaction.create(duplicate_email)
+
+    assert type(caught.value) is Duplicate
+    assert str(caught.value) == "email taken"
+    assert transaction.find(original_email) == original_id
+
+    another_email = "bob+work@example.org"
+    another_id = create_user(transaction, another_email)
+    assert another_id != original_id
+    assert transaction.find(another_email) == another_id
+    assert transaction.find(original_email) == original_id
+
+
+def test_delete_removes_only_the_requested_user(transaction: Store) -> None:
+    first_email = "alice@example.com"
+    target_email = "bob+work@example.org"
+    last_email = "casey.jones@example.net"
+    first_id = create_user(transaction, first_email)
+    target_id = create_user(transaction, target_email)
+    last_id = create_user(transaction, last_email)
+    assert transaction.find(target_email) == target_id
+
+    transaction.delete(target_id)
+
+    assert transaction.find(target_email) is None
+    assert transaction.find(first_email) == first_id
+    assert transaction.find(last_email) == last_id
+    assert transaction.find("nobody@example.com") is None

@@ -1,0 +1,43 @@
+import asyncio
+
+from probe import assert_blocked
+from snektest import assert_eq, test
+from subject import Limiter
+
+
+@test()
+async def test_cancelled_waiter_neither_grants_credit_nor_prevents_progress() -> None:
+    limiter = Limiter()
+    assert_eq(await asyncio.wait_for(limiter.acquire(), timeout=1.0), 0)
+
+    limiter.attempted.clear()
+    async with assert_blocked(limiter.acquire(), until=limiter.attempted) as abandoned:
+        await abandoned.cancel()
+
+    limiter.attempted.clear()
+    async with assert_blocked(limiter.acquire(), until=limiter.attempted) as successor:
+        limiter.advance()
+        assert_eq(await successor.completes(), 1)
+
+    limiter.attempted.clear()
+    async with assert_blocked(limiter.acquire(), until=limiter.attempted) as later:
+        limiter.advance()
+        assert_eq(await later.completes(), 2)
+
+
+@test()
+async def test_idle_advances_keep_only_one_permit_at_the_latest_tick() -> None:
+    limiter = Limiter()
+    for _ in range(3):
+        limiter.advance()
+    assert_eq(await asyncio.wait_for(limiter.acquire(), timeout=1.0), 3)
+
+    limiter.attempted.clear()
+    async with assert_blocked(limiter.acquire(), until=limiter.attempted) as next_job:
+        limiter.advance()
+        assert_eq(await next_job.completes(), 4)
+
+    limiter.attempted.clear()
+    async with assert_blocked(limiter.acquire(), until=limiter.attempted) as following:
+        limiter.advance()
+        assert_eq(await following.completes(), 5)

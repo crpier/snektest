@@ -1,0 +1,83 @@
+from collections.abc import Generator
+
+import pytest
+
+from subject import Duplicate, Store
+
+
+@pytest.fixture(scope="session")
+def session_store() -> Generator[Store]:
+    store = Store()
+    try:
+        yield store
+    finally:
+        store.close()
+
+
+@pytest.fixture
+def store(session_store: Store) -> Generator[Store]:
+    session_store.begin()
+    try:
+        yield session_store
+    finally:
+        session_store.rollback()
+
+
+def create_user(store: Store, email: str) -> int:
+    assert store.find(email.strip().lower()) is None
+    return store.create(email)
+
+
+@pytest.mark.parametrize(
+    "entered, canonical, lookup",
+    [
+        pytest.param(
+            "  Alice@Example.org\t", "alice@example.org", "\tALICE@example.ORG  ",
+            id="alice",
+        ),
+        pytest.param(
+            "\nBOB+News@Mail.Example ", "bob+news@mail.example", " BOB+news@MAIL.example\n",
+            id="plus-address",
+        ),
+        pytest.param(
+            "\tCarol.Smith@EXAMPLE.net\n", "carol.smith@example.net", "\nCAROL.SMITH@example.NET\t",
+            id="dotted-address",
+        ),
+    ],
+)
+def test_create_and_find_normalize_email(
+    store: Store, entered: str, canonical: str, lookup: str
+) -> None:
+    user_id = create_user(store, entered)
+    assert store.find(canonical) == user_id
+    assert store.find(lookup) == user_id
+
+
+def test_duplicate_preserves_original_and_allows_more_writes(store: Store) -> None:
+    original_id = create_user(store, "alice@example.org")
+    with pytest.raises(Duplicate) as caught:
+        store.create("\tALICE@Example.ORG ")
+    assert type(caught.value) is Duplicate
+    assert str(caught.value) == "email taken"
+    assert store.find("alice@example.org") == original_id
+
+    other_id = create_user(store, "bob+news@mail.example")
+    assert other_id != original_id
+    assert store.find("bob+news@mail.example") == other_id
+    assert store.find("alice@example.org") == original_id
+
+
+def test_delete_removes_only_the_requested_user(store: Store) -> None:
+    removed_id = create_user(store, "alice@example.org")
+    kept_id = create_user(store, "carol.smith@example.net")
+    assert removed_id != kept_id
+    assert store.find("alice@example.org") == removed_id
+    assert store.find("carol.smith@example.net") == kept_id
+    assert store.find("missing@example.org") is None
+
+    store.delete(removed_id)
+
+    assert store.find("alice@example.org") is None
+    assert store.find(" ALICE@EXAMPLE.ORG\t") is None
+    assert store.find("carol.smith@example.net") == kept_id
+    assert store.find("missing@example.org") is None

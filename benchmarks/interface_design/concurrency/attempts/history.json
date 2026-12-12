@@ -1,0 +1,319 @@
+{
+  "mailbox/managed/sol": [
+    {
+      "status": "0 0"
+    }
+  ],
+  "mailbox/example/sol": [
+    {
+      "status": "0 0"
+    }
+  ],
+  "mailbox/baseline/sol": [
+    {
+      "status": "1 0",
+      "source": "import asyncio\nfrom collections.abc import AsyncIterator\nfrom contextlib import asynccontextmanager\n\nfrom snektest import assert_eq, assert_false, assert_raises, assert_true, test\nfrom subject import Mailbox\n\n\nasync def _cancel_and_drain[T](task: asyncio.Task[T]) -> None:\n    if not task.done():\n        task.cancel()\n    done, _ = await asyncio.wait((task,), timeout=2)\n    assert_true(task in done)\n    if not task.cancelled():\n        _ = task.exception()\n\n\n@asynccontextmanager\nasync def _blocked_put(\n    mailbox: Mailbox, message: str\n) -> AsyncIterator[asyncio.Task[None]]:\n    mailbox.attempted.clear()\n    producer = asyncio.create_task(mailbox.put(message))\n    try:\n        await mailbox.attempted.wait()\n        assert_false(producer.done())\n        yield producer\n    finally:\n        await _cancel_and_drain(producer)\n\n\nasync def _assert_empty(mailbox: Mailbox) -> None:\n    started = asyncio.Event()\n\n    async def take() -> str:\n        started.set()\n        return await mailbox.take()\n\n    consumer = asyncio.create_task(take())\n    try:\n        await started.wait()\n        assert_false(consumer.done())\n    finally:\n        await _cancel_and_drain(consumer)\n\n\n@test()\nasync def test_full_mailbox_delivers_in_order() -> None:\n    async with asyncio.timeout(2):\n        mailbox = Mailbox()\n        await mailbox.put(\"first\")\n        async with _blocked_put(mailbox, \"second\") as producer:\n            assert_eq(await mailbox.take(), \"first\")\n            await asyncio.shield(producer)\n            assert_eq(await mailbox.take(), \"second\")\n        await _assert_empty(mailbox)\n\n\n@test()\nasync def test_cancelled_put_leaves_original_slot_occupied() -> None:\n    async with asyncio.timeout(2):\n        mailbox = Mailbox()\n        await mailbox.put(\"original\")\n        async with _blocked_put(mailbox, \"cancelled\") as contender:\n            contender.cancel()\n            done, _ = await asyncio.wait((contender,), timeout=1)\n            assert_true(contender in done)\n            with assert_raises(asyncio.CancelledError):\n                await contender\n\n        async with _blocked_put(mailbox, \"replacement\") as producer:\n            assert_eq(await mailbox.take(), \"original\")\n            await asyncio.shield(producer)\n            assert_eq(await mailbox.take(), \"replacement\")\n        await _assert_empty(mailbox)\n",
+      "types": "test_solution.py:18:2: error[deprecated] The overload of `asynccontextmanager` is deprecated: Annotating the return type as `-> AsyncIterator[Foo]` with `@asynccontextmanager` is deprecated. Use `-> AsyncGenerator[Foo]` instead.\nFound 1 diagnostic\n"
+    },
+    {
+      "status": "0 0"
+    }
+  ],
+  "mailbox/behavior/sol": [
+    {
+      "status": "0 0"
+    }
+  ],
+  "mailbox/baseline/terra": [
+    {
+      "status": "1 0",
+      "source": "import asyncio\n\nfrom snektest import assert_eq, assert_false, assert_raises, assert_true, test\nfrom subject import Mailbox\n\n\n@test()\nasync def test_cancelled_producer_does_not_replace_original() -> None:\n    mailbox = Mailbox()\n    await asyncio.wait_for(mailbox.put(\"original\"), 1)\n    assert_true(mailbox.attempted.is_set())\n    mailbox.attempted.clear()\n    contender = asyncio.create_task(mailbox.put(\"cancelled\"))\n    replacement: asyncio.Task[None] | None = None\n    try:\n        await asyncio.wait_for(mailbox.attempted.wait(), 1)\n        assert_false(contender.done())\n        contender.cancel()\n        with assert_raises(asyncio.CancelledError):\n            await asyncio.wait_for(contender, 1)\n\n        mailbox.attempted.clear()\n        replacement = asyncio.create_task(mailbox.put(\"replacement\"))\n        await asyncio.wait_for(mailbox.attempted.wait(), 1)\n        assert_false(replacement.done())\n        assert_eq(await asyncio.wait_for(mailbox.take(), 1), \"original\")\n        await asyncio.wait_for(replacement, 1)\n        assert_eq(await asyncio.wait_for(mailbox.take(), 1), \"replacement\")\n\n        empty_take = asyncio.create_task(mailbox.take())\n        try:\n            with assert_raises(TimeoutError):\n                await asyncio.wait_for(empty_take, 0.05)\n        finally:\n            if not empty_take.done():\n                empty_take.cancel()\n            await asyncio.gather(empty_take, return_exceptions=True)\n    finally:\n        contender.cancel()\n        if replacement is not None:\n            replacement.cancel()\n            await asyncio.gather(replacement, return_exceptions=True)\n        await asyncio.gather(contender, return_exceptions=True)\n\n\n@test()\nasync def test_waiting_producer_completes_after_take() -> None:\n    mailbox = Mailbox()\n    await asyncio.wait_for(mailbox.put(\"first\"), 1)\n    mailbox.attempted.clear()\n    producer = asyncio.create_task(mailbox.put(\"second\"))\n    try:\n        await asyncio.wait_for(mailbox.attempted.wait(), 1)\n        assert_false(producer.done())\n        assert_eq(await asyncio.wait_for(mailbox.take(), 1), \"first\")\n        await asyncio.wait_for(producer, 1)\n        assert_true(mailbox.attempted.is_set())\n        assert_eq(await asyncio.wait_for(mailbox.take(), 1), \"second\")\n    finally:\n        producer.cancel()\n        await asyncio.gather(producer, return_exceptions=True)\n",
+      "types": "test_solution.py:40:12: error[redundant-condition-strict] Condition `replacement is not None` is always true\nFound 1 diagnostic\n"
+    },
+    {
+      "status": "0 0"
+    }
+  ],
+  "mailbox/managed/terra": [
+    {
+      "status": "0 0"
+    }
+  ],
+  "mailbox/example/terra": [
+    {
+      "status": "0 0"
+    }
+  ],
+  "mailbox/behavior/terra": [
+    {
+      "status": "0 0"
+    }
+  ],
+  "rwlock/baseline/luna": [
+    {
+      "status": "0 0",
+      "source": "import asyncio\n\nfrom snektest import assert_eq, assert_false, assert_true, test\nfrom subject import RWLock\n\n\n@test()\nasync def test_writer_waits_for_every_reader() -> None:\n    lock = RWLock()\n    await lock.read()\n    await lock.read()\n\n    lock.write_checked.clear()\n    writer = asyncio.create_task(lock.write())\n    try:\n        await asyncio.wait_for(lock.write_checked.wait(), timeout=1)\n        assert_false(writer.done())\n\n        lock.write_checked.clear()\n        await lock.release_read()\n        await asyncio.wait_for(lock.write_checked.wait(), timeout=1)\n        assert_false(writer.done())\n\n        await lock.release_read()\n        await asyncio.wait_for(writer, timeout=1)\n        assert_true(writer.done())\n    finally:\n        if not writer.done():\n            writer.cancel()\n            try:\n                await writer\n            except asyncio.CancelledError:\n                pass\n        elif not writer.cancelled() and writer.exception() is None:\n            await lock.release_write()\n\n\n@test()\nasync def test_reader_blocks_behind_writer_and_waiting_writer_cancels() -> None:\n    lock = RWLock()\n    await lock.write()\n\n    lock.read_checked.clear()\n    reader = asyncio.create_task(lock.read())\n    try:\n        await asyncio.wait_for(lock.read_checked.wait(), timeout=1)\n        assert_false(reader.done())\n\n        lock.write_checked.clear()\n        waiting_writer = asyncio.create_task(lock.write())\n        try:\n            await asyncio.wait_for(lock.write_checked.wait(), timeout=1)\n            assert_false(waiting_writer.done())\n            waiting_writer.cancel()\n            try:\n                await asyncio.wait_for(waiting_writer, timeout=1)\n            except asyncio.CancelledError:\n                pass\n            else:\n                assert_eq(waiting_writer.cancelled(), True)\n\n            await lock.release_write()\n            await asyncio.wait_for(reader, timeout=1)\n            assert_true(reader.done())\n            await lock.release_read()\n\n            await asyncio.wait_for(lock.write(), timeout=1)\n            await lock.release_write()\n        finally:\n            if not waiting_writer.done():\n                waiting_writer.cancel()\n                try:\n                    await waiting_writer\n                except asyncio.CancelledError:\n                    pass\n    finally:\n        if not reader.done():\n            reader.cancel()\n            try:\n                await reader\n            except asyncio.CancelledError:\n                pass\n        elif not reader.cancelled() and reader.exception() is None:\n            await lock.release_read()\n        await lock.release_write()\n"
+    },
+    {
+      "status": "0 0"
+    }
+  ],
+  "rwlock/managed/luna": [
+    {
+      "status": "0 1",
+      "source": "import asyncio\n\nfrom snektest import assert_eq, test\n\nfrom probe import test_task\nfrom subject import RWLock\n\n\n@test()\nasync def test_readers_share_access_but_writer_waits_for_all_readers() -> None:\n    lock = RWLock()\n    await lock.read()\n    await lock.read()\n\n    lock.write_checked.clear()\n    async with test_task(lock.write()) as writer:\n        await writer.wait_for(lock.write_checked)\n        writer.assert_pending()\n\n        lock.write_checked.clear()\n        await lock.release_read()\n        await writer.wait_for(lock.write_checked)\n        writer.assert_pending()\n\n        await lock.release_read()\n        await writer.result()\n\n    lock.read_checked.clear()\n    async with test_task(lock.read()) as reader:\n        await reader.wait_for(lock.read_checked)\n        reader.assert_pending()\n\n    await lock.release_write()\n    await reader.result()\n    await lock.release_read()\n\n\n@test()\nasync def test_cancelled_waiting_writer_does_not_block_future_writer() -> None:\n    lock = RWLock()\n    await lock.read()\n\n    lock.write_checked.clear()\n    async with test_task(lock.write()) as abandoned:\n        await abandoned.wait_for(lock.write_checked)\n        abandoned.assert_pending()\n        await abandoned.cancel()\n\n    await lock.release_read()\n\n    lock.write_checked.clear()\n    async with test_task(lock.write()) as writer:\n        await writer.wait_for(lock.write_checked)\n        await writer.result()\n        await lock.release_write()\n",
+      "run": "test_solution.py::test_readers_share_access_but_writer_waits_for_all_readers ... FAIL (0.00s)\ntest_solution.py::test_cancelled_waiting_writer_does_not_block_future_writer ... OK (0.00s)\n\n=================================== FAILURES ===================================\n\ntest_solution.py::test_readers_share_access_but_writer_waits_for_all_readers ... FAIL (0.00s)\nTraceback (most recent call last):\n  File \"./test_solution.py\", line 34, in test_readers_share_access_but_writer_waits_for_all_readers\n        await reader.result()                                                   \n  File \"./_managed.py\", line 90, in result\n            return self._value()                                                \n  File \"./_managed.py\", line 56, in _value\n            return self._task.result()                                          \n  File \"./subject.py\", line 21, in read\n                    await self._changed.wait()                                  \n  File \"<python>/lib/python3.15/asyncio/locks.py\", line 272, in wait\n                        await fut                                               \nCancelledError: \n\n\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 SUMMARY \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\nFAILED test_solution.py::test_readers_share_access_but_writer_waits_for_all_readers\n\n\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 1 failed, 1 passed in 0.02s \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n"
+    },
+    {
+      "status": "0 0"
+    }
+  ],
+  "rwlock/example/luna": [
+    {
+      "status": "0 0"
+    }
+  ],
+  "rwlock/behavior/luna": [
+    {
+      "status": "0 0"
+    }
+  ],
+  "ticker/behavior/luna": [
+    {
+      "status": "0 0"
+    }
+  ],
+  "ticker/example/luna": [
+    {
+      "status": "0 0"
+    }
+  ],
+  "ticker/baseline/luna": [
+    {
+      "status": "0 0"
+    }
+  ],
+  "ticker/managed/luna": [
+    {
+      "status": "0 0"
+    }
+  ],
+  "ticker/behavior/terra": [
+    {
+      "status": "0 0"
+    }
+  ],
+  "ticker/managed/terra": [
+    {
+      "status": "0 0"
+    }
+  ],
+  "ticker/example/terra": [
+    {
+      "status": "0 0"
+    }
+  ],
+  "ticker/baseline/terra": [
+    {
+      "status": "0 0"
+    }
+  ],
+  "mailbox/managed/luna": [
+    {
+      "status": "0 1",
+      "source": "import asyncio\n\nfrom snektest import assert_eq, assert_false, assert_true, test\n\nfrom probe import test_task\nfrom subject import Mailbox\n\n\n@test()\nasync def test_cancelled_put_does_not_publish_or_free_full_slot() -> None:\n    mailbox = Mailbox()\n    await mailbox.put(\"original\")\n    assert_true(mailbox.attempted.is_set())\n\n    mailbox.attempted.clear()\n    async with test_task(mailbox.put(\"cancelled\")) as abandoned:\n        await abandoned.wait_for(mailbox.attempted)\n        abandoned.assert_pending()\n        await abandoned.cancel()\n\n    assert_eq(await mailbox.take(), \"original\")\n    mailbox.attempted.clear()\n    async with test_task(mailbox.put(\"replacement\")) as replacement:\n        await replacement.wait_for(mailbox.attempted)\n        await replacement.result()\n\n    assert_eq(await mailbox.take(), \"replacement\")\n\n\n@test()\nasync def test_replacement_waits_for_original_message_to_be_taken() -> None:\n    mailbox = Mailbox()\n    await mailbox.put(\"first\")\n\n    mailbox.attempted.clear()\n    async with test_task(mailbox.put(\"second\")) as contender:\n        await contender.wait_for(mailbox.attempted)\n        contender.assert_pending()\n        assert_eq(await mailbox.take(), \"first\")\n        assert_eq(await contender.result(), None)\n\n    assert_eq(await mailbox.take(), \"second\")\n    assert_false(mailbox.attempted.is_set())\n",
+      "run": "test_solution.py::test_cancelled_put_does_not_publish_or_free_full_slot ... OK (0.00s)\ntest_solution.py::test_replacement_waits_for_original_message_to_be_taken ... FAIL (0.00s)\n\n=================================== FAILURES ===================================\n\ntest_solution.py::test_replacement_waits_for_original_message_to_be_taken ... FAIL (0.00s)\nTraceback (most recent call last):\n  File \"./test_solution.py\", line 43, in test_replacement_waits_for_original_message_to_be_taken\n        assert_false(mailbox.attempted.is_set())                                \nE       True is not False\n\n\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 SUMMARY \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\nFAILED test_solution.py::test_replacement_waits_for_original_message_to_be_taken - AssertionFailure: True is not False\n\n\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 1 failed, 1 passed in 0.02s \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n"
+    },
+    {
+      "status": "0 0"
+    }
+  ],
+  "mailbox/baseline/luna": [
+    {
+      "status": "0 0"
+    }
+  ],
+  "mailbox/example/luna": [
+    {
+      "status": "0 0"
+    }
+  ],
+  "mailbox/behavior/luna": [
+    {
+      "status": "0 0"
+    }
+  ],
+  "flight/baseline/terra": [
+    {
+      "status": "0 0"
+    }
+  ],
+  "flight/behavior/terra": [
+    {
+      "status": "0 0"
+    }
+  ],
+  "flight/example/terra": [
+    {
+      "status": "0 0"
+    }
+  ],
+  "flight/managed/terra": [
+    {
+      "status": "0 0"
+    }
+  ],
+  "flight/example/sol": [
+    {
+      "status": "0 0"
+    }
+  ],
+  "flight/behavior/sol": [
+    {
+      "status": "1 0",
+      "source": "import asyncio\nfrom collections.abc import AsyncIterator, Awaitable, Callable\nfrom contextlib import asynccontextmanager\n\nfrom probe import assert_blocked\nfrom snektest import assert_eq, assert_false, test\nfrom subject import Cache\n\n\n@asynccontextmanager\nasync def start_leader(\n    cache: Cache, key: str, compute: Callable[[], Awaitable[str]]\n) -> AsyncIterator[asyncio.Task[str]]:\n    task = asyncio.create_task(cache.get(key, compute))\n    try:\n        yield task\n    finally:\n        if not task.done():\n            task.cancel()\n        await asyncio.wait_for(asyncio.gather(task, return_exceptions=True), 1.0)\n\n\n@test()\nasync def test_same_key_shares_value_while_another_key_progresses() -> None:\n    cache = Cache()\n    started = asyncio.Event()\n    release = asyncio.Event()\n    primary_calls = 0\n    secondary_calls = 0\n    fallback_calls = 0\n\n    async def primary() -> str:\n        nonlocal primary_calls\n        primary_calls += 1\n        started.set()\n        await asyncio.wait_for(release.wait(), 2.0)\n        return \"primary value\"\n\n    async def secondary() -> str:\n        nonlocal secondary_calls\n        secondary_calls += 1\n        return \"secondary value\"\n\n    async def fallback() -> str:\n        nonlocal fallback_calls\n        fallback_calls += 1\n        return \"unexpected recomputation\"\n\n    async with start_leader(cache, \"primary\", primary) as leader:\n        await asyncio.wait_for(started.wait(), 1.0)\n        cache.attempted.clear()\n        async with assert_blocked(\n            cache.get(\"primary\", fallback), until=cache.attempted\n        ) as follower:\n            cache.attempted.clear()\n            assert_eq(\n                await asyncio.wait_for(cache.get(\"secondary\", secondary), 1.0),\n                \"secondary value\",\n            )\n            await follower.still_blocked(until=cache.attempted)\n            assert_false(leader.done())\n            release.set()\n            assert_eq(await follower.completes(), \"primary value\")\n            assert_eq(await asyncio.wait_for(leader, 1.0), \"primary value\")\n\n    assert_eq(\n        await asyncio.wait_for(cache.get(\"primary\", fallback), 1.0), \"primary value\"\n    )\n    assert_eq(\n        await asyncio.wait_for(cache.get(\"secondary\", fallback), 1.0), \"secondary value\"\n    )\n    assert_eq((primary_calls, secondary_calls, fallback_calls), (1, 1, 0))\n\n\n@test()\nasync def test_cancelled_follower_does_not_prevent_a_new_follower_joining() -> None:\n    cache = Cache()\n    started = asyncio.Event()\n    release = asyncio.Event()\n    leader_calls = 0\n    fallback_calls = 0\n\n    async def compute() -> str:\n        nonlocal leader_calls\n        leader_calls += 1\n        started.set()\n        await asyncio.wait_for(release.wait(), 2.0)\n        return \"shared value after cancellation\"\n\n    async def fallback() -> str:\n        nonlocal fallback_calls\n        fallback_calls += 1\n        return \"unexpected recomputation\"\n\n    async with start_leader(cache, \"shared\", compute) as leader:\n        await asyncio.wait_for(started.wait(), 1.0)\n        cache.attempted.clear()\n        async with assert_blocked(\n            cache.get(\"shared\", fallback), until=cache.attempted\n        ) as abandoned:\n            await abandoned.cancel()\n        assert_false(leader.done())\n\n        cache.attempted.clear()\n        async with assert_blocked(\n            cache.get(\"shared\", fallback), until=cache.attempted\n        ) as replacement:\n            assert_false(leader.done())\n            release.set()\n            assert_eq(await replacement.completes(), \"shared value after cancellation\")\n            assert_eq(\n                await asyncio.wait_for(leader, 1.0), \"shared value after cancellation\"\n            )\n\n    assert_eq(\n        await asyncio.wait_for(cache.get(\"shared\", fallback), 1.0),\n        \"shared value after cancellation\",\n    )\n    assert_eq((leader_calls, fallback_calls), (1, 0))\n",
+      "types": "test_solution.py:10:2: error[deprecated] The overload of `asynccontextmanager` is deprecated: Annotating the return type as `-> AsyncIterator[Foo]` with `@asynccontextmanager` is deprecated. Use `-> AsyncGenerator[Foo]` instead.\nFound 1 diagnostic\n"
+    },
+    {
+      "status": "0 0"
+    }
+  ],
+  "flight/managed/sol": [
+    {
+      "status": "0 0"
+    }
+  ],
+  "flight/baseline/sol": [
+    {
+      "status": "0 0"
+    }
+  ],
+  "rwlock/managed/terra": [
+    {
+      "status": "0 0"
+    }
+  ],
+  "rwlock/example/terra": [
+    {
+      "status": "0 0"
+    }
+  ],
+  "rwlock/behavior/terra": [
+    {
+      "status": "0 0"
+    }
+  ],
+  "rwlock/baseline/terra": [
+    {
+      "status": "1 0",
+      "source": "import asyncio\n\nfrom snektest import assert_false, assert_raises, assert_true, test\nfrom subject import RWLock\n\n\nasync def finish(task: asyncio.Task[None], lock: RWLock, *, writer: bool) -> None:\n    if not task.done():\n        task.cancel()\n    await asyncio.gather(task, return_exceptions=True)\n    if not task.cancelled() and task.exception() is None:\n        if writer:\n            await asyncio.wait_for(lock.release_write(), 2)\n        else:\n            await asyncio.wait_for(lock.release_read(), 2)\n\n\n@test()\nasync def test_writer_waits_for_both_readers() -> None:\n    lock = RWLock()\n    await asyncio.wait_for(lock.read(), 2)\n    await asyncio.wait_for(lock.read(), 2)\n    readers = 2\n    lock.write_checked.clear()\n    writer = asyncio.create_task(lock.write())\n    try:\n        await asyncio.wait_for(lock.write_checked.wait(), 2)\n        assert_false(writer.done())\n        lock.write_checked.clear()\n        await asyncio.wait_for(lock.release_read(), 2)\n        readers -= 1\n        await asyncio.wait_for(lock.write_checked.wait(), 2)\n        assert_false(writer.done())\n        lock.write_checked.clear()\n        await asyncio.wait_for(lock.release_read(), 2)\n        readers -= 1\n        await asyncio.wait_for(lock.write_checked.wait(), 2)\n        await asyncio.wait_for(asyncio.shield(writer), 2)\n        assert_true(writer.done())\n    finally:\n        await finish(writer, lock, writer=True)\n        for _ in range(readers):\n            await asyncio.wait_for(lock.release_read(), 2)\n\n\n@test()\nasync def test_reader_waits_for_writer() -> None:\n    lock = RWLock()\n    await asyncio.wait_for(lock.write(), 2)\n    held = True\n    lock.read_checked.clear()\n    reader = asyncio.create_task(lock.read())\n    try:\n        await asyncio.wait_for(lock.read_checked.wait(), 2)\n        assert_false(reader.done())\n        lock.read_checked.clear()\n        await asyncio.wait_for(lock.release_write(), 2)\n        held = False\n        await asyncio.wait_for(lock.read_checked.wait(), 2)\n        await asyncio.wait_for(asyncio.shield(reader), 2)\n        assert_true(reader.done())\n    finally:\n        await finish(reader, lock, writer=False)\n        if held:\n            await asyncio.wait_for(lock.release_write(), 2)\n\n\n@test()\nasync def test_cancelled_writer_preserves_reader_and_later_progress() -> None:\n    lock = RWLock()\n    await asyncio.wait_for(lock.read(), 2)\n    held = True\n    lock.write_checked.clear()\n    cancelled_writer = asyncio.create_task(lock.write())\n    later: asyncio.Task[None] | None = None\n    try:\n        await asyncio.wait_for(lock.write_checked.wait(), 2)\n        assert_false(cancelled_writer.done())\n        cancelled_writer.cancel()\n        with assert_raises(asyncio.CancelledError):\n            await asyncio.wait_for(cancelled_writer, 2)\n        lock.write_checked.clear()\n        later = asyncio.create_task(lock.write())\n        await asyncio.wait_for(lock.write_checked.wait(), 2)\n        assert_false(later.done())\n        lock.write_checked.clear()\n        await asyncio.wait_for(lock.release_read(), 2)\n        held = False\n        await asyncio.wait_for(lock.write_checked.wait(), 2)\n        await asyncio.wait_for(asyncio.shield(later), 2)\n        assert_true(later.done())\n    finally:\n        await finish(cancelled_writer, lock, writer=True)\n        if later is not None:\n            await finish(later, lock, writer=True)\n        if held:\n            await asyncio.wait_for(lock.release_read(), 2)\n",
+      "types": "test_solution.py:94:12: error[redundant-condition-strict] Condition `later is not None` is always true\nFound 1 diagnostic\n"
+    },
+    {
+      "status": "0 0"
+    }
+  ],
+  "ticker/behavior/sol": [
+    {
+      "status": "0 0"
+    }
+  ],
+  "ticker/baseline/sol": [
+    {
+      "status": "0 0",
+      "source": "import asyncio\n\nfrom snektest import assert_eq, assert_false, assert_raises, test\nfrom subject import Limiter\n\n\nasync def _observe_blocked(limiter: Limiter, contender: asyncio.Task[int]) -> None:\n    await asyncio.wait_for(limiter.attempted.wait(), timeout=1)\n    assert_false(contender.done())\n\n\nasync def _cancel_and_drain(contender: asyncio.Task[int]) -> None:\n    if not contender.done():\n        contender.cancel()\n    await asyncio.wait_for(\n        asyncio.gather(contender, return_exceptions=True), timeout=1\n    )\n\n\n@test()\nasync def test_cancellation_leaves_the_next_waiter_blocked_until_advance() -> None:\n    limiter = Limiter()\n    assert_eq(await asyncio.wait_for(limiter.acquire(), timeout=1), 0)\n\n    limiter.attempted.clear()\n    cancelled = asyncio.create_task(limiter.acquire())\n    try:\n        await _observe_blocked(limiter, cancelled)\n        cancelled.cancel()\n        with assert_raises(asyncio.CancelledError):\n            await asyncio.wait_for(asyncio.shield(cancelled), timeout=1)\n    finally:\n        await _cancel_and_drain(cancelled)\n\n    limiter.attempted.clear()\n    successor = asyncio.create_task(limiter.acquire())\n    try:\n        await _observe_blocked(limiter, successor)\n        limiter.advance()\n        assert_eq(await asyncio.wait_for(asyncio.shield(successor), timeout=1), 1)\n    finally:\n        await _cancel_and_drain(successor)\n\n\n@test()\nasync def test_idle_advances_leave_only_one_permit_at_the_latest_tick() -> None:\n    limiter = Limiter()\n    for _ in range(3):\n        limiter.advance()\n\n    assert_eq(await asyncio.wait_for(limiter.acquire(), timeout=1), 3)\n\n    limiter.attempted.clear()\n    contender = asyncio.create_task(limiter.acquire())\n    try:\n        await _observe_blocked(limiter, contender)\n        limiter.advance()\n        assert_eq(await asyncio.wait_for(asyncio.shield(contender), timeout=1), 4)\n    finally:\n        await _cancel_and_drain(contender)\n"
+    },
+    {
+      "status": "0 0"
+    }
+  ],
+  "ticker/managed/sol": [
+    {
+      "status": "0 0"
+    }
+  ],
+  "ticker/example/sol": [
+    {
+      "status": "0 0"
+    }
+  ],
+  "rwlock/example/sol": [
+    {
+      "status": "1 0",
+      "source": "import asyncio\nfrom collections.abc import AsyncIterator, Awaitable, Callable\nfrom contextlib import AbstractAsyncContextManager, asynccontextmanager\n\nfrom snektest import assert_false, assert_raises, assert_true, test\n\nfrom subject import RWLock\n\n\n@asynccontextmanager\nasync def holding(\n    acquire: Callable[[], Awaitable[None]], release: Callable[[], Awaitable[None]]\n) -> AsyncIterator[None]:\n    await acquire()\n    try:\n        yield\n    finally:\n        await release()\n\n\nasync def visit(\n    hold: AbstractAsyncContextManager[None], entered: asyncio.Event\n) -> None:\n    async with hold:\n        entered.set()\n\n\n@test()\nasync def test_two_readers_keep_writer_out_until_both_release() -> None:\n    lock = RWLock()\n    entered = asyncio.Event()\n    async with asyncio.timeout(2), asyncio.TaskGroup() as group:\n        async with holding(lock.read, lock.release_read):\n            lock.read_checked.clear()\n            async with holding(lock.read, lock.release_read):\n                await lock.read_checked.wait()\n                lock.write_checked.clear()\n                writer = group.create_task(\n                    visit(holding(lock.write, lock.release_write), entered)\n                )\n                await lock.write_checked.wait()\n                assert_false(entered.is_set())\n                lock.write_checked.clear()\n            await lock.write_checked.wait()\n            assert_false(entered.is_set())\n            lock.write_checked.clear()\n        await lock.write_checked.wait()\n        await writer\n        assert_true(entered.is_set())\n\n\n@test()\nasync def test_reader_enters_only_after_writer_releases() -> None:\n    lock = RWLock()\n    entered = asyncio.Event()\n    async with asyncio.timeout(2), asyncio.TaskGroup() as group:\n        async with holding(lock.write, lock.release_write):\n            lock.read_checked.clear()\n            reader = group.create_task(\n                visit(holding(lock.read, lock.release_read), entered)\n            )\n            await lock.read_checked.wait()\n            assert_false(entered.is_set())\n            lock.read_checked.clear()\n        await lock.read_checked.wait()\n        await reader\n        assert_true(entered.is_set())\n\n\n@test()\nasync def test_second_writer_enters_only_after_first_releases() -> None:\n    lock = RWLock()\n    entered = asyncio.Event()\n    async with asyncio.timeout(2), asyncio.TaskGroup() as group:\n        async with holding(lock.write, lock.release_write):\n            lock.write_checked.clear()\n            writer = group.create_task(\n                visit(holding(lock.write, lock.release_write), entered)\n            )\n            await lock.write_checked.wait()\n            assert_false(entered.is_set())\n            lock.write_checked.clear()\n        await lock.write_checked.wait()\n        await writer\n        assert_true(entered.is_set())\n\n\n@test()\nasync def test_cancelled_writer_leaves_reader_and_later_writer_unaffected() -> None:\n    lock = RWLock()\n    abandoned_entered = asyncio.Event()\n    successor_entered = asyncio.Event()\n    async with asyncio.timeout(2), asyncio.TaskGroup() as group:\n        async with holding(lock.read, lock.release_read):\n            lock.write_checked.clear()\n            abandoned = group.create_task(\n                visit(holding(lock.write, lock.release_write), abandoned_entered)\n            )\n            await lock.write_checked.wait()\n            assert_false(abandoned_entered.is_set())\n            abandoned.cancel()\n            with assert_raises(asyncio.CancelledError):\n                await abandoned\n            assert_false(abandoned_entered.is_set())\n\n            lock.write_checked.clear()\n            successor = group.create_task(\n                visit(holding(lock.write, lock.release_write), successor_entered)\n            )\n            await lock.write_checked.wait()\n            assert_false(successor_entered.is_set())\n            lock.write_checked.clear()\n        await lock.write_checked.wait()\n        await successor\n        assert_true(successor_entered.is_set())\n",
+      "types": "test_solution.py:10:2: error[deprecated] The overload of `asynccontextmanager` is deprecated: Annotating the return type as `-> AsyncIterator[Foo]` with `@asynccontextmanager` is deprecated. Use `-> AsyncGenerator[Foo]` instead.\nFound 1 diagnostic\n"
+    },
+    {
+      "status": "0 0"
+    }
+  ],
+  "rwlock/managed/sol": [
+    {
+      "status": "1 0",
+      "source": "import asyncio\nfrom collections.abc import Awaitable, Callable\nfrom contextlib import AsyncExitStack\n\nfrom probe import test_task\nfrom snektest import test\nfrom subject import RWLock\n\n\ntype LockOperation = Callable[[], Awaitable[None]]\n\n\nasync def _bounded(operation: LockOperation) -> None:\n    async with asyncio.timeout(1.0):\n        await operation()\n\n\nasync def _acquire(\n    acquire: LockOperation, release: LockOperation, holder: AsyncExitStack\n) -> None:\n    await _bounded(acquire)\n    holder.push_async_callback(_bounded, release)\n\n\n@test()\nasync def test_writer_waits_for_both_readers() -> None:\n    lock = RWLock()\n    async with (\n        AsyncExitStack() as first_reader,\n        AsyncExitStack() as last_reader,\n        AsyncExitStack() as writer,\n    ):\n        await _acquire(lock.read, lock.release_read, first_reader)\n        lock.read_checked.clear()\n        await _acquire(lock.read, lock.release_read, last_reader)\n        await _bounded(lock.read_checked.wait)\n\n        lock.write_checked.clear()\n        async with test_task(_acquire(lock.write, lock.release_write, writer)) as job:\n            await job.wait_for(lock.write_checked)\n            job.assert_pending()\n\n            lock.write_checked.clear()\n            await first_reader.aclose()\n            await job.wait_for(lock.write_checked)\n            job.assert_pending()\n\n            lock.write_checked.clear()\n            await last_reader.aclose()\n            await job.wait_for(lock.write_checked)\n            await job.result()\n\n\n@test()\nasync def test_reader_waits_for_writer_release() -> None:\n    lock = RWLock()\n    async with AsyncExitStack() as writer, AsyncExitStack() as reader:\n        await _acquire(lock.write, lock.release_write, writer)\n        lock.read_checked.clear()\n        async with test_task(_acquire(lock.read, lock.release_read, reader)) as job:\n            await job.wait_for(lock.read_checked)\n            job.assert_pending()\n\n            lock.read_checked.clear()\n            await writer.aclose()\n            await job.wait_for(lock.read_checked)\n            await job.result()\n\n\n@test()\nasync def test_writer_waits_for_other_writer_release() -> None:\n    lock = RWLock()\n    async with AsyncExitStack() as writer, AsyncExitStack() as contender:\n        await _acquire(lock.write, lock.release_write, writer)\n        lock.write_checked.clear()\n        async with test_task(_acquire(lock.write, lock.release_write, contender)) as job:\n            await job.wait_for(lock.write_checked)\n            job.assert_pending()\n\n            lock.write_checked.clear()\n            await writer.aclose()\n            await job.wait_for(lock.write_checked)\n            await job.result()\n\n\n@test()\nasync def test_cancelled_writer_leaves_reader_and_later_writer_unaffected() -> None:\n    lock = RWLock()\n    async with AsyncExitStack() as reader, AsyncExitStack() as abandoned_writer:\n        await _acquire(lock.read, lock.release_read, reader)\n        lock.write_checked.clear()\n        async with test_task(\n            _acquire(lock.write, lock.release_write, abandoned_writer)\n        ) as abandoned:\n            await abandoned.wait_for(lock.write_checked)\n            abandoned.assert_pending()\n            await abandoned.cancel()\n\n        async with AsyncExitStack() as later_writer:\n            lock.write_checked.clear()\n            async with test_task(_acquire(lock.write, lock.release_write, later_writer)) as job:\n                await job.wait_for(lock.write_checked)\n                job.assert_pending()\n\n                lock.write_checked.clear()\n                await reader.aclose()\n                await job.wait_for(lock.write_checked)\n                await job.result()\n",
+      "types": "test_solution.py:36:24: error[invalid-argument-type] Argument to function `_bounded` is incorrect: Expected `LockOperation`, found `bound method Event.wait() -> CoroutineType[Any, Any, Literal[True]]`\nFound 1 diagnostic\n"
+    },
+    {
+      "status": "0 0"
+    }
+  ],
+  "rwlock/behavior/sol": [
+    {
+      "status": "1 0",
+      "source": "import asyncio\nfrom collections.abc import AsyncIterator, Awaitable, Callable\nfrom contextlib import AsyncExitStack, asynccontextmanager\n\nfrom probe import assert_blocked\nfrom snektest import test\nfrom subject import RWLock\n\n\n@asynccontextmanager\nasync def _hold(\n    acquire: Callable[[], Awaitable[None]], release: Callable[[], Awaitable[None]]\n) -> AsyncIterator[None]:\n    async with asyncio.timeout(2.0):\n        await acquire()\n    try:\n        yield\n    finally:\n        async with asyncio.timeout(2.0):\n            await release()\n\n\n@test()\nasync def test_writer_waits_for_both_readers() -> None:\n    lock = RWLock()\n    async with (\n        AsyncExitStack() as writer_hold,\n        AsyncExitStack() as first_reader,\n        AsyncExitStack() as last_reader,\n    ):\n        await first_reader.enter_async_context(_hold(lock.read, lock.release_read))\n        await last_reader.enter_async_context(_hold(lock.read, lock.release_read))\n        lock.write_checked.clear()\n        async with assert_blocked(\n            writer_hold.enter_async_context(_hold(lock.write, lock.release_write)),\n            until=lock.write_checked,\n            timeout=1.0,\n        ) as writer:\n            lock.write_checked.clear()\n            await first_reader.aclose()\n            await writer.still_blocked(until=lock.write_checked)\n\n            lock.write_checked.clear()\n            await last_reader.aclose()\n            await asyncio.wait_for(lock.write_checked.wait(), timeout=1.0)\n            await writer.completes()\n\n\n@test()\nasync def test_reader_waits_for_writer() -> None:\n    lock = RWLock()\n    async with AsyncExitStack() as reader_hold, AsyncExitStack() as writer_hold:\n        await writer_hold.enter_async_context(_hold(lock.write, lock.release_write))\n        lock.read_checked.clear()\n        async with assert_blocked(\n            reader_hold.enter_async_context(_hold(lock.read, lock.release_read)),\n            until=lock.read_checked,\n            timeout=1.0,\n        ) as reader:\n            lock.read_checked.clear()\n            await writer_hold.aclose()\n            await asyncio.wait_for(lock.read_checked.wait(), timeout=1.0)\n            await reader.completes()\n\n\n@test()\nasync def test_writer_waits_for_another_writer() -> None:\n    lock = RWLock()\n    async with AsyncExitStack() as next_hold, AsyncExitStack() as first_hold:\n        await first_hold.enter_async_context(_hold(lock.write, lock.release_write))\n        lock.write_checked.clear()\n        async with assert_blocked(\n            next_hold.enter_async_context(_hold(lock.write, lock.release_write)),\n            until=lock.write_checked,\n            timeout=1.0,\n        ) as writer:\n            lock.write_checked.clear()\n            await first_hold.aclose()\n            await asyncio.wait_for(lock.write_checked.wait(), timeout=1.0)\n            await writer.completes()\n\n\n@test()\nasync def test_cancelled_writer_leaves_reader_held_and_later_writer_can_enter() -> None:\n    lock = RWLock()\n    async with AsyncExitStack() as writer_hold, AsyncExitStack() as reader_hold:\n        await reader_hold.enter_async_context(_hold(lock.read, lock.release_read))\n        lock.write_checked.clear()\n        async with assert_blocked(\n            writer_hold.enter_async_context(_hold(lock.write, lock.release_write)),\n            until=lock.write_checked,\n            timeout=1.0,\n        ) as abandoned:\n            await abandoned.cancel()\n\n        lock.write_checked.clear()\n        async with assert_blocked(\n            writer_hold.enter_async_context(_hold(lock.write, lock.release_write)),\n            until=lock.write_checked,\n            timeout=1.0,\n        ) as writer:\n            lock.write_checked.clear()\n            await reader_hold.aclose()\n            await asyncio.wait_for(lock.write_checked.wait(), timeout=1.0)\n            await writer.completes()\n",
+      "types": "test_solution.py:10:2: error[deprecated] The overload of `asynccontextmanager` is deprecated: Annotating the return type as `-> AsyncIterator[Foo]` with `@asynccontextmanager` is deprecated. Use `-> AsyncGenerator[Foo]` instead.\nFound 1 diagnostic\n"
+    },
+    {
+      "status": "0 0"
+    }
+  ],
+  "rwlock/baseline/sol": [
+    {
+      "status": "1 0",
+      "source": "import asyncio\nfrom collections.abc import AsyncIterator, Callable, Coroutine\nfrom contextlib import AsyncExitStack, asynccontextmanager\n\nfrom snektest import assert_false, assert_raises, assert_true, test\nfrom subject import RWLock\n\n\ntype Operation = Callable[[], Coroutine[object, object, None]]\n\n\n@asynccontextmanager\nasync def _held(acquire: Operation, release: Operation) -> AsyncIterator[None]:\n    async with asyncio.timeout(2):\n        await acquire()\n    try:\n        yield\n    finally:\n        async with asyncio.timeout(2):\n            await release()\n\n\nasync def _finished(task: asyncio.Task[None]) -> None:\n    done, _ = await asyncio.wait((task,), timeout=2)\n    assert_true(task in done)\n\n\n@asynccontextmanager\nasync def _contender(\n    acquire: Operation, release: Operation\n) -> AsyncIterator[asyncio.Task[None]]:\n    task = asyncio.create_task(acquire())\n    try:\n        yield task\n    finally:\n        if not task.done():\n            task.cancel()\n        await _finished(task)\n        if not task.cancelled():\n            await task\n            async with asyncio.timeout(2):\n                await release()\n\n\n@test()\nasync def test_writer_waits_for_both_readers() -> None:\n    lock = RWLock()\n    async with AsyncExitStack() as contenders, asyncio.timeout(2):\n        async with _held(lock.read, lock.release_read):\n            async with _held(lock.read, lock.release_read):\n                lock.write_checked.clear()\n                writer = await contenders.enter_async_context(\n                    _contender(lock.write, lock.release_write)\n                )\n                await lock.write_checked.wait()\n                assert_false(writer.done())\n                lock.write_checked.clear()\n\n            await lock.write_checked.wait()\n            assert_false(writer.done())\n            lock.write_checked.clear()\n\n        await lock.write_checked.wait()\n        await _finished(writer)\n        await writer\n\n\n@test()\nasync def test_reader_waits_until_writer_releases() -> None:\n    lock = RWLock()\n    async with AsyncExitStack() as contenders, asyncio.timeout(2):\n        async with _held(lock.write, lock.release_write):\n            lock.read_checked.clear()\n            reader = await contenders.enter_async_context(\n                _contender(lock.read, lock.release_read)\n            )\n            await lock.read_checked.wait()\n            assert_false(reader.done())\n            lock.read_checked.clear()\n\n        await lock.read_checked.wait()\n        await _finished(reader)\n        await reader\n\n\n@test()\nasync def test_second_writer_waits_until_first_writer_releases() -> None:\n    lock = RWLock()\n    async with AsyncExitStack() as contenders, asyncio.timeout(2):\n        async with _held(lock.write, lock.release_write):\n            lock.write_checked.clear()\n            writer = await contenders.enter_async_context(\n                _contender(lock.write, lock.release_write)\n            )\n            await lock.write_checked.wait()\n            assert_false(writer.done())\n            lock.write_checked.clear()\n\n        await lock.write_checked.wait()\n        await _finished(writer)\n        await writer\n\n\n@test()\nasync def test_cancelled_writer_leaves_reader_and_later_writer_unaffected() -> None:\n    lock = RWLock()\n    async with AsyncExitStack() as contenders, asyncio.timeout(2):\n        async with _held(lock.read, lock.release_read):\n            lock.write_checked.clear()\n            async with _contender(lock.write, lock.release_write) as cancelled:\n                await lock.write_checked.wait()\n                assert_false(cancelled.done())\n                cancelled.cancel()\n                await _finished(cancelled)\n                with assert_raises(asyncio.CancelledError):\n                    await cancelled\n\n            lock.write_checked.clear()\n            later = await contenders.enter_async_context(\n                _contender(lock.write, lock.release_write)\n            )\n            await lock.write_checked.wait()\n            assert_false(later.done())\n            lock.write_checked.clear()\n\n        await lock.write_checked.wait()\n        await _finished(later)\n        await later\n",
+      "types": "test_solution.py:12:2: error[deprecated] The overload of `asynccontextmanager` is deprecated: Annotating the return type as `-> AsyncIterator[Foo]` with `@asynccontextmanager` is deprecated. Use `-> AsyncGenerator[Foo]` instead.\ntest_solution.py:28:2: error[deprecated] The overload of `asynccontextmanager` is deprecated: Annotating the return type as `-> AsyncIterator[Foo]` with `@asynccontextmanager` is deprecated. Use `-> AsyncGenerator[Foo]` instead.\nFound 2 diagnostics\n"
+    },
+    {
+      "status": "0 0"
+    }
+  ],
+  "flight/managed/luna": [
+    {
+      "status": "1 1",
+      "source": "import asyncio\n\nfrom probe import test_task\nfrom snektest import assert_eq, assert_true, test\n\n\n@test()\nasync def test_same_key_calls_share_leader_and_cache_success() -> None:\n    cache = Cache()\n    started = asyncio.Event()\n    release = asyncio.Event()\n    calls = 0\n\n    async def compute() -> str:\n        nonlocal calls\n        calls += 1\n        started.set()\n        await asyncio.wait_for(release.wait(), timeout=1.0)\n        return \"shared value\"\n\n    async def unused_compute() -> str:\n        return \"incorrect follower value\"\n\n    async with test_task(cache.get(\"item\", compute)) as leader:\n        await leader.wait_for(started)\n        cache.attempted.clear()\n        try:\n            async with test_task(cache.get(\"item\", unused_compute)) as follower:\n                await follower.wait_for(cache.attempted)\n                follower.assert_pending()\n                release.set()\n                assert_eq(await leader.result(), \"shared value\")\n                assert_eq(await follower.result(), \"shared value\")\n        finally:\n            release.set()\n\n    assert_eq(calls, 1)\n    assert_eq(await cache.get(\"item\", unused_compute), \"shared value\")\n    assert_eq(calls, 1)\n\n\n@test()\nasync def test_cancelled_follower_does_not_cancel_leader_or_block_new_follower() -> None:\n    cache = Cache()\n    leader_started = asyncio.Event()\n    release_leader = asyncio.Event()\n    leader_calls = 0\n\n    async def compute_leader() -> str:\n        nonlocal leader_calls\n        leader_calls += 1\n        leader_started.set()\n        await asyncio.wait_for(release_leader.wait(), timeout=1.0)\n        return \"leader result\"\n\n    async def compute_follower() -> str:\n        return \"must not run\"\n\n    async with test_task(cache.get(\"key\", compute_leader)) as leader:\n        await leader.wait_for(leader_started)\n        cache.attempted.clear()\n        async with test_task(cache.get(\"key\", compute_follower)) as abandoned:\n            await abandoned.wait_for(cache.attempted)\n            abandoned.assert_pending()\n            await abandoned.cancel()\n\n        leader.assert_pending()\n        cache.attempted.clear()\n        try:\n            async with test_task(cache.get(\"key\", compute_follower)) as follower:\n                await follower.wait_for(cache.attempted)\n                follower.assert_pending()\n\n                second_started = asyncio.Event()\n                second_release = asyncio.Event()\n\n                async def compute_other_key() -> str:\n                    second_started.set()\n                    await asyncio.wait_for(second_release.wait(), timeout=1.0)\n                    return \"independent\"\n\n                async with test_task(cache.get(\"other\", compute_other_key)) as other:\n                    await other.wait_for(second_started)\n                    other.assert_pending()\n                    second_release.set()\n                    assert_eq(await other.result(), \"independent\")\n\n                release_leader.set()\n                assert_eq(await leader.result(), \"leader result\")\n                assert_eq(await follower.result(), \"leader result\")\n        finally:\n            release_leader.set()\n\n    assert_eq(leader_calls, 1)\n    assert_true(cache.attempted.is_set())\n    assert_eq(await cache.get(\"key\", compute_follower), \"leader result\")\n    assert_eq(leader_calls, 1)\n",
+      "types": "test_solution.py:9:13: error[unresolved-reference] Name `Cache` used when not defined\ntest_solution.py:44:13: error[unresolved-reference] Name `Cache` used when not defined\nFound 2 diagnostics\n",
+      "run": "test_solution.py::test_same_key_calls_share_leader_and_cache_success ... ERROR (0.00s)\ntest_solution.py::test_cancelled_follower_does_not_cancel_leader_or_block_new_follower ... ERROR (0.00s)\n\n=================================== FAILURES ===================================\n\ntest_solution.py::test_same_key_calls_share_leader_and_cache_success ... ERROR (0.00s)\nTraceback (most recent call last):\n  File \"./test_solution.py\", line 9, in test_same_key_calls_share_leader_and_cache_success\n        cache = Cache()                                                         \nNameError: name 'Cache' is not defined\n\ntest_solution.py::test_cancelled_follower_does_not_cancel_leader_or_block_new_follower ... ERROR (0.00s)\nTraceback (most recent call last):\n  File \"./test_solution.py\", line 44, in test_cancelled_follower_does_not_cancel_leader_or_block_new_follower\n        cache = Cache()                                                         \nNameError: name 'Cache' is not defined\n\n\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 SUMMARY \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\nERROR test_solution.py::test_same_key_calls_share_leader_and_cache_success - NameError: name 'Cache' is not defined\nERROR test_solution.py::test_cancelled_follower_does_not_cancel_leader_or_block_new_follower - NameError: name 'Cache' is not defined\n\n\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 2 error, 0 passed in 0.01s \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n"
+    },
+    {
+      "status": "0 0"
+    }
+  ],
+  "flight/example/luna": [
+    {
+      "status": "0 0"
+    }
+  ],
+  "flight/behavior/luna": [
+    {
+      "status": "1 2",
+      "source": "import asyncio\n\nfrom probe import assert_blocked\nfrom snektest import assert_eq, assert_false, assert_true, test\n\nfrom subject import Cache\n\n\n@test()\nasync def test_same_key_calls_share_work_and_cache_success() -> None:\n    cache = Cache()\n    started = asyncio.Event()\n    release = asyncio.Event()\n    leader_calls = 0\n    follower_calls = 0\n    value = \"shared result\"\n\n    async def leader_compute() -> str:\n        nonlocal leader_calls\n        leader_calls += 1\n        started.set()\n        await asyncio.wait_for(release.wait(), timeout=1.0)\n        return value\n\n    async def forbidden_compute() -> str:\n        nonlocal follower_calls\n        follower_calls += 1\n        return \"unexpected\"\n\n    leader = asyncio.create_task(cache.get(\"item\", leader_compute))\n    try:\n        await asyncio.wait_for(started.wait(), timeout=1.0)\n        cache.attempted.clear()\n        async with assert_blocked(\n            cache.get(\"item\", forbidden_compute), until=cache.attempted\n        ) as follower:\n            assert_eq(follower_calls, 0)\n            release.set()\n            assert_eq(await follower.completes(), value)\n        assert_eq(await asyncio.wait_for(leader, timeout=1.0), value)\n        assert_eq(leader_calls, 1)\n        assert_eq(follower_calls, 0)\n        assert_eq(await cache.get(\"item\", forbidden_compute), value)\n        assert_eq(follower_calls, 0)\n    finally:\n        if not leader.done():\n            leader.cancel()\n        await asyncio.gather(leader, return_exceptions=True)\n\n\n@test()\nasync def test_cancelled_follower_does_not_cancel_leader_or_new_follower() -> None:\n    cache = Cache()\n    started = asyncio.Event()\n    release = asyncio.Event()\n    leader_calls = 0\n    abandoned_calls = 0\n    replacement_calls = 0\n    value = \"eventual value\"\n\n    async def leader_compute() -> str:\n        nonlocal leader_calls\n        leader_calls += 1\n        started.set()\n        await asyncio.wait_for(release.wait(), timeout=1.0)\n        return value\n\n    async def abandoned_compute() -> str:\n        nonlocal abandoned_calls\n        abandoned_calls += 1\n        return \"wrong abandoned value\"\n\n    async def replacement_compute() -> str:\n        nonlocal replacement_calls\n        replacement_calls += 1\n        return \"wrong replacement value\"\n\n    leader = asyncio.create_task(cache.get(\"key\", leader_compute))\n    try:\n        await asyncio.wait_for(started.wait(), timeout=1.0)\n        cache.attempted.clear()\n        async with assert_blocked(\n            cache.get(\"key\", abandoned_compute), until=cache.attempted\n        ) as abandoned:\n            await abandoned.cancel()\n        assert_true(not leader.done())\n\n        cache.attempted.clear()\n        async with assert_blocked(\n            cache.get(\"key\", replacement_compute), until=cache.attempted\n        ) as replacement:\n            assert_eq(abandoned_calls, 0)\n            assert_eq(replacement_calls, 0)\n            release.set()\n            assert_eq(await replacement.completes(), value)\n\n        assert_eq(await asyncio.wait_for(leader, timeout=1.0), value)\n        assert_eq(leader_calls, 1)\n        assert_eq(abandoned_calls, 0)\n        assert_eq(replacement_calls, 0)\n        assert_eq(await cache.get(\"key\", replacement_compute), value)\n        assert_false(leader.cancelled())\n        assert_true(started.is_set())\n        assert_eq(replacement_calls, 0)\n",
+      "types": "test_solution.py:105:1: error[invalid-syntax] Expected `except` or `finally` after `try` block\nFound 1 diagnostic\n",
+      "run": "Collection error in test_solution.py:\nSyntaxError: expected 'except' or 'finally' block (test_solution.py, line 104)\n  File \"./test_solution.py\", line 104\n            assert_eq(replacement_calls, 0)\n                                           ^\nRerun with --full-traceback for framework traceback details.\n"
+    },
+    {
+      "status": "0 0"
+    }
+  ],
+  "flight/baseline/luna": [
+    {
+      "status": "1 1",
+      "source": "import asyncio\n\nfrom snektest import assert_eq, assert_false, assert_true, test\nfrom subject import Cache\n\n\n@test()\nasync def test_singleflight_followers_cancel_and_rejoin() -> None:\n    cache = Cache()\n    started = asyncio.Event()\n    release = asyncio.Event()\n    calls = 0\n\n    async def compute() -> str:\n        nonlocal calls\n        calls += 1\n        started.set()\n        await asyncio.wait_for(release.wait(), timeout=1)\n        return \"shared\"\n\n    async def unused_compute() -> str:\n        nonlocal calls\n        calls += 1\n        return \"wrong\"\n\n    leader = asyncio.create_task(cache.get(\"key\", compute))\n    follower: asyncio.Task[str] | None = None\n    replacement: asyncio.Task[str] | None = None\n    try:\n        await asyncio.wait_for(started.wait(), timeout=1)\n        cache.attempted.clear()\n        follower = asyncio.create_task(cache.get(\"key\", unused_compute))\n        await asyncio.wait_for(cache.attempted.wait(), timeout=1)\n        follower.cancel()\n        with asyncio.CancelledError:\n            await follower\n\n        cache.attempted.clear()\n        replacement = asyncio.create_task(cache.get(\"key\", unused_compute))\n        await asyncio.wait_for(cache.attempted.wait(), timeout=1)\n        release.set()\n        assert_eq(await asyncio.wait_for(leader, timeout=1), \"shared\")\n        assert_eq(await asyncio.wait_for(replacement, timeout=1), \"shared\")\n        assert_eq(calls, 1)\n        assert_eq(await cache.get(\"key\", unused_compute), \"shared\")\n        assert_eq(calls, 1)\n    finally:\n        release.set()\n        for task in (leader, follower, replacement):\n            if task is not None and not task.done():\n                task.cancel()\n        await asyncio.gather(leader, *(task for task in (follower, replacement) if task is not None), return_exceptions=True)\n\n\n@test()\nasync def test_different_keys_progress_independently_and_cache_successes() -> None:\n    cache = Cache()\n    first_started = asyncio.Event()\n    release_first = asyncio.Event()\n    first_calls = 0\n    second_calls = 0\n\n    async def slow_first() -> str:\n        nonlocal first_calls\n        first_calls += 1\n        first_started.set()\n        await asyncio.wait_for(release_first.wait(), timeout=1)\n        return \"first\"\n\n    async def fast_second() -> str:\n        nonlocal second_calls\n        second_calls += 1\n        return \"second\"\n\n    first_task = asyncio.create_task(cache.get(\"first\", slow_first))\n    try:\n        await asyncio.wait_for(first_started.wait(), timeout=1)\n        assert_true(cache.attempted.is_set())\n        assert_eq(await asyncio.wait_for(cache.get(\"second\", fast_second), timeout=1), \"second\")\n        assert_eq(second_calls, 1)\n        release_first.set()\n        assert_eq(await asyncio.wait_for(first_task, timeout=1), \"first\")\n        assert_eq(await cache.get(\"first\", fast_second), \"first\")\n        assert_eq(await cache.get(\"second\", slow_first), \"second\")\n        assert_eq(first_calls, 1)\n        assert_eq(second_calls, 1)\n        assert_false(first_task.cancelled())\n    finally:\n        release_first.set()\n        if not first_task.done():\n            first_task.cancel()\n        await asyncio.gather(first_task, return_exceptions=True)\n",
+      "types": "test_solution.py:35:14: error[invalid-context-manager] Object of type `<class 'CancelledError'>` cannot be used with `with` because it does not implement `__enter__` and `__exit__`\ntest_solution.py:50:16: error[redundant-condition-strict] Condition `task is not None` is always true\ntest_solution.py:52:84: error[redundant-condition-strict] Condition `task is not None` is always true\nFound 3 diagnostics\n",
+      "run": "test_solution.py::test_singleflight_followers_cancel_and_rejoin ... ERROR (0.00s)\ntest_solution.py::test_different_keys_progress_independently_and_cache_successes ... OK (0.00s)\n\n=================================== FAILURES ===================================\n\ntest_solution.py::test_singleflight_followers_cancel_and_rejoin ... ERROR (0.00s)\nTraceback (most recent call last):\n  File \"./test_solution.py\", line 35, in test_singleflight_followers_cancel_and_rejoin\n            with asyncio.CancelledError:                                        \nTypeError: 'type' object does not support the context manager protocol (missed \n__exit__ method)\n\n\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 SUMMARY \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\nERROR test_solution.py::test_singleflight_followers_cancel_and_rejoin - TypeError: 'type' object does not support the context manager protocol\u2026\n\n\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 1 error, 1 passed in 0.01s \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n"
+    },
+    {
+      "status": "1 0",
+      "types": "test_solution.py:50:12: error[redundant-condition-strict] Condition `follower is not None` is always true\ntest_solution.py:52:12: error[redundant-condition-strict] Condition `replacement is not None` is always true\nFound 2 diagnostics\n"
+    }
+  ]
+}

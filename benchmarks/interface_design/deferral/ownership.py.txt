@@ -1,0 +1,35 @@
+lazy import sqlite3
+lazy from collections.abc import Generator
+lazy from contextlib import closing, contextmanager
+lazy from pathlib import Path
+lazy from tempfile import TemporaryDirectory
+
+lazy from snektest import assert_eq, fixture
+
+
+def transaction(path: Path) -> Generator[sqlite3.Connection]:
+    with closing(sqlite3.connect(path)) as db, db:
+        _ = db.execute("CREATE TABLE IF NOT EXISTS events (id INTEGER)")
+        _ = db.execute("INSERT INTO events VALUES (1)")
+        yield db
+
+
+owned = contextmanager(transaction)
+handle = fixture(transaction)
+with TemporaryDirectory() as d:
+    path = Path(d) / "db"
+    try:
+        with owned(path):
+            raise ValueError("abort")
+    except ValueError:
+        pass
+    with closing(sqlite3.connect(path)) as observer:
+        assert_eq(observer.execute("SELECT id FROM events").fetchall(), [])
+    try:
+        with handle(path):
+            raise ValueError("abort")
+    except ValueError:
+        pass
+    with closing(sqlite3.connect(path)) as observer:
+        assert_eq(observer.execute("SELECT id FROM events").fetchall(), [(1,)])
+    print("After body exception: stdlib 0 rows; fixture handle 1 row")

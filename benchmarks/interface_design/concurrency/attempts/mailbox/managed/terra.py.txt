@@ -1,0 +1,48 @@
+import asyncio
+
+from probe import test_task
+from snektest import assert_eq, assert_false, assert_true, test
+from subject import Mailbox
+
+
+@test()
+async def test_cancelled_put_does_not_free_slot_or_publish() -> None:
+    mailbox = Mailbox()
+    await asyncio.wait_for(mailbox.put("original"), 1.0)
+    assert_true(mailbox.attempted.is_set())
+
+    mailbox.attempted.clear()
+    async with test_task(mailbox.put("cancelled"), timeout=1.0) as abandoned:
+        await abandoned.wait_for(mailbox.attempted)
+        abandoned.assert_pending()
+        await abandoned.cancel()
+
+    mailbox.attempted.clear()
+    async with test_task(mailbox.put("replacement"), timeout=1.0) as replacement:
+        await replacement.wait_for(mailbox.attempted)
+        replacement.assert_pending()
+        assert_eq(await asyncio.wait_for(mailbox.take(), 1.0), "original")
+        assert_eq(await replacement.result(), None)
+        assert_eq(await asyncio.wait_for(mailbox.take(), 1.0), "replacement")
+
+    async with test_task(mailbox.take(), timeout=1.0) as empty:
+        empty.assert_pending()
+        await empty.cancel()
+
+
+@test()
+async def test_put_attempt_event_is_sticky_and_reusable() -> None:
+    mailbox = Mailbox()
+    assert_false(mailbox.attempted.is_set())
+    await asyncio.wait_for(mailbox.put("first"), 1.0)
+    assert_true(mailbox.attempted.is_set())
+    assert_eq(await asyncio.wait_for(mailbox.take(), 1.0), "first")
+    assert_true(mailbox.attempted.is_set())
+
+    mailbox.attempted.clear()
+    assert_false(mailbox.attempted.is_set())
+    async with test_task(mailbox.put("second"), timeout=1.0) as producer:
+        await producer.wait_for(mailbox.attempted)
+        assert_eq(await producer.result(), None)
+    assert_true(mailbox.attempted.is_set())
+    assert_eq(await asyncio.wait_for(mailbox.take(), 1.0), "second")

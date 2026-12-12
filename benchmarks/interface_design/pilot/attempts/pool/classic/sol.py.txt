@@ -1,0 +1,109 @@
+import asyncio
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
+from dataclasses import dataclass, field
+
+from snektest import (
+    assert_eq,
+    assert_false,
+    assert_raises,
+    assert_true,
+    fixture,
+    load_fixture,
+    test,
+)
+from subject import Connection, Pool
+
+WAIT_SECONDS = 3.0
+
+
+@dataclass
+class Lease:
+    pool: Pool
+    connection: Connection
+    _returned: bool = field(default=False, init=False)
+
+    def return_connection(self) -> None:
+        if not self._returned:
+            self.pool.release(self.connection)
+            self._returned = True
+
+
+@fixture(scope="session")
+async def opened_pool() -> AsyncGenerator[Pool]:
+    pool = Pool()
+    await asyncio.wait_for(pool.open(), WAIT_SECONDS)
+    try:
+        yield pool
+    finally:
+        await asyncio.wait_for(pool.close(), WAIT_SECONDS)
+
+
+@fixture
+async def leased_connection() -> AsyncGenerator[Lease]:
+    pool = await load_fixture(opened_pool())
+    async with asyncio.timeout(WAIT_SECONDS):
+        connection = await pool.acquire()
+    lease = Lease(pool, connection)
+    try:
+        yield lease
+    finally:
+        lease.return_connection()
+
+
+async def borrow_and_return(pool: Pool) -> Connection:
+    async with asyncio.timeout(WAIT_SECONDS):
+        connection = await pool.acquire()
+    try:
+        return connection
+    finally:
+        pool.release(connection)
+
+
+@asynccontextmanager
+async def blocked_contender(pool: Pool) -> AsyncGenerator[asyncio.Task[Connection]]:
+    pool.waiting.clear()
+    contender = asyncio.create_task(borrow_and_return(pool))
+    try:
+        await asyncio.wait_for(pool.waiting.wait(), WAIT_SECONDS)
+        assert_false(contender.done())
+        yield contender
+    finally:
+        if not contender.done():
+            contender.cancel()
+        await asyncio.gather(contender, return_exceptions=True)
+
+
+@test()
+async def test_second_acquire_waits_for_release() -> None:
+    lease = await load_fixture(leased_connection())
+    async with blocked_contender(lease.pool) as contender:
+        lease.return_connection()
+        next_connection = await asyncio.wait_for(contender, WAIT_SECONDS)
+        assert_true(next_connection is not lease.connection)
+
+
+@test()
+async def test_cancelled_waiter_leaves_slot_reusable() -> None:
+    lease = await load_fixture(leased_connection())
+    async with blocked_contender(lease.pool) as contender:
+        contender.cancel()
+        with assert_raises(asyncio.CancelledError):
+            await asyncio.wait_for(contender, WAIT_SECONDS)
+
+    async with blocked_contender(lease.pool) as successor:
+        lease.return_connection()
+        next_connection = await asyncio.wait_for(successor, WAIT_SECONDS)
+        assert_true(next_connection is not lease.connection)
+
+
+@test()
+async def test_foreign_release_does_not_displace_current_lease() -> None:
+    lease = await load_fixture(leased_connection())
+    with assert_raises(ValueError) as caught:
+        lease.pool.release(Connection())
+    assert_eq(str(caught.exception), "not leased")
+
+    async with blocked_contender(lease.pool) as contender:
+        lease.return_connection()
+        await asyncio.wait_for(contender, WAIT_SECONDS)

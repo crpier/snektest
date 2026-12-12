@@ -1,0 +1,35 @@
+import pytest
+
+from subject import Action, Role, authorize
+
+
+@pytest.mark.parametrize("suspended", [False, True], ids=["active", "suspended"])
+@pytest.mark.parametrize(
+    ("role", "action", "owner", "active_allowed"),
+    [
+        pytest.param("admin", "read", False, True, id="admin-read-not-owner"),
+        pytest.param("admin", "read", True, True, id="admin-read-owner"),
+        pytest.param("admin", "write", False, True, id="admin-write-not-owner"),
+        pytest.param("admin", "write", True, True, id="admin-write-owner"),
+        pytest.param("admin", "delete", False, True, id="admin-delete-not-owner"),
+        pytest.param("admin", "delete", True, True, id="admin-delete-owner"),
+        pytest.param("editor", "read", False, True, id="editor-read-not-owner"),
+        pytest.param("editor", "read", True, True, id="editor-read-owner"),
+        pytest.param("editor", "write", False, True, id="editor-write-not-owner"),
+        pytest.param("editor", "write", True, True, id="editor-write-owner"),
+        pytest.param("editor", "delete", False, False, id="editor-delete-not-owner"),
+        pytest.param("editor", "delete", True, True, id="editor-delete-owner"),
+        pytest.param("viewer", "read", False, True, id="viewer-read-not-owner"),
+        pytest.param("viewer", "read", True, True, id="viewer-read-owner"),
+        pytest.param("viewer", "write", False, False, id="viewer-write-not-owner"),
+        pytest.param("viewer", "write", True, False, id="viewer-write-owner"),
+        pytest.param("viewer", "delete", False, False, id="viewer-delete-not-owner"),
+        pytest.param("viewer", "delete", True, False, id="viewer-delete-owner"),
+    ],
+)
+def test_authorize(
+    role: Role, action: Action, owner: bool, active_allowed: bool, suspended: bool
+) -> None:
+    assert authorize(role, action, owner=owner, suspended=suspended) is (
+        active_allowed and not suspended
+    )

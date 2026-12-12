@@ -1,0 +1,84 @@
+from collections.abc import Generator
+
+from snektest import (
+    Param,
+    assert_eq,
+    assert_is_none,
+    assert_raises,
+    assert_true,
+    fixture,
+    load_fixture,
+    test,
+)
+
+from subject import Duplicate, Store
+
+
+@fixture(scope="session")
+def shared_store() -> Generator[Store]:
+    store = Store()
+    try:
+        yield store
+    finally:
+        store.close()
+
+
+@fixture
+def transaction() -> Generator[Store]:
+    store = load_fixture(shared_store())
+    store.begin()
+    try:
+        yield store
+    finally:
+        store.rollback()
+
+
+def create_user(store: Store, email: str) -> int:
+    user_id = store.create(email)
+    assert_true(user_id > 0)
+    return user_id
+
+
+@test([
+    Param(value=(" Alice@Example.COM ", "alice@example.com"), name="alice"),
+    Param(value=(" BOB@Example.org\t", "bob@example.org"), name="bob"),
+    Param(value=("\nCarol+tag@EXAMPLE.net ", "carol+tag@example.net"), name="carol"),
+])
+def test_normalized_round_trip(addresses: tuple[str, str]) -> None:
+    store = load_fixture(transaction())
+    original, normalized = addresses
+    assert_is_none(store.find(normalized))
+    user_id = create_user(store, original)
+    assert_eq(store.find(normalized), user_id)
+    assert_eq(store.find("  " + normalized.upper() + "  "), user_id)
+
+
+@test()
+def test_duplicate_preserves_original_and_transaction() -> None:
+    store = load_fixture(transaction())
+    assert_is_none(store.find("member@example.com"))
+    first = create_user(store, " Member@Example.com ")
+    with assert_raises(Duplicate) as caught:
+        store.create(" MEMBER@example.COM ")
+    assert_eq(type(caught.exception), Duplicate)
+    assert_eq(str(caught.exception), "email taken")
+    assert_eq(store.find("member@example.com"), first)
+    second = create_user(store, "other@example.com")
+    assert_true(first != second)
+    assert_eq(store.find("other@example.com"), second)
+    assert_eq(store.find("MEMBER@example.com"), first)
+
+
+@test()
+def test_delete_only_requested_user() -> None:
+    store = load_fixture(transaction())
+    assert_is_none(store.find("first@example.com"))
+    assert_is_none(store.find("second@example.com"))
+    first = create_user(store, "first@example.com")
+    second = create_user(store, "second@example.com")
+    store.delete(first)
+    assert_is_none(store.find(" FIRST@example.com "))
+    assert_eq(store.find("second@example.com"), second)
+    store.delete(first)
+    assert_eq(store.find("second@example.com"), second)
+    assert_is_none(store.find("missing@example.com"))

@@ -1,0 +1,47 @@
+"""Test consumer comparison alternative, delegating to Snektest's diagnostics."""
+from snektest import (
+    assert_eq, assert_false, assert_in, assert_is, assert_is_none, assert_is_not_none,
+    assert_isinstance, assert_le, assert_len, assert_lt, assert_true,
+)
+
+
+class Expect[T]:
+    def __init__(self, value: T) -> None:
+        self.value = value
+
+    def equals(self, expected: T, *, msg: str | None = None) -> None:
+        assert_eq(self.value, expected, msg=msg)
+
+    def is_same(self, expected: T) -> None:
+        assert_is(self.value, expected)
+
+    def is_none(self) -> None:
+        assert_is_none(self.value)
+
+    def not_none[U](self: Expect[U | None]) -> U:
+        return assert_is_not_none(self.value)
+
+    def instance_of[U](self, kind: type[U]) -> U:
+        return assert_isinstance(self.value, kind)
+
+    def contains(self, member: object) -> None:
+        assert_in(member, self.value)
+
+    def has_length(self, n: int) -> None:
+        assert_len(self.value, n)
+
+    def less_than(self, other: T) -> None:
+        assert_lt(self.value, other)
+
+    def at_most(self, other: T) -> None:
+        assert_le(self.value, other)
+
+    def is_true(self) -> None:
+        assert_true(self.value)
+
+    def is_false(self) -> None:
+        assert_false(self.value)
+
+
+def expect[T](value: T) -> Expect[T]:
+    return Expect(value)

@@ -1,0 +1,79 @@
+from snektest import assert_eq, assert_raises, test
+from subject import Conflict, Stockroom
+
+
+def counts(room: Stockroom) -> tuple[int, int, int]:
+    return room.count("a"), room.count("b"), room.count("c")
+
+
+@test()
+def test_transfer_can_empty_source_and_preserves_unrelated_bin() -> None:
+    room = Stockroom({"a": 7, "b": 3, "c": 11})
+    assert_eq(counts(room), (7, 3, 11))
+
+    assert_eq(room.move("out", "a", "b", 7), 10)
+    assert_eq(counts(room), (0, 10, 11))
+
+    assert_eq(room.move("back", "b", "a", 2), 2)
+    assert_eq(counts(room), (2, 8, 11))
+
+
+@test()
+def test_replays_return_each_keys_original_receipt_without_moving_stock() -> None:
+    room = Stockroom({"a": 4, "b": 5, "c": 1})
+    assert_eq(room.move("first", "a", "b", 2), 7)
+    assert_eq(counts(room), (2, 7, 1))
+    assert_eq(room.move("second", "a", "b", 2), 9)
+    assert_eq(counts(room), (0, 9, 1))
+    assert_eq(room.move("onward", "b", "c", 3), 4)
+    assert_eq(counts(room), (0, 6, 4))
+
+    before = counts(room)
+    assert_eq(room.move("first", "a", "b", 2), 7)
+    assert_eq(counts(room), before)
+    assert_eq(room.move("second", "a", "b", 2), 9)
+    assert_eq(counts(room), before)
+
+
+@test()
+def test_changing_any_request_field_conflicts_without_overwriting_receipt() -> None:
+    room = Stockroom({"a": 9, "b": 3, "c": 8})
+    assert_eq(room.move("reserved", "a", "b", 2), 5)
+    before = counts(room)
+    assert_eq(before, (7, 5, 8))
+
+    for source, target, units in (("c", "b", 2), ("a", "c", 2), ("a", "b", 3)):
+        with assert_raises(Conflict):
+            room.move("reserved", source, target, units)
+        assert_eq(counts(room), before)
+        assert_eq(room.move("reserved", "a", "b", 2), 5)
+        assert_eq(counts(room), before)
+
+
+@test()
+def test_invalid_requests_preserve_counts_and_leave_key_free() -> None:
+    for target, units in (("a", 1), ("b", 0), ("b", -2), ("b", 5)):
+        room = Stockroom({"a": 4, "b": 2, "c": 7})
+        before = counts(room)
+        with assert_raises(ValueError):
+            room.move("retry", "a", target, units)
+        assert_eq(counts(room), before)
+
+        assert_eq(room.move("retry", "a", "b", 2), 4)
+        assert_eq(counts(room), (2, 4, 7))
+        assert_eq(room.move("retry", "a", "b", 2), 4)
+        assert_eq(counts(room), (2, 4, 7))
+
+
+@test()
+def test_insufficient_request_can_succeed_unchanged_after_restock() -> None:
+    room = Stockroom({"a": 1, "b": 0, "c": 5})
+    before = counts(room)
+    with assert_raises(ValueError):
+        room.move("order", "a", "b", 3)
+    assert_eq(counts(room), before)
+
+    assert_eq(room.move("restock", "c", "a", 2), 3)
+    assert_eq(counts(room), (3, 0, 3))
+    assert_eq(room.move("order", "a", "b", 3), 3)
+    assert_eq(counts(room), (0, 3, 3))

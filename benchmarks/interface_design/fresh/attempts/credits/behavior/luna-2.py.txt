@@ -1,0 +1,65 @@
+import asyncio
+
+from snektest import assert_eq, assert_raises, assert_true, test
+
+from probe import assert_blocked
+from subject import Credits
+
+
+@test()
+async def test_add_and_spend_debits_full_amount() -> None:
+    credits = Credits()
+    credits.add(7)
+
+    remaining = await credits.spend(4)
+    assert_eq(remaining, 3)
+    assert_eq(await credits.spend(3), 0)
+
+
+@test()
+async def test_waiting_spend_wakes_and_deducts_atomically() -> None:
+    credits = Credits()
+    first_checked = asyncio.Event()
+    second_checked = asyncio.Event()
+
+    async with assert_blocked(
+        credits.spend(4, checked=first_checked.set), until=first_checked
+    ) as first:
+        async with assert_blocked(
+            credits.spend(3, checked=second_checked.set), until=second_checked
+        ) as second:
+            credits.add(3)
+            first_checked.clear()
+            second_checked.clear()
+            await first.still_blocked(until=first_checked)
+            assert_eq(await second.completes(), 0)
+            credits.add(4)
+            assert_eq(await first.completes(), 0)
+
+
+@test()
+async def test_cancellation_has_no_financial_effect_and_can_retry() -> None:
+    credits = Credits()
+    checked = asyncio.Event()
+
+    async with assert_blocked(
+        credits.spend(5, checked=checked.set), until=checked
+    ) as waiting:
+        await waiting.cancel()
+
+    credits.add(5)
+    assert_eq(await credits.spend(5), 0)
+
+
+@test()
+async def test_amounts_must_be_positive() -> None:
+    credits = Credits()
+
+    with assert_raises(ValueError):
+        credits.add(0)
+    with assert_raises(ValueError):
+        credits.add(-1)
+    with assert_raises(ValueError):
+        await credits.spend(0)
+    with assert_raises(ValueError):
+        await credits.spend(-2)

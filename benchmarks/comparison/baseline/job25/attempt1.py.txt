@@ -1,0 +1,130 @@
+import asyncio
+from collections.abc import Generator
+
+from snektest import assert_raises, cases, fixture, test
+from subject import Updates
+
+
+@fixture
+def feed() -> Generator[Updates]:
+    yield Updates()
+
+
+@test
+async def test_revisions_are_per_topic_and_reads_do_not_consume() -> None:
+    updates = feed()
+    assert updates.publish("news", "first") == 1
+    assert updates.publish("weather", "sunny") == 1
+    assert updates.publish("news", "") == 2
+    assert updates.publish("news", "") == 3
+
+    async with asyncio.timeout(2):
+        assert await updates.read("news", 0) == (3, "")
+        assert await updates.read("news", 2) == (3, "")
+        assert await updates.read("weather", 0) == (1, "sunny")
+        assert updates.publish("weather", "rain") == 2
+        assert await updates.read("news", 0) == (3, "")
+        assert await updates.read("weather", 1) == (2, "rain")
+
+
+@cases
+async def test_read_waits_until_revision_strictly_exceeds_cursor(cursor: int) -> None:
+    updates = feed()
+    for _ in range(cursor):
+        updates.publish("other", "not the requested topic")
+    checked = asyncio.Event()
+
+    async with asyncio.timeout(2), asyncio.TaskGroup() as group:
+        reader = group.create_task(updates.read("wanted", cursor, checked=checked.set))
+        await checked.wait()
+        assert not reader.done()
+
+        for revision in range(1, cursor + 1):
+            checked.clear()
+            assert updates.publish("wanted", "still too old") == revision
+            await checked.wait()
+            assert not reader.done()
+
+        assert updates.publish("wanted", "new enough") == cursor + 1
+        assert await reader == (cursor + 1, "new enough")
+
+
+test_read_waits_until_revision_strictly_exceeds_cursor.case("missing-topic", 0)
+test_read_waits_until_revision_strictly_exceeds_cursor.case("future-cursor", 3)
+
+
+@test
+async def test_unrelated_publish_wakes_all_and_burst_delivers_latest() -> None:
+    updates = feed()
+    assert updates.publish("wanted", "already seen") == 1
+    first_check = asyncio.Event()
+    second_check = asyncio.Event()
+
+    async with asyncio.timeout(2), asyncio.TaskGroup() as group:
+        first = group.create_task(updates.read("wanted", 1, checked=first_check.set))
+        second = group.create_task(updates.read("wanted", 1, checked=second_check.set))
+        await first_check.wait()
+        await second_check.wait()
+        assert not first.done()
+        assert not second.done()
+
+        first_check.clear()
+        second_check.clear()
+        assert updates.publish("unrelated", "wake both") == 1
+        await first_check.wait()
+        await second_check.wait()
+        assert not first.done()
+        assert not second.done()
+
+        first_check.clear()
+        second_check.clear()
+        assert updates.publish("wanted", "intermediate") == 2
+        assert updates.publish("wanted", "latest") == 3
+        assert await first == (3, "latest")
+        assert await second == (3, "latest")
+        assert first_check.is_set()
+        assert second_check.is_set()
+
+
+@test
+async def test_checked_runs_in_reader_before_eligibility_check() -> None:
+    updates = feed()
+    assert updates.publish("topic", "previous") == 1
+    reading_task = asyncio.current_task()
+    in_reader: list[bool] = []
+
+    def checked() -> None:
+        in_reader.append(asyncio.current_task() is reading_task)
+        updates.publish("topic", "published by callback")
+
+    async with asyncio.timeout(2):
+        assert await updates.read("topic", 0, checked=checked) == (2, "published by callback")
+    assert in_reader == [True]
+
+
+@test
+async def test_cancelling_a_pending_reader_leaves_other_reads_intact() -> None:
+    updates = feed()
+    assert updates.publish("topic", "first") == 1
+    cancelled_check = asyncio.Event()
+    survivor_check = asyncio.Event()
+
+    async with asyncio.timeout(2), asyncio.TaskGroup() as group:
+        cancelled = group.create_task(updates.read("topic", 1, checked=cancelled_check.set))
+        survivor = group.create_task(updates.read("topic", 1, checked=survivor_check.set))
+        await cancelled_check.wait()
+        await survivor_check.wait()
+        assert not cancelled.done()
+        assert not survivor.done()
+
+        cancelled.cancel()
+        with assert_raises(asyncio.CancelledError) as caught:
+            await cancelled
+        assert type(caught.exception) is asyncio.CancelledError
+        assert cancelled.cancelled()
+        assert not survivor.done()
+        assert await updates.read("topic", 0) == (1, "first")
+
+        assert updates.publish("topic", "second") == 2
+        assert await survivor == (2, "second")
+        assert await updates.read("topic", 1) == (2, "second")

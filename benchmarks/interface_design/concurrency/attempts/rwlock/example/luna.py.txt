@@ -1,0 +1,68 @@
+import asyncio
+
+from snektest import assert_eq, assert_false, test
+from subject import RWLock
+
+
+@test()
+async def test_writer_waits_for_every_reader() -> None:
+    lock = RWLock()
+    async with asyncio.timeout(2):
+        await lock.read()
+        await lock.read()
+        async with asyncio.TaskGroup() as group:
+            lock.write_checked.clear()
+            writer = group.create_task(lock.write())
+            await lock.write_checked.wait()
+            assert_false(writer.done())
+
+            await lock.release_read()
+            lock.write_checked.clear()
+            await lock.write_checked.wait()
+            assert_false(writer.done())
+
+            await lock.release_read()
+            await writer
+            await lock.release_write()
+
+
+@test()
+async def test_reader_waits_for_writer() -> None:
+    lock = RWLock()
+    async with asyncio.timeout(2):
+        await lock.write()
+        async with asyncio.TaskGroup() as group:
+            lock.read_checked.clear()
+            reader = group.create_task(lock.read())
+            await lock.read_checked.wait()
+            assert_false(reader.done())
+
+            await lock.release_write()
+            await reader
+            await lock.release_read()
+
+
+@test()
+async def test_cancelled_waiting_writer_does_not_block_later_writer() -> None:
+    lock = RWLock()
+    async with asyncio.timeout(2):
+        await lock.read()
+        async with asyncio.TaskGroup() as group:
+            lock.write_checked.clear()
+            cancelled_writer = group.create_task(lock.write())
+            await lock.write_checked.wait()
+            assert_false(cancelled_writer.done())
+            cancelled_writer.cancel()
+            try:
+                await cancelled_writer
+            except asyncio.CancelledError:
+                pass
+            else:
+                raise RuntimeError("cancelled writer did not propagate cancellation")
+
+            await lock.release_read()
+            lock.write_checked.clear()
+            next_writer = group.create_task(lock.write())
+            await lock.write_checked.wait()
+            await next_writer
+            await lock.release_write()

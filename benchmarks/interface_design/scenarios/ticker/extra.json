@@ -1,0 +1,6 @@
+{
+  "delayed": [
+    "                raise\n        self._credit -= 1",
+    "                self._refund = True\n                raise\n        if getattr(self, \"_refund\", False):\n            _hit()\n            self._credit += 1\n            self._refund = False\n        self._credit -= 1"
+  ]
+}

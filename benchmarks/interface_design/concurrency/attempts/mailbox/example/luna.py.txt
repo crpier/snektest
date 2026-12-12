@@ -1,0 +1,50 @@
+import asyncio
+
+from snektest import assert_eq, assert_false, assert_true, test
+
+from subject import Mailbox
+
+
+@test()
+async def test_put_waits_when_single_slot_is_full() -> None:
+    mailbox = Mailbox()
+    await mailbox.put("first")
+
+    async with asyncio.timeout(1), asyncio.TaskGroup() as group:
+        mailbox.attempted.clear()
+        contender = group.create_task(mailbox.put("second"))
+        await mailbox.attempted.wait()
+        assert_false(contender.done())
+
+        assert_eq(await mailbox.take(), "first")
+        await contender
+        assert_true(contender.done())
+        assert_eq(await mailbox.take(), "second")
+
+
+@test()
+async def test_cancelled_put_does_not_create_a_slot_or_publish() -> None:
+    mailbox = Mailbox()
+    await mailbox.put("held")
+
+    async with asyncio.timeout(1), asyncio.TaskGroup() as group:
+        mailbox.attempted.clear()
+        abandoned = group.create_task(mailbox.put("abandoned"))
+        await mailbox.attempted.wait()
+        assert_false(abandoned.done())
+        abandoned.cancel()
+        try:
+            await abandoned
+        except asyncio.CancelledError:
+            pass
+        else:
+            raise AssertionError("cancelled put did not propagate cancellation")
+
+        mailbox.attempted.clear()
+        replacement = group.create_task(mailbox.put("replacement"))
+        await mailbox.attempted.wait()
+        assert_false(replacement.done())
+        assert_eq(await mailbox.take(), "held")
+        await replacement
+        assert_true(replacement.done())
+        assert_eq(await mailbox.take(), "replacement")

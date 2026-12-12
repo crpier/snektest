@@ -1,0 +1,108 @@
+import asyncio
+
+from probe import assert_blocked
+from snektest import assert_eq, assert_false, assert_true, test
+
+from subject import Cache
+
+
+@test()
+async def test_same_key_calls_share_work_and_cache_success() -> None:
+    cache = Cache()
+    started = asyncio.Event()
+    release = asyncio.Event()
+    leader_calls = 0
+    follower_calls = 0
+    value = "shared result"
+
+    async def leader_compute() -> str:
+        nonlocal leader_calls
+        leader_calls += 1
+        started.set()
+        await asyncio.wait_for(release.wait(), timeout=1.0)
+        return value
+
+    async def forbidden_compute() -> str:
+        nonlocal follower_calls
+        follower_calls += 1
+        return "unexpected"
+
+    leader = asyncio.create_task(cache.get("item", leader_compute))
+    try:
+        await asyncio.wait_for(started.wait(), timeout=1.0)
+        cache.attempted.clear()
+        async with assert_blocked(
+            cache.get("item", forbidden_compute), until=cache.attempted
+        ) as follower:
+            assert_eq(follower_calls, 0)
+            release.set()
+            assert_eq(await follower.completes(), value)
+        assert_eq(await asyncio.wait_for(leader, timeout=1.0), value)
+        assert_eq(leader_calls, 1)
+        assert_eq(follower_calls, 0)
+        assert_eq(await cache.get("item", forbidden_compute), value)
+        assert_eq(follower_calls, 0)
+    finally:
+        if not leader.done():
+            leader.cancel()
+        await asyncio.gather(leader, return_exceptions=True)
+
+
+@test()
+async def test_cancelled_follower_does_not_cancel_leader_or_new_follower() -> None:
+    cache = Cache()
+    started = asyncio.Event()
+    release = asyncio.Event()
+    leader_calls = 0
+    abandoned_calls = 0
+    replacement_calls = 0
+    value = "eventual value"
+
+    async def leader_compute() -> str:
+        nonlocal leader_calls
+        leader_calls += 1
+        started.set()
+        await asyncio.wait_for(release.wait(), timeout=1.0)
+        return value
+
+    async def abandoned_compute() -> str:
+        nonlocal abandoned_calls
+        abandoned_calls += 1
+        return "wrong abandoned value"
+
+    async def replacement_compute() -> str:
+        nonlocal replacement_calls
+        replacement_calls += 1
+        return "wrong replacement value"
+
+    leader = asyncio.create_task(cache.get("key", leader_compute))
+    try:
+        await asyncio.wait_for(started.wait(), timeout=1.0)
+        cache.attempted.clear()
+        async with assert_blocked(
+            cache.get("key", abandoned_compute), until=cache.attempted
+        ) as abandoned:
+            await abandoned.cancel()
+        assert_true(not leader.done())
+
+        cache.attempted.clear()
+        async with assert_blocked(
+            cache.get("key", replacement_compute), until=cache.attempted
+        ) as replacement:
+            assert_eq(abandoned_calls, 0)
+            assert_eq(replacement_calls, 0)
+            release.set()
+            assert_eq(await replacement.completes(), value)
+
+        assert_eq(await asyncio.wait_for(leader, timeout=1.0), value)
+        assert_eq(leader_calls, 1)
+        assert_eq(abandoned_calls, 0)
+        assert_eq(replacement_calls, 0)
+        assert_eq(await cache.get("key", replacement_compute), value)
+        assert_false(leader.cancelled())
+        assert_true(started.is_set())
+        assert_eq(replacement_calls, 0)
+    finally:
+        if not leader.done():
+            leader.cancel()
+        await asyncio.gather(leader, return_exceptions=True)

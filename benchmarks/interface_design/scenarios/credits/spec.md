@@ -1,0 +1,3 @@
+Write a regression suite for subject.Credits, a shared prepaid account used by concurrent jobs. Integer units, initially zero. add(units) credits the account. spend(units) waits until it can atomically deduct the full cost and returns the remaining balance at that instant. Balances never go negative. Jobs may overtake each other; no fairness guarantee. Cancellation of a waiting job propagates and has no financial effect. Amounts must be positive (ValueError otherwise).
+
+Optional instrumentation: spend(..., checked=callback) invokes a non-raising synchronous callback in the spending task immediately before every balance check. Every successful add wakes all waiting jobs to recheck. Calls can coalesce before the loop resumes.

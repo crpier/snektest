@@ -1,0 +1,39 @@
+"""Checkpoint-based behavior assertions for asyncio operations."""
+
+lazy import asyncio
+lazy from collections.abc import AsyncGenerator, Coroutine
+lazy from contextlib import asynccontextmanager
+lazy from typing import Never
+
+lazy from _managed import ManagedTask, manage
+
+__all__ = ["assert_blocked"]
+
+
+class _Pending[T]:
+    def __init__(self, operation: ManagedTask[T]) -> None:
+        self._operation = operation
+
+    async def still_blocked(self, *, until: asyncio.Event) -> None:
+        """Check again after the caller arranged a fresh checkpoint."""
+        await self._operation.wait_for(until)
+        self._operation.assert_pending()
+
+    async def completes(self) -> T:
+        """Wait for the operation to complete after the caller releases it."""
+        return await self._operation.result()
+
+    async def cancel(self) -> None:
+        """Request cancellation and assert that the operation propagates it."""
+        await self._operation.cancel()
+
+
+@asynccontextmanager
+async def assert_blocked[T](
+    coro: Coroutine[object, Never, T], *, until: asyncio.Event, timeout: float = 1.0
+) -> AsyncGenerator[_Pending[T]]:
+    """Wait for a checkpoint and verify the operation is still pending there."""
+    async with manage(coro, timeout) as operation:
+        await operation.wait_for(until)
+        operation.assert_pending()
+        yield _Pending(operation)

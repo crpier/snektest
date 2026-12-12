@@ -1,0 +1,13 @@
+{
+  "job": [
+    "catalog",
+    "terra",
+    "native"
+  ],
+  "checks": [
+    {
+      "source": "from snektest import assert_raises, test\n\nfrom subject import Catalog, Item\n\n\n@test()\ndef test_find_normalizes_and_preserves_identity() -> None:\n    catalog = Catalog()\n    item = Item(sku=\"  aB-12  \", cents=101, labels=(\"sale\", \"fresh\"))\n    catalog.add(item)\n    found = catalog.find(\"  Ab-12 \\t\")\n    assert found is not None\n    assert found is item\n    assert found.sku == \"  aB-12  \"\n    assert found.cents == 101\n    assert \"sale\" in found.labels\n    assert catalog.find(\"missing\") is None\n\n\n@test()\ndef test_quote_known_and_unknown() -> None:\n    catalog = Catalog()\n    catalog.add(Item(sku=\"ABC\", cents=101, labels=(\"sale\",)))\n    total = catalog.quote(\" abc \", 1)\n    assert type(total) is int\n    assert isinstance(total, int)\n    assert total == 101\n    assert total + 1 == 102\n    missing = catalog.quote(\"missing\", 2)\n    assert type(missing) is str\n    assert isinstance(missing, str)\n    assert missing == \"unavailable\"\n\n\n@test()\ndef test_discount_boundary_and_non_sale() -> None:\n    catalog = Catalog()\n    catalog.add(Item(sku=\"sale\", cents=101, labels=(\"sale\",)))\n    catalog.add(Item(sku=\"regular\", cents=101, labels=(\"fresh\",)))\n    assert catalog.quote(\"sale\", 2) == 202\n    assert catalog.quote(\"sale\", 3) == 272\n    assert catalog.quote(\"sale\", 4) == 363\n    assert catalog.quote(\"regular\", 3) == 303\n\n\n@test()\ndef test_zero_quantity_rejected() -> None:\n    catalog = Catalog()\n    with assert_raises(ValueError) as caught:\n        catalog.quote(\"missing\", 0)\n    assert str(caught.exception) == \"invalid quantity: 0\"\n",
+      "exit": "0 0"
+    }
+  ]
+}

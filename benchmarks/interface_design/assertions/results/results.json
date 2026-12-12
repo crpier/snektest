@@ -1,0 +1,602 @@
+[
+  {
+    "job": 0,
+    "arm": "native",
+    "task": "catalog",
+    "model": "sol",
+    "first": true,
+    "valid": true,
+    "tokens": 407,
+    "cases": 5,
+    "faults": {
+      "lookup": "test_solution.py::test_find_normalizes_sku_and_returns_original_item",
+      "identity": "test_solution.py::test_find_normalizes_sku_and_returns_original_item",
+      "missing": "test_solution.py::test_quote_unknown_sku_is_unavailable",
+      "boundary": "test_solution.py::test_quote_sale_threshold_and_rounding",
+      "rounding": "test_solution.py::test_quote_sale_threshold_and_rounding",
+      "regular": "test_solution.py::test_quote_without_sale_label_is_full_price",
+      "quantity": "test_solution.py::test_quote_rejects_zero_quantity"
+    },
+    "detected": 7
+  },
+  {
+    "job": 0,
+    "arm": "plain",
+    "task": "catalog",
+    "model": "sol",
+    "first": true,
+    "valid": true,
+    "tokens": 407,
+    "cases": 5,
+    "faults": {
+      "lookup": "test_solution.py::test_find_normalizes_sku_and_returns_original_item",
+      "identity": "test_solution.py::test_find_normalizes_sku_and_returns_original_item",
+      "missing": "test_solution.py::test_quote_unknown_sku_is_unavailable",
+      "boundary": "test_solution.py::test_quote_sale_threshold_and_rounding",
+      "rounding": "test_solution.py::test_quote_sale_threshold_and_rounding",
+      "regular": "test_solution.py::test_quote_without_sale_label_is_full_price",
+      "quantity": "test_solution.py::test_quote_rejects_zero_quantity"
+    },
+    "detected": 7
+  },
+  {
+    "job": 1,
+    "arm": "mixed",
+    "task": "catalog",
+    "model": "sol",
+    "first": true,
+    "valid": true,
+    "tokens": 426,
+    "cases": 5,
+    "faults": {
+      "lookup": "test_solution.py::test_find_normalizes_keys_and_returns_original_item",
+      "identity": "test_solution.py::test_find_normalizes_keys_and_returns_original_item",
+      "missing": "test_solution.py::test_quote_unknown_sku_is_unavailable",
+      "boundary": "test_solution.py::test_quote_uses_whole_order_discount_at_three_sale_units",
+      "rounding": "test_solution.py::test_quote_uses_whole_order_discount_at_three_sale_units",
+      "regular": "test_solution.py::test_quote_does_not_discount_non_sale_items",
+      "quantity": "test_solution.py::test_quote_rejects_zero_quantity"
+    },
+    "detected": 7
+  },
+  {
+    "job": 2,
+    "arm": "helpers",
+    "task": "catalog",
+    "model": "sol",
+    "first": true,
+    "valid": true,
+    "tokens": 402,
+    "cases": 4,
+    "faults": {
+      "lookup": "test_solution.py::test_find_normalizes_sku_and_preserves_item_identity",
+      "identity": "test_solution.py::test_find_normalizes_sku_and_preserves_item_identity",
+      "missing": "test_solution.py::test_non_sale_and_unavailable_quotes",
+      "boundary": "test_solution.py::test_sale_quote_starts_at_three_and_rounds_down",
+      "rounding": "test_solution.py::test_sale_quote_starts_at_three_and_rounds_down",
+      "regular": "test_solution.py::test_non_sale_and_unavailable_quotes",
+      "quantity": "test_solution.py::test_zero_quantity_raises_with_exact_message"
+    },
+    "detected": 7
+  },
+  {
+    "job": 3,
+    "arm": "fluent",
+    "task": "catalog",
+    "model": "sol",
+    "first": true,
+    "valid": true,
+    "tokens": 446,
+    "cases": 4,
+    "faults": {
+      "lookup": "test_solution.py::test_find_normalizes_sku_without_changing_the_item",
+      "identity": "test_solution.py::test_find_normalizes_sku_without_changing_the_item",
+      "missing": "test_solution.py::test_quote_returns_an_integer_for_stock_and_a_string_for_missing_stock",
+      "boundary": "test_solution.py::test_quote_discounts_the_whole_sale_order_starting_at_three_units",
+      "rounding": "test_solution.py::test_quote_discounts_the_whole_sale_order_starting_at_three_units",
+      "regular": "test_solution.py::test_quote_discounts_the_whole_sale_order_starting_at_three_units",
+      "quantity": "test_solution.py::test_quote_rejects_zero_quantity"
+    },
+    "detected": 7
+  },
+  {
+    "job": 4,
+    "arm": "fluent",
+    "task": "catalog",
+    "model": "luna",
+    "first": true,
+    "valid": true,
+    "tokens": 376,
+    "cases": 4,
+    "faults": {
+      "lookup": "test_solution.py::test_find_normalizes_key_and_returns_same_item",
+      "identity": "test_solution.py::test_find_normalizes_key_and_returns_same_item",
+      "missing": "test_solution.py::test_quote_known_and_unknown_items",
+      "boundary": "test_solution.py::test_sale_discount_boundary_and_rounding",
+      "rounding": "test_solution.py::test_sale_discount_boundary_and_rounding",
+      "regular": "test_solution.py::test_sale_discount_boundary_and_rounding",
+      "quantity": "test_solution.py::test_zero_quantity_error_text"
+    },
+    "detected": 7
+  },
+  {
+    "job": 5,
+    "arm": "mixed",
+    "task": "catalog",
+    "model": "luna",
+    "first": true,
+    "valid": true,
+    "tokens": 376,
+    "cases": 5,
+    "faults": {
+      "lookup": "test_solution.py::test_find_normalizes_key_and_returns_same_item",
+      "identity": "test_solution.py::test_find_normalizes_key_and_returns_same_item",
+      "missing": "test_solution.py::test_quote_regular_and_unknown_items",
+      "boundary": "test_solution.py::test_sale_discount_boundary_and_flooring",
+      "rounding": "test_solution.py::test_sale_discount_boundary_and_flooring",
+      "regular": "test_solution.py::test_sale_discount_boundary_and_flooring",
+      "quantity": "test_solution.py::test_invalid_quantity_raises_value_error_with_exact_message"
+    },
+    "detected": 7
+  },
+  {
+    "job": 6,
+    "arm": "native",
+    "task": "catalog",
+    "model": "luna",
+    "first": true,
+    "valid": true,
+    "tokens": 389,
+    "cases": 6,
+    "faults": {
+      "lookup": "test_solution.py::test_add_and_find_normalizes_lookup_and_returns_same_item",
+      "identity": "test_solution.py::test_add_and_find_normalizes_lookup_and_returns_same_item",
+      "missing": "test_solution.py::test_quote_returns_integer_for_known_item_and_string_when_unavailable",
+      "boundary": "test_solution.py::test_sale_discount_boundary_and_floor_rounding",
+      "rounding": "test_solution.py::test_sale_discount_boundary_and_floor_rounding",
+      "regular": "test_solution.py::test_non_sale_item_is_never_discounted",
+      "quantity": "test_solution.py::test_invalid_quantity_raises_value_error_with_exact_message"
+    },
+    "detected": 7
+  },
+  {
+    "job": 6,
+    "arm": "plain",
+    "task": "catalog",
+    "model": "luna",
+    "first": true,
+    "valid": true,
+    "tokens": 389,
+    "cases": 6,
+    "faults": {
+      "lookup": "test_solution.py::test_add_and_find_normalizes_lookup_and_returns_same_item",
+      "identity": "test_solution.py::test_add_and_find_normalizes_lookup_and_returns_same_item",
+      "missing": "test_solution.py::test_quote_returns_integer_for_known_item_and_string_when_unavailable",
+      "boundary": "test_solution.py::test_sale_discount_boundary_and_floor_rounding",
+      "rounding": "test_solution.py::test_sale_discount_boundary_and_floor_rounding",
+      "regular": "test_solution.py::test_non_sale_item_is_never_discounted",
+      "quantity": "test_solution.py::test_invalid_quantity_raises_value_error_with_exact_message"
+    },
+    "detected": 7
+  },
+  {
+    "job": 7,
+    "arm": "helpers",
+    "task": "catalog",
+    "model": "luna",
+    "first": true,
+    "valid": true,
+    "tokens": 362,
+    "cases": 4,
+    "faults": {
+      "lookup": "test_solution.py::test_find_normalizes_key_and_returns_original_item",
+      "identity": "test_solution.py::test_find_normalizes_key_and_returns_original_item",
+      "missing": "test_solution.py::test_quote_known_and_unknown_items",
+      "boundary": "test_solution.py::test_sale_discount_boundary_and_flooring",
+      "rounding": "test_solution.py::test_sale_discount_boundary_and_flooring",
+      "regular": "test_solution.py::test_sale_discount_boundary_and_flooring",
+      "quantity": "test_solution.py::test_zero_quantity_has_exact_error"
+    },
+    "detected": 7
+  },
+  {
+    "job": 8,
+    "arm": "mixed",
+    "task": "queue",
+    "model": "luna",
+    "first": true,
+    "valid": true,
+    "tokens": 537,
+    "cases": 4,
+    "faults": {
+      "error": "test_solution.py::test_empty_put_does_not_consume_number",
+      "counter": "test_solution.py::test_empty_put_does_not_consume_number",
+      "bool": "test_solution.py::test_put_binary_and_sequential_receipts",
+      "fifo": "test_solution.py::test_take_returns_oldest_then_none",
+      "retry": "test_solution.py::test_retry_appends_to_tail_and_snapshot_is_independent",
+      "binary": "test_solution.py::test_retry_appends_to_tail_and_snapshot_is_independent",
+      "snapshot": "test_solution.py::test_retry_appends_to_tail_and_snapshot_is_independent"
+    },
+    "detected": 7
+  },
+  {
+    "job": 9,
+    "arm": "helpers",
+    "task": "queue",
+    "model": "luna",
+    "first": true,
+    "valid": true,
+    "tokens": 825,
+    "cases": 5,
+    "faults": {
+      "error": "test_solution.py::test_empty_put_preserves_sequence_and_body_identity",
+      "counter": "test_solution.py::test_empty_put_preserves_sequence_and_body_identity",
+      "bool": "test_solution.py::test_empty_put_preserves_sequence_and_body_identity",
+      "fifo": "test_solution.py::test_take_empty_then_fifo_with_binary_documents",
+      "retry": "test_solution.py::test_retry_appends_and_pending_is_independent_snapshot",
+      "binary": "test_solution.py::test_retry_appends_and_pending_is_independent_snapshot",
+      "snapshot": "test_solution.py::test_retry_appends_and_pending_is_independent_snapshot"
+    },
+    "detected": 7
+  },
+  {
+    "job": 10,
+    "arm": "native",
+    "task": "queue",
+    "model": "luna",
+    "first": true,
+    "valid": true,
+    "tokens": 489,
+    "cases": 4,
+    "faults": {
+      "error": "test_solution.py::test_empty_put_does_not_consume_a_receipt_number",
+      "counter": "test_solution.py::test_empty_put_does_not_consume_a_receipt_number",
+      "bool": "test_solution.py::test_put_returns_sequential_receipts_with_exact_fields",
+      "fifo": "test_solution.py::test_take_drains_in_fifo_order_then_returns_none",
+      "retry": "test_solution.py::test_retry_appends_exact_retry_receipt_and_pending_is_a_snapshot",
+      "binary": "test_solution.py::test_retry_appends_exact_retry_receipt_and_pending_is_a_snapshot",
+      "snapshot": "test_solution.py::test_retry_appends_exact_retry_receipt_and_pending_is_a_snapshot"
+    },
+    "detected": 7
+  },
+  {
+    "job": 10,
+    "arm": "plain",
+    "task": "queue",
+    "model": "luna",
+    "first": true,
+    "valid": true,
+    "tokens": 489,
+    "cases": 4,
+    "faults": {
+      "error": "test_solution.py::test_empty_put_does_not_consume_a_receipt_number",
+      "counter": "test_solution.py::test_empty_put_does_not_consume_a_receipt_number",
+      "bool": "test_solution.py::test_put_returns_sequential_receipts_with_exact_fields",
+      "fifo": "test_solution.py::test_take_drains_in_fifo_order_then_returns_none",
+      "retry": "test_solution.py::test_retry_appends_exact_retry_receipt_and_pending_is_a_snapshot",
+      "binary": "test_solution.py::test_retry_appends_exact_retry_receipt_and_pending_is_a_snapshot",
+      "snapshot": "test_solution.py::test_retry_appends_exact_retry_receipt_and_pending_is_a_snapshot"
+    },
+    "detected": 7
+  },
+  {
+    "job": 11,
+    "arm": "fluent",
+    "task": "queue",
+    "model": "luna",
+    "first": true,
+    "valid": true,
+    "tokens": 573,
+    "cases": 4,
+    "faults": {
+      "error": "test_solution.py::test_empty_put_does_not_consume_a_receipt_number",
+      "counter": "test_solution.py::test_empty_put_does_not_consume_a_receipt_number",
+      "bool": "test_solution.py::test_put_returns_sequential_receipts_with_binary_bodies",
+      "fifo": "test_solution.py::test_take_drains_in_order_then_returns_none",
+      "retry": "test_solution.py::test_retry_appends_to_tail_and_pending_is_an_independent_snapshot",
+      "binary": "test_solution.py::test_retry_appends_to_tail_and_pending_is_an_independent_snapshot",
+      "snapshot": "test_solution.py::test_retry_appends_to_tail_and_pending_is_an_independent_snapshot"
+    },
+    "detected": 7
+  },
+  {
+    "job": 12,
+    "arm": "fluent",
+    "task": "queue",
+    "model": "sol",
+    "first": true,
+    "valid": true,
+    "tokens": 446,
+    "cases": 2,
+    "faults": {
+      "error": "test_solution.py::test_put_numbers_valid_documents_without_counting_empty_input",
+      "counter": "test_solution.py::test_put_numbers_valid_documents_without_counting_empty_input",
+      "bool": "test_solution.py::test_put_numbers_valid_documents_without_counting_empty_input",
+      "fifo": "test_solution.py::test_retry_joins_tail_and_pending_is_a_detached_snapshot",
+      "retry": "test_solution.py::test_retry_joins_tail_and_pending_is_a_detached_snapshot",
+      "binary": "test_solution.py::test_retry_joins_tail_and_pending_is_a_detached_snapshot",
+      "snapshot": "test_solution.py::test_retry_joins_tail_and_pending_is_a_detached_snapshot"
+    },
+    "detected": 7
+  },
+  {
+    "job": 13,
+    "arm": "helpers",
+    "task": "queue",
+    "model": "sol",
+    "first": true,
+    "valid": true,
+    "tokens": 559,
+    "cases": 2,
+    "faults": {
+      "error": "test_solution.py::test_empty_document_does_not_consume_a_number",
+      "counter": "test_solution.py::test_empty_document_does_not_consume_a_number",
+      "bool": "test_solution.py::test_empty_document_does_not_consume_a_number",
+      "fifo": "test_solution.py::test_empty_document_does_not_consume_a_number",
+      "retry": "test_solution.py::test_retry_joins_fifo_tail_and_pending_is_a_snapshot",
+      "binary": "test_solution.py::test_retry_joins_fifo_tail_and_pending_is_a_snapshot",
+      "snapshot": "test_solution.py::test_retry_joins_fifo_tail_and_pending_is_a_snapshot"
+    },
+    "detected": 7
+  },
+  {
+    "job": 14,
+    "arm": "native",
+    "task": "queue",
+    "model": "sol",
+    "first": true,
+    "valid": true,
+    "tokens": 394,
+    "cases": 2,
+    "faults": {
+      "error": "test_solution.py::test_empty_document_does_not_consume_a_number",
+      "counter": "test_solution.py::test_empty_document_does_not_consume_a_number",
+      "bool": "test_solution.py::test_fifo_retry_and_detached_pending_snapshot",
+      "fifo": "test_solution.py::test_fifo_retry_and_detached_pending_snapshot",
+      "retry": "test_solution.py::test_fifo_retry_and_detached_pending_snapshot",
+      "binary": "test_solution.py::test_fifo_retry_and_detached_pending_snapshot",
+      "snapshot": "test_solution.py::test_fifo_retry_and_detached_pending_snapshot"
+    },
+    "detected": 7
+  },
+  {
+    "job": 14,
+    "arm": "plain",
+    "task": "queue",
+    "model": "sol",
+    "first": true,
+    "valid": true,
+    "tokens": 394,
+    "cases": 2,
+    "faults": {
+      "error": "test_solution.py::test_empty_document_does_not_consume_a_number",
+      "counter": "test_solution.py::test_empty_document_does_not_consume_a_number",
+      "bool": "test_solution.py::test_fifo_retry_and_detached_pending_snapshot",
+      "fifo": "test_solution.py::test_fifo_retry_and_detached_pending_snapshot",
+      "retry": "test_solution.py::test_fifo_retry_and_detached_pending_snapshot",
+      "binary": "test_solution.py::test_fifo_retry_and_detached_pending_snapshot",
+      "snapshot": "test_solution.py::test_fifo_retry_and_detached_pending_snapshot"
+    },
+    "detected": 7
+  },
+  {
+    "job": 15,
+    "arm": "mixed",
+    "task": "queue",
+    "model": "sol",
+    "first": true,
+    "valid": true,
+    "tokens": 465,
+    "cases": 2,
+    "faults": {
+      "error": "test_solution.py::test_empty_document_is_rejected_without_using_a_number",
+      "counter": "test_solution.py::test_empty_document_is_rejected_without_using_a_number",
+      "bool": "test_solution.py::test_empty_document_is_rejected_without_using_a_number",
+      "fifo": "test_solution.py::test_empty_document_is_rejected_without_using_a_number",
+      "retry": "test_solution.py::test_retry_joins_the_tail_and_pending_is_a_snapshot",
+      "binary": "test_solution.py::test_retry_joins_the_tail_and_pending_is_a_snapshot",
+      "snapshot": "test_solution.py::test_retry_joins_the_tail_and_pending_is_a_snapshot"
+    },
+    "detected": 7
+  },
+  {
+    "job": 16,
+    "arm": "native",
+    "task": "queue",
+    "model": "terra",
+    "first": true,
+    "valid": true,
+    "tokens": 405,
+    "cases": 2,
+    "faults": {
+      "error": "test_solution.py::test_empty_document_does_not_consume_number",
+      "counter": "test_solution.py::test_empty_document_does_not_consume_number",
+      "bool": "test_solution.py::test_queue_order_retry_and_snapshot",
+      "fifo": "test_solution.py::test_queue_order_retry_and_snapshot",
+      "retry": "test_solution.py::test_queue_order_retry_and_snapshot",
+      "binary": "test_solution.py::test_queue_order_retry_and_snapshot",
+      "snapshot": "test_solution.py::test_queue_order_retry_and_snapshot"
+    },
+    "detected": 7
+  },
+  {
+    "job": 16,
+    "arm": "plain",
+    "task": "queue",
+    "model": "terra",
+    "first": true,
+    "valid": true,
+    "tokens": 405,
+    "cases": 2,
+    "faults": {
+      "error": "test_solution.py::test_empty_document_does_not_consume_number",
+      "counter": "test_solution.py::test_empty_document_does_not_consume_number",
+      "bool": "test_solution.py::test_queue_order_retry_and_snapshot",
+      "fifo": "test_solution.py::test_queue_order_retry_and_snapshot",
+      "retry": "test_solution.py::test_queue_order_retry_and_snapshot",
+      "binary": "test_solution.py::test_queue_order_retry_and_snapshot",
+      "snapshot": "test_solution.py::test_queue_order_retry_and_snapshot"
+    },
+    "detected": 7
+  },
+  {
+    "job": 17,
+    "arm": "helpers",
+    "task": "queue",
+    "model": "terra",
+    "first": true,
+    "valid": true,
+    "tokens": 396,
+    "cases": 2,
+    "faults": {
+      "error": "test_solution.py::test_empty_document_does_not_consume_number",
+      "counter": "test_solution.py::test_empty_document_does_not_consume_number",
+      "bool": "test_solution.py::test_queue_order_retry_and_snapshot",
+      "fifo": "test_solution.py::test_queue_order_retry_and_snapshot",
+      "retry": "test_solution.py::test_queue_order_retry_and_snapshot",
+      "binary": "test_solution.py::test_queue_order_retry_and_snapshot",
+      "snapshot": "test_solution.py::test_queue_order_retry_and_snapshot"
+    },
+    "detected": 7
+  },
+  {
+    "job": 18,
+    "arm": "mixed",
+    "task": "queue",
+    "model": "terra",
+    "first": true,
+    "valid": true,
+    "tokens": 439,
+    "cases": 2,
+    "faults": {
+      "error": "test_solution.py::test_empty_document_does_not_consume_number",
+      "counter": "test_solution.py::test_empty_document_does_not_consume_number",
+      "bool": "test_solution.py::test_queue_order_retry_and_snapshot",
+      "fifo": "test_solution.py::test_queue_order_retry_and_snapshot",
+      "retry": "test_solution.py::test_queue_order_retry_and_snapshot",
+      "binary": "test_solution.py::test_queue_order_retry_and_snapshot",
+      "snapshot": "test_solution.py::test_queue_order_retry_and_snapshot"
+    },
+    "detected": 7
+  },
+  {
+    "job": 19,
+    "arm": "fluent",
+    "task": "queue",
+    "model": "terra",
+    "first": true,
+    "valid": true,
+    "tokens": 512,
+    "cases": 2,
+    "faults": {
+      "error": "test_solution.py::test_empty_document_does_not_consume_number",
+      "counter": "test_solution.py::test_empty_document_does_not_consume_number",
+      "bool": "test_solution.py::test_queue_order_retry_and_snapshot",
+      "fifo": "test_solution.py::test_queue_order_retry_and_snapshot",
+      "retry": "test_solution.py::test_queue_order_retry_and_snapshot",
+      "binary": "test_solution.py::test_queue_order_retry_and_snapshot",
+      "snapshot": "test_solution.py::test_queue_order_retry_and_snapshot"
+    },
+    "detected": 7
+  },
+  {
+    "job": 20,
+    "arm": "mixed",
+    "task": "catalog",
+    "model": "terra",
+    "first": true,
+    "valid": true,
+    "tokens": 340,
+    "cases": 3,
+    "faults": {
+      "lookup": "test_solution.py::test_find_normalizes_and_preserves_identity",
+      "identity": "test_solution.py::test_find_normalizes_and_preserves_identity",
+      "missing": "test_solution.py::test_quote_discount_and_controls",
+      "boundary": "test_solution.py::test_quote_discount_and_controls",
+      "rounding": "test_solution.py::test_quote_discount_and_controls",
+      "regular": "test_solution.py::test_quote_discount_and_controls",
+      "quantity": "test_solution.py::test_invalid_quantity"
+    },
+    "detected": 7
+  },
+  {
+    "job": 21,
+    "arm": "helpers",
+    "task": "catalog",
+    "model": "terra",
+    "first": true,
+    "valid": true,
+    "tokens": 385,
+    "cases": 3,
+    "faults": {
+      "lookup": "test_solution.py::test_find_and_catalog_independence",
+      "identity": "test_solution.py::test_find_and_catalog_independence",
+      "missing": "test_solution.py::test_quote_totals_and_discount",
+      "boundary": "test_solution.py::test_quote_totals_and_discount",
+      "rounding": "test_solution.py::test_quote_totals_and_discount",
+      "regular": "test_solution.py::test_quote_totals_and_discount",
+      "quantity": "test_solution.py::test_invalid_quantity"
+    },
+    "detected": 7
+  },
+  {
+    "job": 22,
+    "arm": "native",
+    "task": "catalog",
+    "model": "terra",
+    "first": true,
+    "valid": true,
+    "tokens": 343,
+    "cases": 4,
+    "faults": {
+      "lookup": "test_solution.py::test_find_normalizes_and_preserves_identity",
+      "identity": "test_solution.py::test_find_normalizes_and_preserves_identity",
+      "missing": "test_solution.py::test_quote_known_and_unknown",
+      "boundary": "test_solution.py::test_discount_boundary_and_non_sale",
+      "rounding": "test_solution.py::test_discount_boundary_and_non_sale",
+      "regular": "test_solution.py::test_discount_boundary_and_non_sale",
+      "quantity": "test_solution.py::test_zero_quantity_rejected"
+    },
+    "detected": 7
+  },
+  {
+    "job": 22,
+    "arm": "plain",
+    "task": "catalog",
+    "model": "terra",
+    "first": true,
+    "valid": true,
+    "tokens": 343,
+    "cases": 4,
+    "faults": {
+      "lookup": "test_solution.py::test_find_normalizes_and_preserves_identity",
+      "identity": "test_solution.py::test_find_normalizes_and_preserves_identity",
+      "missing": "test_solution.py::test_quote_known_and_unknown",
+      "boundary": "test_solution.py::test_discount_boundary_and_non_sale",
+      "rounding": "test_solution.py::test_discount_boundary_and_non_sale",
+      "regular": "test_solution.py::test_discount_boundary_and_non_sale",
+      "quantity": "test_solution.py::test_zero_quantity_rejected"
+    },
+    "detected": 7
+  },
+  {
+    "job": 23,
+    "arm": "fluent",
+    "task": "catalog",
+    "model": "terra",
+    "first": true,
+    "valid": true,
+    "tokens": 374,
+    "cases": 3,
+    "faults": {
+      "lookup": "test_solution.py::test_find_normalizes_and_preserves_identity",
+      "identity": "test_solution.py::test_find_normalizes_and_preserves_identity",
+      "missing": "test_solution.py::test_quote_types_discount_and_boundaries",
+      "boundary": "test_solution.py::test_quote_types_discount_and_boundaries",
+      "rounding": "test_solution.py::test_quote_types_discount_and_boundaries",
+      "regular": "test_solution.py::test_quote_types_discount_and_boundaries",
+      "quantity": "test_solution.py::test_invalid_quantity_precedes_lookup"
+    },
+    "detected": 7
+  }
+]

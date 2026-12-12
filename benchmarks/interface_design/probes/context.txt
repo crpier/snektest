@@ -1,0 +1,13 @@
+from collections.abc import Generator
+
+from context import Case, Session, fixture
+
+
+@fixture
+def local(ctx: Case) -> Generator[int]:
+    yield 1
+
+
+@fixture
+def shared(ctx: Case) -> Generator[int]:
+    yield local(ctx)

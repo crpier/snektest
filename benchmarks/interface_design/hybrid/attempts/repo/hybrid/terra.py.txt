@@ -1,0 +1,69 @@
+from collections.abc import Generator
+
+from hybrid import assert_eq, assert_is_none, assert_raises, assert_true, cases, fixture, test
+from subject import Duplicate, Store
+
+
+@fixture(scope="session")
+def shared_store() -> Generator[Store]:
+    store = Store()
+    try:
+        yield store
+    finally:
+        store.close()
+
+
+@fixture
+def store() -> Generator[Store]:
+    resource = shared_store()
+    resource.begin()
+    try:
+        yield resource
+    finally:
+        resource.rollback()
+
+
+def create_user(resource: Store, email: str) -> int:
+    return resource.create(email)
+
+
+@cases
+def test_normalized_round_trip(address: str, lookup: str) -> None:
+    resource = store()
+    assert_is_none(resource.find(address))
+    user_id = create_user(resource, address)
+    assert_true(user_id > 0)
+    assert_eq(resource.find(lookup), user_id)
+    assert_eq(resource.find(address), user_id)
+
+
+test_normalized_round_trip.case("alice", "  Alice@Example.COM  ", "alice@example.com")
+test_normalized_round_trip.case("bob", "bob@example.org", "  BOB@EXAMPLE.ORG \n")
+test_normalized_round_trip.case("carol", "\tCarol@Example.net\n", " CAROL@example.NET ")
+
+
+@test
+def test_duplicate_preserves_original_and_transaction() -> None:
+    resource = store()
+    original = create_user(resource, "Alice@Example.com")
+    with assert_raises(Duplicate) as caught:
+        create_user(resource, "  ALICE@example.COM  ")
+    assert_eq(type(caught.exception), Duplicate)
+    assert_eq(str(caught.exception), "email taken")
+    assert_eq(resource.find("alice@example.com"), original)
+    other = create_user(resource, "other@example.com")
+    assert_eq(resource.find("other@example.com"), other)
+    assert_true(other != original)
+
+
+@test
+def test_delete_only_requested_user() -> None:
+    resource = store()
+    assert_is_none(resource.find("missing@example.com"))
+    first = create_user(resource, "first@example.com")
+    second = create_user(resource, "second@example.com")
+    resource.delete(first)
+    assert_is_none(resource.find("first@example.com"))
+    assert_eq(resource.find("second@example.com"), second)
+    resource.delete(first)
+    assert_eq(resource.find("second@example.com"), second)

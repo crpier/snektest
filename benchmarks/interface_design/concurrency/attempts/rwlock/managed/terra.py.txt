@@ -1,0 +1,60 @@
+import asyncio
+
+from probe import test_task
+from snektest import assert_true, test
+from subject import RWLock
+
+
+@test()
+async def test_writer_waits_for_both_readers() -> None:
+    lock = RWLock()
+    await asyncio.wait_for(lock.read(), 1.0)
+    await asyncio.wait_for(lock.read(), 1.0)
+    lock.write_checked.clear()
+    async with test_task(lock.write()) as writer:
+        await writer.wait_for(lock.write_checked)
+        writer.assert_pending()
+        lock.write_checked.clear()
+        await asyncio.wait_for(lock.release_read(), 1.0)
+        await writer.wait_for(lock.write_checked)
+        writer.assert_pending()
+        lock.write_checked.clear()
+        await asyncio.wait_for(lock.release_read(), 1.0)
+        await writer.result()
+        assert_true(lock.write_checked.is_set())
+        await asyncio.wait_for(lock.release_write(), 1.0)
+
+
+@test()
+async def test_reader_waits_for_writer() -> None:
+    lock = RWLock()
+    await asyncio.wait_for(lock.write(), 1.0)
+    lock.read_checked.clear()
+    async with test_task(lock.read()) as reader:
+        await reader.wait_for(lock.read_checked)
+        reader.assert_pending()
+        lock.read_checked.clear()
+        await asyncio.wait_for(lock.release_write(), 1.0)
+        await reader.result()
+        assert_true(lock.read_checked.is_set())
+        await asyncio.wait_for(lock.release_read(), 1.0)
+
+
+@test()
+async def test_cancelled_writer_does_not_disrupt_reader_or_later_writer() -> None:
+    lock = RWLock()
+    await asyncio.wait_for(lock.read(), 1.0)
+    lock.write_checked.clear()
+    async with test_task(lock.write()) as abandoned:
+        await abandoned.wait_for(lock.write_checked)
+        abandoned.assert_pending()
+        await abandoned.cancel()
+    lock.write_checked.clear()
+    async with test_task(lock.write()) as writer:
+        await writer.wait_for(lock.write_checked)
+        writer.assert_pending()
+        lock.write_checked.clear()
+        await asyncio.wait_for(lock.release_read(), 1.0)
+        await writer.result()
+        assert_true(lock.write_checked.is_set())
+        await asyncio.wait_for(lock.release_write(), 1.0)

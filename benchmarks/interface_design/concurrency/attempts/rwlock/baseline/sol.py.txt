@@ -1,0 +1,128 @@
+import asyncio
+from collections.abc import AsyncGenerator, Callable, Coroutine
+from contextlib import AsyncExitStack, asynccontextmanager
+
+from snektest import assert_false, assert_raises, assert_true, test
+from subject import RWLock
+
+
+type Operation = Callable[[], Coroutine[object, object, None]]
+
+
+@asynccontextmanager
+async def _held(acquire: Operation, release: Operation) -> AsyncGenerator[None]:
+    async with asyncio.timeout(2):
+        await acquire()
+    try:
+        yield
+    finally:
+        async with asyncio.timeout(2):
+            await release()
+
+
+async def _finished(task: asyncio.Task[None]) -> None:
+    done, _ = await asyncio.wait((task,), timeout=2)
+    assert_true(task in done)
+
+
+@asynccontextmanager
+async def _contender(
+    acquire: Operation, release: Operation
+) -> AsyncGenerator[asyncio.Task[None]]:
+    task = asyncio.create_task(acquire())
+    try:
+        yield task
+    finally:
+        if not task.done():
+            task.cancel()
+        await _finished(task)
+        if not task.cancelled():
+            await task
+            async with asyncio.timeout(2):
+                await release()
+
+
+@test()
+async def test_writer_waits_for_both_readers() -> None:
+    lock = RWLock()
+    async with AsyncExitStack() as contenders, asyncio.timeout(2):
+        async with _held(lock.read, lock.release_read):
+            async with _held(lock.read, lock.release_read):
+                lock.write_checked.clear()
+                writer = await contenders.enter_async_context(
+                    _contender(lock.write, lock.release_write)
+                )
+                await lock.write_checked.wait()
+                assert_false(writer.done())
+                lock.write_checked.clear()
+
+            await lock.write_checked.wait()
+            assert_false(writer.done())
+            lock.write_checked.clear()
+
+        await lock.write_checked.wait()
+        await _finished(writer)
+        await writer
+
+
+@test()
+async def test_reader_waits_until_writer_releases() -> None:
+    lock = RWLock()
+    async with AsyncExitStack() as contenders, asyncio.timeout(2):
+        async with _held(lock.write, lock.release_write):
+            lock.read_checked.clear()
+            reader = await contenders.enter_async_context(
+                _contender(lock.read, lock.release_read)
+            )
+            await lock.read_checked.wait()
+            assert_false(reader.done())
+            lock.read_checked.clear()
+
+        await lock.read_checked.wait()
+        await _finished(reader)
+        await reader
+
+
+@test()
+async def test_second_writer_waits_until_first_writer_releases() -> None:
+    lock = RWLock()
+    async with AsyncExitStack() as contenders, asyncio.timeout(2):
+        async with _held(lock.write, lock.release_write):
+            lock.write_checked.clear()
+            writer = await contenders.enter_async_context(
+                _contender(lock.write, lock.release_write)
+            )
+            await lock.write_checked.wait()
+            assert_false(writer.done())
+            lock.write_checked.clear()
+
+        await lock.write_checked.wait()
+        await _finished(writer)
+        await writer
+
+
+@test()
+async def test_cancelled_writer_leaves_reader_and_later_writer_unaffected() -> None:
+    lock = RWLock()
+    async with AsyncExitStack() as contenders, asyncio.timeout(2):
+        async with _held(lock.read, lock.release_read):
+            lock.write_checked.clear()
+            async with _contender(lock.write, lock.release_write) as cancelled:
+                await lock.write_checked.wait()
+                assert_false(cancelled.done())
+                cancelled.cancel()
+                await _finished(cancelled)
+                with assert_raises(asyncio.CancelledError):
+                    await cancelled
+
+            lock.write_checked.clear()
+            later = await contenders.enter_async_context(
+                _contender(lock.write, lock.release_write)
+            )
+            await lock.write_checked.wait()
+            assert_false(later.done())
+            lock.write_checked.clear()
+
+        await lock.write_checked.wait()
+        await _finished(later)
+        await later

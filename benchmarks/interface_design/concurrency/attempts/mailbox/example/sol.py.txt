@@ -1,0 +1,47 @@
+import asyncio
+
+from snektest import assert_eq, assert_false, assert_raises, test
+from subject import Mailbox
+
+
+@test()
+async def test_full_mailbox_releases_waiting_producer_after_take() -> None:
+    mailbox = Mailbox()
+    async with asyncio.timeout(2), asyncio.TaskGroup() as group:
+        await mailbox.put("first")
+        mailbox.attempted.clear()
+        producer = group.create_task(mailbox.put("second"))
+        await mailbox.attempted.wait()
+        assert_false(producer.done())
+
+        assert_eq(await mailbox.take(), "first")
+        await producer
+        assert_eq(await mailbox.take(), "second")
+
+
+@test()
+async def test_cancelled_put_preserves_original_and_allows_replacement() -> None:
+    mailbox = Mailbox()
+    async with asyncio.timeout(2), asyncio.TaskGroup() as group:
+        await mailbox.put("original")
+        mailbox.attempted.clear()
+        abandoned = group.create_task(mailbox.put("abandoned"))
+        await mailbox.attempted.wait()
+        assert_false(abandoned.done())
+
+        abandoned.cancel()
+        with assert_raises(asyncio.CancelledError):
+            await abandoned
+
+        mailbox.attempted.clear()
+        replacement = group.create_task(mailbox.put("replacement"))
+        await mailbox.attempted.wait()
+        assert_false(replacement.done())
+
+        assert_eq(await mailbox.take(), "original")
+        await replacement
+        assert_eq(await mailbox.take(), "replacement")
+
+        # Any leftover publication would block this put or precede the probe.
+        await mailbox.put("probe")
+        assert_eq(await mailbox.take(), "probe")

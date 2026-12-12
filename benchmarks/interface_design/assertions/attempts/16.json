@@ -1,0 +1,13 @@
+{
+  "job": [
+    "queue",
+    "terra",
+    "native"
+  ],
+  "checks": [
+    {
+      "source": "from snektest import assert_raises, test\n\nfrom subject import Queue\n\n\n@test()\nasync def test_queue_order_retry_and_snapshot() -> None:\n    queue = Queue()\n    assert await queue.take() is None\n    first = await queue.put(b\"\\x00\\xffbinary\")\n    second = await queue.put(b\"second\")\n    assert first.number == 1\n    assert first.body == b\"\\x00\\xffbinary\"\n    assert first.retry is False\n    assert second.number == 2\n    assert second.body == b\"second\"\n    assert second.retry is False\n\n    taken = await queue.take()\n    assert taken is not None\n    assert taken.number == 1\n    assert taken.body == b\"\\x00\\xffbinary\"\n    assert taken.retry is False\n    await queue.retry(taken)\n    snapshot = queue.pending()\n    assert snapshot == [{\"number\": 2, \"retry\": False}, {\"number\": 1, \"retry\": True}]\n    assert snapshot[0][\"retry\"] is False\n    assert snapshot[1][\"retry\"] is True\n    snapshot[0][\"number\"] = 999\n    snapshot.clear()\n    assert queue.pending() == [{\"number\": 2, \"retry\": False}, {\"number\": 1, \"retry\": True}]\n\n    next_receipt = await queue.take()\n    assert next_receipt is not None\n    assert next_receipt.number == 2\n    assert next_receipt.body == b\"second\"\n    assert next_receipt.retry is False\n    retried = await queue.take()\n    assert retried is not None\n    assert retried.number == 1\n    assert retried.body == b\"\\x00\\xffbinary\"\n    assert retried.retry is True\n    assert await queue.take() is None\n    assert queue.pending() == []\n\n\n@test()\nasync def test_empty_document_does_not_consume_number() -> None:\n    queue = Queue()\n    with assert_raises(ValueError) as caught:\n        await queue.put(b\"\")\n    assert str(caught.exception) == \"empty document\"\n    assert queue.pending() == []\n    receipt = await queue.put(b\"valid\")\n    assert receipt.number == 1\n    with assert_raises(ValueError) as caught_again:\n        await queue.put(b\"\")\n    assert str(caught_again.exception) == \"empty document\"\n    next_receipt = await queue.put(b\"next\")\n    assert next_receipt.number == 2\n",
+      "exit": "0 0"
+    }
+  ]
+}

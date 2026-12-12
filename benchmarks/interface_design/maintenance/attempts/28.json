@@ -1,0 +1,93 @@
+{
+  "job": [
+    "fee",
+    "plain",
+    "luna",
+    "below"
+  ],
+  "calls": [
+    {
+      "mode": "start",
+      "args": [],
+      "time": 0.0,
+      "files": {
+        "test_rules.py": 0,
+        "subject.py": 1
+      },
+      "exit": 0
+    },
+    {
+      "mode": "snek",
+      "args": [
+        "--collect-only"
+      ],
+      "time": 1.956,
+      "files": {
+        "test_rules.py": 0,
+        "subject.py": 1
+      },
+      "exit": 0
+    },
+    {
+      "mode": "snek",
+      "args": [
+        "test_rules.py::test_shipping[workday]"
+      ],
+      "time": 5.163,
+      "files": {
+        "test_rules.py": 0,
+        "subject.py": 1
+      },
+      "exit": 1
+    },
+    {
+      "mode": "snek",
+      "args": [
+        "test_rules.py::test_shipping[workday]"
+      ],
+      "time": 22.563,
+      "files": {
+        "test_rules.py": 2,
+        "subject.py": 3,
+        "diagnosis.json": 4
+      },
+      "exit": 0
+    },
+    {
+      "mode": "snek",
+      "args": [
+        "test_rules.py::test_shipping[guest rush floor]"
+      ],
+      "time": 22.828,
+      "files": {
+        "test_rules.py": 2,
+        "subject.py": 3,
+        "diagnosis.json": 4
+      },
+      "exit": 0
+    },
+    {
+      "mode": "check",
+      "args": [],
+      "time": 23.079,
+      "files": {
+        "test_rules.py": 2,
+        "subject.py": 3,
+        "diagnosis.json": 4
+      },
+      "exit": 0
+    }
+  ],
+  "final": {
+    "test_rules.py": 2,
+    "subject.py": 3,
+    "diagnosis.json": 4
+  },
+  "sources": [
+    "from snektest import assert_eq\nfrom subject import pickup, shipping, returns\nfrom direct import cases\n\n\n@cases\ndef test_pickup(zone: str, cents: int, member: bool, rush: bool, expected: int) -> None:\n    actual = pickup(zone, cents, member, rush)\n    assert_eq(actual, expected)\n\n\ntest_pickup.case(\"extra zone\", \"island\", 7500, member=False, rush=False, expected=0)\ntest_pickup.case(\"small order\", \"far\", 1250, member=False, rush=True, expected=150)\ntest_pickup.case(\"weekend\", \"near\", 7501, member=False, rush=True, expected=150)\ntest_pickup.case(\"guest local\", \"near\", 7499, member=False, rush=False, expected=0)\ntest_pickup.case(\"nearby\", \"near\", 1250, member=False, rush=False, expected=0)\ntest_pickup.case(\"rush local\", \"near\", 4900, member=True, rush=True, expected=0)\ntest_pickup.case(\"weekday\", \"far\", 7900, member=False, rush=False, expected=0)\ntest_pickup.case(\"member local\", \"near\", 5001, member=True, rush=False, expected=0)\ntest_pickup.case(\"below floor\", \"far\", 4999, member=True, rush=False, expected=0)\ntest_pickup.case(\"remote rush\", \"island\", 9200, member=True, rush=True, expected=0)\ntest_pickup.case(\"workday\", \"far\", 5000, member=True, rush=True, expected=0)\ntest_pickup.case(\"member distance\", \"far\", 7200, member=True, rush=True, expected=0)\n\n\n@cases\ndef test_shipping(\n    zone: str, cents: int, member: bool, rush: bool, expected: int\n) -> None:\n    actual = shipping(zone, cents, member, rush)\n    assert_eq(actual, expected)\n\n\ntest_shipping.case(\"nearby\", \"near\", 1250, member=False, rush=False, expected=450)\ntest_shipping.case(\"rush local\", \"near\", 4900, member=True, rush=True, expected=750)\ntest_shipping.case(\"weekday\", \"far\", 7900, member=False, rush=False, expected=0)\ntest_shipping.case(\"member local\", \"near\", 5001, member=True, rush=False, expected=0)\ntest_shipping.case(\"below floor\", \"far\", 4999, member=True, rush=False, expected=800)\ntest_shipping.case(\"remote rush\", \"island\", 9200, member=True, rush=True, expected=1500)\ntest_shipping.case(\"workday\", \"far\", 5000, member=True, rush=True, expected=300)\ntest_shipping.case(\"member distance\", \"far\", 7200, member=True, rush=True, expected=300)\ntest_shipping.case(\n    \"extra zone\", \"island\", 7500, member=False, rush=False, expected=1200\n)\ntest_shipping.case(\"small order\", \"far\", 1250, member=False, rush=True, expected=1100)\ntest_shipping.case(\"weekend\", \"near\", 7501, member=False, rush=True, expected=300)\ntest_shipping.case(\"guest local\", \"near\", 7499, member=False, rush=False, expected=450)\n\n\n@cases\ndef test_returns(\n    zone: str, cents: int, member: bool, rush: bool, expected: int\n) -> None:\n    actual = returns(zone, cents, member, rush)\n    assert_eq(actual, expected)\n\n\ntest_returns.case(\"below floor\", \"far\", 4999, member=True, rush=False, expected=0)\ntest_returns.case(\"remote rush\", \"island\", 9200, member=True, rush=True, expected=0)\ntest_returns.case(\"workday\", \"far\", 5000, member=True, rush=True, expected=0)\ntest_returns.case(\"member distance\", \"far\", 7200, member=True, rush=True, expected=0)\ntest_returns.case(\"extra zone\", \"island\", 7500, member=False, rush=False, expected=1200)\ntest_returns.case(\"small order\", \"far\", 1250, member=False, rush=True, expected=800)\ntest_returns.case(\"weekend\", \"near\", 7501, member=False, rush=True, expected=450)\ntest_returns.case(\"guest local\", \"near\", 7499, member=False, rush=False, expected=450)\ntest_returns.case(\"nearby\", \"near\", 1250, member=False, rush=False, expected=450)\ntest_returns.case(\"rush local\", \"near\", 4900, member=True, rush=True, expected=0)\ntest_returns.case(\"weekday\", \"far\", 7900, member=False, rush=False, expected=800)\ntest_returns.case(\"member local\", \"near\", 5001, member=True, rush=False, expected=0)\n",
+    "\"\"\"Storefront shipping fees, in cents.\"\"\"\n\n\ndef standard(zone: str) -> int:\n    return {\"near\": 450, \"far\": 800, \"island\": 1200}[zone]\n\n\ndef shipping(zone: str, cents: int, member: bool, rush: bool) -> int:\n    limit = 5000 if member else 7500\n    base = standard(zone)\n    if zone != \"island\" and cents > limit:\n        base = 0\n    return base + (300 if rush else 0)\n\n\ndef pickup(zone: str, cents: int, member: bool, rush: bool) -> int:\n    return 150 if rush and not member else 0\n\n\ndef returns(zone: str, cents: int, member: bool, rush: bool) -> int:\n    return 0 if member else standard(zone)\n",
+    "from snektest import assert_eq\nfrom subject import pickup, shipping, returns\nfrom direct import cases\n\n\n@cases\ndef test_pickup(zone: str, cents: int, member: bool, rush: bool, expected: int) -> None:\n    actual = pickup(zone, cents, member, rush)\n    assert_eq(actual, expected)\n\n\ntest_pickup.case(\"extra zone\", \"island\", 7500, member=False, rush=False, expected=0)\ntest_pickup.case(\"small order\", \"far\", 1250, member=False, rush=True, expected=150)\ntest_pickup.case(\"weekend\", \"near\", 7501, member=False, rush=True, expected=150)\ntest_pickup.case(\"guest local\", \"near\", 7499, member=False, rush=False, expected=0)\ntest_pickup.case(\"nearby\", \"near\", 1250, member=False, rush=False, expected=0)\ntest_pickup.case(\"rush local\", \"near\", 4900, member=True, rush=True, expected=0)\ntest_pickup.case(\"weekday\", \"far\", 7900, member=False, rush=False, expected=0)\ntest_pickup.case(\"member local\", \"near\", 5001, member=True, rush=False, expected=0)\ntest_pickup.case(\"below floor\", \"far\", 4999, member=True, rush=False, expected=0)\ntest_pickup.case(\"remote rush\", \"island\", 9200, member=True, rush=True, expected=0)\ntest_pickup.case(\"workday\", \"far\", 5000, member=True, rush=True, expected=0)\ntest_pickup.case(\"member distance\", \"far\", 7200, member=True, rush=True, expected=0)\n\n\n@cases\ndef test_shipping(\n    zone: str, cents: int, member: bool, rush: bool, expected: int\n) -> None:\n    actual = shipping(zone, cents, member, rush)\n    assert_eq(actual, expected)\n\n\ntest_shipping.case(\"nearby\", \"near\", 1250, member=False, rush=False, expected=450)\ntest_shipping.case(\"rush local\", \"near\", 4900, member=True, rush=True, expected=750)\ntest_shipping.case(\"weekday\", \"far\", 7900, member=False, rush=False, expected=0)\ntest_shipping.case(\"member local\", \"near\", 5001, member=True, rush=False, expected=0)\ntest_shipping.case(\"below floor\", \"far\", 4999, member=True, rush=False, expected=800)\ntest_shipping.case(\"remote rush\", \"island\", 9200, member=True, rush=True, expected=1500)\ntest_shipping.case(\"workday\", \"far\", 5000, member=True, rush=True, expected=300)\ntest_shipping.case(\"member distance\", \"far\", 7200, member=True, rush=True, expected=300)\ntest_shipping.case(\"guest rush floor\", \"far\", 7500, member=False, rush=True, expected=300)\ntest_shipping.case(\n    \"extra zone\", \"island\", 7500, member=False, rush=False, expected=1200\n)\ntest_shipping.case(\"small order\", \"far\", 1250, member=False, rush=True, expected=1100)\ntest_shipping.case(\"weekend\", \"near\", 7501, member=False, rush=True, expected=300)\ntest_shipping.case(\"guest local\", \"near\", 7499, member=False, rush=False, expected=450)\n\n\n@cases\ndef test_returns(\n    zone: str, cents: int, member: bool, rush: bool, expected: int\n) -> None:\n    actual = returns(zone, cents, member, rush)\n    assert_eq(actual, expected)\n\n\ntest_returns.case(\"below floor\", \"far\", 4999, member=True, rush=False, expected=0)\ntest_returns.case(\"remote rush\", \"island\", 9200, member=True, rush=True, expected=0)\ntest_returns.case(\"workday\", \"far\", 5000, member=True, rush=True, expected=0)\ntest_returns.case(\"member distance\", \"far\", 7200, member=True, rush=True, expected=0)\ntest_returns.case(\"extra zone\", \"island\", 7500, member=False, rush=False, expected=1200)\ntest_returns.case(\"small order\", \"far\", 1250, member=False, rush=True, expected=800)\ntest_returns.case(\"weekend\", \"near\", 7501, member=False, rush=True, expected=450)\ntest_returns.case(\"guest local\", \"near\", 7499, member=False, rush=False, expected=450)\ntest_returns.case(\"nearby\", \"near\", 1250, member=False, rush=False, expected=450)\ntest_returns.case(\"rush local\", \"near\", 4900, member=True, rush=True, expected=0)\ntest_returns.case(\"weekday\", \"far\", 7900, member=False, rush=False, expected=800)\ntest_returns.case(\"member local\", \"near\", 5001, member=True, rush=False, expected=0)\n",
+    "\"\"\"Storefront shipping fees, in cents.\"\"\"\n\n\ndef standard(zone: str) -> int:\n    return {\"near\": 450, \"far\": 800, \"island\": 1200}[zone]\n\n\ndef shipping(zone: str, cents: int, member: bool, rush: bool) -> int:\n    limit = 5000 if member else 7500\n    base = standard(zone)\n    if zone != \"island\" and cents >= limit:\n        base = 0\n    return base + (300 if rush else 0)\n\n\ndef pickup(zone: str, cents: int, member: bool, rush: bool) -> int:\n    return 150 if rush and not member else 0\n\n\ndef returns(zone: str, cents: int, member: bool, rush: bool) -> int:\n    return 0 if member else standard(zone)\n",
+    "{\"test\":\"test_shipping\",\"id\":\"workday\",\"line\":38,\"inputs\":[\"far\",5000,true,true],\"expected\":300,\"actual\":1100,\"reason\":\"The waiver comparison uses > rather than >=, so the 5000-cent member threshold does not waive standard delivery and leaves the rush surcharge plus the far-zone fee.\"}\n"
+  ]
+}

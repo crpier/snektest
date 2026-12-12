@@ -1,0 +1,74 @@
+from collections.abc import Generator
+
+from snektest import Param, assert_eq, assert_is_none, assert_is_not_none, assert_raises, fixture, load_fixture, test
+
+from subject import Duplicate, Store
+
+
+@fixture(scope="session")
+def shared_store() -> Generator[Store]:
+    store = Store()
+    try:
+        yield store
+    finally:
+        store.close()
+
+
+@fixture
+def transaction() -> Generator[Store]:
+    store = load_fixture(shared_store())
+    store.begin()
+    try:
+        yield store
+    finally:
+        store.rollback()
+
+
+def create_user(store: Store, email: str) -> int:
+    return store.create(email)
+
+
+@test(
+    [
+        Param(value=("alice@example.com", "alice@example.com"), name="alice"),
+        Param(value=("bob@example.org", "bob@example.org"), name="bob"),
+        Param(value=("carol@example.net", "carol@example.net"), name="carol"),
+    ]
+)
+def test_create_and_find_round_trip(addresses: tuple[str, str]) -> None:
+    store = load_fixture(transaction())
+    email, lookup = addresses
+    user_id = create_user(store, email)
+    assert_eq(store.find(lookup), user_id)
+
+
+@test()
+def test_create_and_find_normalize_email() -> None:
+    store = load_fixture(transaction())
+    user_id = create_user(store, "  MiXeD@Example.COM  ")
+    assert_eq(store.find(" mixed@example.com "), user_id)
+    assert_eq(store.find("MIXED@EXAMPLE.COM"), user_id)
+
+
+@test()
+def test_duplicate_preserves_original_and_transaction() -> None:
+    store = load_fixture(transaction())
+    original_id = create_user(store, "Person@example.com")
+    with assert_raises(Duplicate) as caught:
+        store.create(" person@EXAMPLE.com ")
+    assert_eq(type(caught.exception), Duplicate)
+    assert_eq(str(caught.exception), "email taken")
+    assert_eq(store.find("PERSON@example.com"), original_id)
+    later_id = create_user(store, "another@example.com")
+    assert_eq(store.find("another@example.com"), later_id)
+
+
+@test()
+def test_delete_removes_only_requested_user() -> None:
+    store = load_fixture(transaction())
+    deleted_id = create_user(store, "remove@example.com")
+    retained_id = create_user(store, "keep@example.com")
+    store.delete(deleted_id)
+    assert_is_none(store.find("remove@example.com"))
+    assert_eq(store.find("keep@example.com"), retained_id)
+    assert_is_not_none(store.find("keep@example.com"))

@@ -1,0 +1,69 @@
+import asyncio
+
+from snektest import assert_eq, assert_false, assert_raises, assert_true, test
+
+from subject import Lanes
+
+
+@test()
+async def test_reservations_and_invalid_releases() -> None:
+    lanes = Lanes({"red": 3, "blue": 2})
+    async with asyncio.timeout(1):
+        first = await lanes.reserve("red", 2)
+        second = await lanes.reserve("red", 1)
+        third = await lanes.reserve("blue", 2)
+        assert_eq(len({first, second, third}), 3)
+        assert_true(all(isinstance(ticket, int) for ticket in (first, second, third)))
+        assert_eq((lanes.available("red"), lanes.occupied("red")), (0, 3))
+        assert_eq((lanes.available("blue"), lanes.occupied("blue")), (0, 2))
+        before = (lanes.available("red"), lanes.occupied("red"), lanes.available("blue"), lanes.occupied("blue"))
+        with assert_raises(KeyError):
+            lanes.release(-1)
+        assert_eq((lanes.available("red"), lanes.occupied("red"), lanes.available("blue"), lanes.occupied("blue")), before)
+        lanes.release(first)
+        assert_eq((lanes.available("red"), lanes.occupied("red")), (2, 1))
+        with assert_raises(KeyError):
+            lanes.release(first)
+        assert_eq((lanes.available("red"), lanes.occupied("red")), (2, 1))
+        lanes.release(second)
+        lanes.release(third)
+        assert_eq((lanes.available("red"), lanes.occupied("red")), (3, 0))
+        assert_eq((lanes.available("blue"), lanes.occupied("blue")), (2, 0))
+
+
+@test()
+async def test_waiters_recheck_and_cancellation_isolated() -> None:
+    lanes = Lanes({"red": 3, "blue": 1})
+    first_checked = asyncio.Event()
+    second_checked = asyncio.Event()
+    async with asyncio.timeout(1), asyncio.TaskGroup() as group:
+        one = await lanes.reserve("red", 1)
+        two = await lanes.reserve("red", 2)
+        first = group.create_task(lanes.reserve("red", 2, checked=first_checked.set))
+        second = group.create_task(lanes.reserve("red", 2, checked=second_checked.set))
+        await first_checked.wait()
+        await second_checked.wait()
+        assert_false(first.done())
+        assert_false(second.done())
+        blue = await lanes.reserve("blue", 1)
+        assert_eq((lanes.available("red"), lanes.occupied("red")), (0, 3))
+        first_checked.clear()
+        second_checked.clear()
+        lanes.release(one)
+        await first_checked.wait()
+        await second_checked.wait()
+        assert_false(first.done())
+        assert_false(second.done())
+        assert_eq((lanes.available("red"), lanes.occupied("red")), (1, 2))
+        first.cancel()
+        with assert_raises(asyncio.CancelledError):
+            await first
+        assert_eq((lanes.available("red"), lanes.occupied("red")), (1, 2))
+        lanes.release(two)
+        ticket = await second
+        assert_eq((lanes.available("red"), lanes.occupied("red")), (1, 2))
+        assert_eq((lanes.available("blue"), lanes.occupied("blue")), (0, 1))
+        lanes.release(ticket)
+        lanes.release(blue)
+        assert_eq((lanes.available("red"), lanes.occupied("red")), (3, 0))
+        assert_eq((lanes.available("blue"), lanes.occupied("blue")), (1, 0))

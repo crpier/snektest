@@ -1,0 +1,72 @@
+import asyncio
+
+from snektest import assert_eq, assert_false, assert_raises, test
+from subject import Limiter
+
+
+@test()
+async def test_initial_permit_and_contended_advances() -> None:
+    limiter = Limiter()
+    async with asyncio.timeout(2), asyncio.TaskGroup() as group:
+        assert_eq(await limiter.acquire(), 0)
+
+        limiter.attempted.clear()
+        first = group.create_task(limiter.acquire())
+        await limiter.attempted.wait()
+        assert_false(first.done())
+
+        limiter.attempted.clear()
+        second = group.create_task(limiter.acquire())
+        await limiter.attempted.wait()
+        assert_false(second.done())
+
+        limiter.advance()
+        done, pending = await asyncio.wait(
+            (first, second), return_when=asyncio.FIRST_COMPLETED
+        )
+        assert_eq(len(done), 1)
+        assert_eq(len(pending), 1)
+        assert_eq(next(iter(done)).result(), 1)
+
+        limiter.advance()
+        assert_eq(await next(iter(pending)), 2)
+
+
+@test()
+async def test_idle_advances_keep_only_one_permit() -> None:
+    limiter = Limiter()
+    async with asyncio.timeout(2), asyncio.TaskGroup() as group:
+        for _ in range(3):
+            limiter.advance()
+        assert_eq(await limiter.acquire(), 3)
+
+        limiter.attempted.clear()
+        next_attempt = group.create_task(limiter.acquire())
+        await limiter.attempted.wait()
+        assert_false(next_attempt.done())
+
+        limiter.advance()
+        assert_eq(await next_attempt, 4)
+
+
+@test()
+async def test_cancelled_waiter_neither_gains_nor_spends_a_permit() -> None:
+    limiter = Limiter()
+    async with asyncio.timeout(2), asyncio.TaskGroup() as group:
+        assert_eq(await limiter.acquire(), 0)
+
+        limiter.attempted.clear()
+        abandoned = group.create_task(limiter.acquire())
+        await limiter.attempted.wait()
+        assert_false(abandoned.done())
+        abandoned.cancel()
+        with assert_raises(asyncio.CancelledError):
+            await abandoned
+
+        limiter.attempted.clear()
+        successor = group.create_task(limiter.acquire())
+        await limiter.attempted.wait()
+        assert_false(successor.done())
+
+        limiter.advance()
+        assert_eq(await successor, 1)

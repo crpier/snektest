@@ -1,0 +1,151 @@
+import asyncio
+from collections.abc import AsyncGenerator
+from dataclasses import dataclass
+
+import pytest
+from subject import Updates
+
+
+_WAIT = 3.0
+
+
+@dataclass
+class Reader:
+    task: asyncio.Task[tuple[int, str]]
+    checks: asyncio.Queue[object]
+
+    async def expect_check(self) -> None:
+        assert await asyncio.wait_for(self.checks.get(), _WAIT) is self.task
+
+    async def result(self) -> tuple[int, str]:
+        return await asyncio.wait_for(asyncio.shield(self.task), _WAIT)
+
+
+class Feed:
+    def __init__(self) -> None:
+        self.updates = Updates()
+        self.tasks: list[asyncio.Task[tuple[int, str]]] = []
+
+    def start_reader(self, topic: str, after: int) -> Reader:
+        checks: asyncio.Queue[object] = asyncio.Queue()
+
+        def checked() -> None:
+            checks.put_nowait(asyncio.current_task())
+
+        task = asyncio.create_task(self.updates.read(topic, after, checked=checked))
+        self.tasks.append(task)
+        return Reader(task, checks)
+
+
+@pytest.fixture
+async def feed() -> AsyncGenerator[Feed]:
+    state = Feed()
+    try:
+        yield state
+    finally:
+        for task in state.tasks:
+            if not task.done():
+                task.cancel()
+        if state.tasks:
+            done, pending = await asyncio.wait(state.tasks, timeout=_WAIT)
+            await asyncio.gather(*done, return_exceptions=True)
+            assert not pending, "reader tasks did not stop during cleanup"
+
+
+async def test_revisions_are_per_topic_and_reads_return_the_latest(feed: Feed) -> None:
+    updates = feed.updates
+    assert updates.publish("a", "old") == 1
+    assert updates.publish("b", "") == 1
+    assert updates.publish("a", "new") == 2
+    assert updates.publish("a", "new") == 3
+
+    async with asyncio.timeout(_WAIT):
+        assert await updates.read("a", 0) == (3, "new")
+        assert await updates.read("a", 2) == (3, "new")
+        assert await updates.read("a", 0) == (3, "new")
+        assert await updates.read("b", 0) == (1, "")
+
+
+async def test_callback_runs_in_reader_before_an_immediate_check(feed: Feed) -> None:
+    updates = feed.updates
+    assert updates.publish("topic", "before callback") == 1
+    calling_task = asyncio.current_task()
+    callers: list[object] = []
+
+    def checked() -> None:
+        callers.append(asyncio.current_task())
+        updates.publish("topic", "from callback")
+
+    async with asyncio.timeout(_WAIT):
+        assert await updates.read("topic", 0, checked=checked) == (2, "from callback")
+    assert callers == [calling_task]
+
+
+async def test_every_publish_rechecks_waiters_but_only_newer_values_finish(
+    feed: Feed,
+) -> None:
+    updates = feed.updates
+    absent = feed.start_reader("topic", 0)
+    ahead = feed.start_reader("topic", 2)
+    await absent.expect_check()
+    await ahead.expect_check()
+    assert not absent.task.done()
+    assert not ahead.task.done()
+
+    assert updates.publish("other", "unrelated") == 1
+    await absent.expect_check()
+    await ahead.expect_check()
+    assert not absent.task.done()
+    assert not ahead.task.done()
+
+    assert updates.publish("topic", "below cursor") == 1
+    await absent.expect_check()
+    await ahead.expect_check()
+    assert await absent.result() == (1, "below cursor")
+    assert not ahead.task.done()
+
+    assert updates.publish("topic", "at cursor") == 2
+    await ahead.expect_check()
+    assert not ahead.task.done()
+
+    assert updates.publish("topic", "past cursor") == 3
+    await ahead.expect_check()
+    assert await ahead.result() == (3, "past cursor")
+
+
+async def test_back_to_back_publishes_deliver_latest_to_all_readers(feed: Feed) -> None:
+    updates = feed.updates
+    assert updates.publish("topic", "initial") == 1
+    readers = [feed.start_reader("topic", 1) for _ in range(3)]
+    for reader in readers:
+        await reader.expect_check()
+        assert not reader.task.done()
+
+    assert updates.publish("topic", "intermediate") == 2
+    assert updates.publish("topic", "latest") == 3
+    for reader in readers:
+        await reader.expect_check()
+        assert await reader.result() == (3, "latest")
+
+
+async def test_cancelled_waiter_does_not_change_feed_or_cancel_peer(feed: Feed) -> None:
+    updates = feed.updates
+    assert updates.publish("topic", "keep me") == 1
+    cancelled = feed.start_reader("topic", 1)
+    peer = feed.start_reader("topic", 1)
+    await cancelled.expect_check()
+    await peer.expect_check()
+    assert not cancelled.task.done()
+    assert not peer.task.done()
+
+    assert cancelled.task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await cancelled.result()
+    assert cancelled.task.cancelled()
+    assert not peer.task.done()
+    async with asyncio.timeout(_WAIT):
+        assert await updates.read("topic", 0) == (1, "keep me")
+
+    assert updates.publish("topic", "next") == 2
+    await peer.expect_check()
+    assert await peer.result() == (2, "next")

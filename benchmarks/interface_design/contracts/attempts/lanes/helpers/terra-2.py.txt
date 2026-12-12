@@ -1,0 +1,91 @@
+import asyncio
+
+from probe import assert_conserved, assert_unchanged
+from snektest import assert_eq, assert_false, assert_raises, assert_true, test
+
+from subject import Lanes
+
+
+@test()
+async def test_reservations_release_and_invalid_tickets() -> None:
+    lanes = Lanes({"red": 5, "blue": 3})
+    with assert_conserved(lambda: lanes.available("red") + lanes.occupied("red")):
+        first = await lanes.reserve("red", 2)
+        second = await lanes.reserve("red", 3)
+        blue = await lanes.reserve("blue", 1)
+        assert_true(first != second and first != blue and second != blue)
+        assert_eq((lanes.available("red"), lanes.occupied("red")), (0, 5))
+        assert_eq((lanes.available("blue"), lanes.occupied("blue")), (2, 1))
+        with assert_unchanged(lambda: (lanes.available("blue"), lanes.occupied("blue"))):
+            lanes.release(first)
+            assert_eq((lanes.available("red"), lanes.occupied("red")), (2, 3))
+            with assert_unchanged(lambda: (lanes.available("red"), lanes.occupied("red"))):
+                with assert_raises(KeyError):
+                    lanes.release(first)
+                with assert_raises(KeyError):
+                    lanes.release(-1)
+            lanes.release(second)
+        assert_eq((lanes.available("red"), lanes.occupied("red")), (5, 0))
+        lanes.release(blue)
+        assert_eq((lanes.available("blue"), lanes.occupied("blue")), (3, 0))
+
+
+@test()
+async def test_waiters_recheck_and_cancellation_preserves_capacity() -> None:
+    lanes = Lanes({"red": 3, "blue": 2})
+    async with asyncio.timeout(1), asyncio.TaskGroup() as group:
+        held = await lanes.reserve("red", 3)
+        checked_large = asyncio.Event()
+        checked_small = asyncio.Event()
+        large = group.create_task(lanes.reserve("red", 3, checked=checked_large.set))
+        small = group.create_task(lanes.reserve("red", 2, checked=checked_small.set))
+        await checked_large.wait()
+        await checked_small.wait()
+        assert_false(large.done())
+        assert_false(small.done())
+        with assert_unchanged(lambda: (lanes.available("red"), lanes.occupied("red"))):
+            large.cancel()
+            with assert_raises(asyncio.CancelledError):
+                await large
+        assert_false(small.done())
+        with assert_unchanged(lambda: (lanes.available("red"), lanes.occupied("red"))):
+            blue = await lanes.reserve("blue", 2)
+            lanes.release(blue)
+        checked_small.clear()
+        with assert_conserved(lambda: lanes.available("red") + lanes.occupied("red")):
+            lanes.release(held)
+            await checked_small.wait()
+            ticket = await small
+            assert_eq((lanes.available("red"), lanes.occupied("red")), (1, 2))
+            lanes.release(ticket)
+        assert_eq((lanes.available("red"), lanes.occupied("red")), (3, 0))
+
+
+@test()
+async def test_release_wakes_all_contenders_even_if_not_enough() -> None:
+    lanes = Lanes({"red": 4})
+    async with asyncio.timeout(1), asyncio.TaskGroup() as group:
+        first = await lanes.reserve("red", 1)
+        rest = await lanes.reserve("red", 3)
+        checked_a = asyncio.Event()
+        checked_b = asyncio.Event()
+        a = group.create_task(lanes.reserve("red", 2, checked=checked_a.set))
+        b = group.create_task(lanes.reserve("red", 2, checked=checked_b.set))
+        await checked_a.wait()
+        await checked_b.wait()
+        checked_a.clear()
+        checked_b.clear()
+        lanes.release(first)
+        await checked_a.wait()
+        await checked_b.wait()
+        assert_false(a.done())
+        assert_false(b.done())
+        assert_eq((lanes.available("red"), lanes.occupied("red")), (1, 3))
+        lanes.release(rest)
+        ticket_a = await a
+        ticket_b = await b
+        assert_true(ticket_a != ticket_b)
+        assert_eq((lanes.available("red"), lanes.occupied("red")), (0, 4))
+        lanes.release(ticket_a)
+        lanes.release(ticket_b)
+        assert_eq((lanes.available("red"), lanes.occupied("red")), (4, 0))

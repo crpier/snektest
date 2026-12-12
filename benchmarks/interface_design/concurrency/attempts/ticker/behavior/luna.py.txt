@@ -1,0 +1,62 @@
+import asyncio
+
+from probe import assert_blocked
+from snektest import assert_eq, test
+from subject import Limiter
+
+
+@test()
+async def test_manual_advances_replenish_only_one_permit() -> None:
+    limiter = Limiter()
+    assert_eq(await limiter.acquire(), 0)
+
+    limiter.advance()
+    limiter.advance()
+    assert_eq(await limiter.acquire(), 2)
+
+    limiter.attempted.clear()
+    async with assert_blocked(limiter.acquire(), until=limiter.attempted) as waiter:
+        limiter.advance()
+        assert_eq(await waiter.completes(), 3)
+
+    limiter.attempted.clear()
+    async with assert_blocked(limiter.acquire(), until=limiter.attempted) as waiter:
+        limiter.advance()
+        assert_eq(await waiter.completes(), 4)
+
+
+@test()
+async def test_cancelled_waiter_mints_no_credit_and_next_waiter_progresses() -> None:
+    limiter = Limiter()
+    assert_eq(await limiter.acquire(), 0)
+
+    limiter.attempted.clear()
+    async with assert_blocked(limiter.acquire(), until=limiter.attempted) as abandoned:
+        await abandoned.cancel()
+
+    limiter.attempted.clear()
+    async with assert_blocked(limiter.acquire(), until=limiter.attempted) as waiter:
+        await waiter.still_blocked(until=limiter.attempted)
+        limiter.advance()
+        assert_eq(await waiter.completes(), 1)
+
+    limiter.attempted.clear()
+    async with assert_blocked(limiter.acquire(), until=limiter.attempted) as next_waiter:
+        limiter.advance()
+        assert_eq(await next_waiter.completes(), 2)
+
+
+@test()
+async def test_second_acquirer_waits_until_a_later_tick() -> None:
+    limiter = Limiter()
+    assert_eq(await limiter.acquire(), 0)
+
+    limiter.attempted.clear()
+    async with assert_blocked(limiter.acquire(), until=limiter.attempted) as first:
+        limiter.advance()
+        assert_eq(await first.completes(), 1)
+
+    limiter.attempted.clear()
+    async with assert_blocked(limiter.acquire(), until=limiter.attempted) as second:
+        limiter.advance()
+        assert_eq(await second.completes(), 2)

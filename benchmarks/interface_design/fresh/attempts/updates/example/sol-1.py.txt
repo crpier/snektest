@@ -1,0 +1,109 @@
+import asyncio
+
+from snektest import assert_eq, assert_false, assert_raises, assert_true, test
+from subject import Updates
+
+
+@test()
+async def test_revisions_are_per_topic_and_reads_return_the_latest_without_consuming() -> None:
+    feed = Updates()
+    assert_eq(feed.publish("news", "first"), 1)
+    assert_eq(feed.publish("weather", "sunny"), 1)
+    assert_eq(feed.publish("news", "first"), 2)
+    assert_eq(feed.publish("news", ""), 3)
+    assert_eq(feed.publish("weather", "rain"), 2)
+
+    async with asyncio.timeout(1):
+        assert_eq(await feed.read("news", 0), (3, ""))
+        assert_eq(await feed.read("news", 2), (3, ""))
+        assert_eq(await feed.read("weather", 0), (2, "rain"))
+        assert_eq(await feed.read("news", 2), (3, ""))
+
+
+@test()
+async def test_callback_in_reading_task_runs_before_even_an_immediate_check() -> None:
+    feed = Updates()
+    assert_eq(feed.publish("news", "original"), 1)
+    reader = asyncio.current_task()
+    callback_tasks: list[asyncio.Task[object] | None] = []
+
+    def checked() -> None:
+        callback_tasks.append(asyncio.current_task())
+        if len(callback_tasks) == 1:
+            feed.publish("news", "from the callback")
+
+    async with asyncio.timeout(1):
+        assert_eq(await feed.read("news", 0, checked=checked), (2, "from the callback"))
+    assert_eq(len(callback_tasks), 1)
+    assert_true(callback_tasks[0] is reader)
+
+
+@test()
+async def test_all_waiters_recheck_unrelated_publishes_and_observe_coalesced_latest() -> None:
+    feed = Updates()
+    assert_eq(feed.publish("news", "initial"), 1)
+    equal_checked = asyncio.Event()
+    ahead_checked = asyncio.Event()
+    peer_checked = asyncio.Event()
+    social_checked = asyncio.Event()
+    checkpoints = (equal_checked, ahead_checked, peer_checked, social_checked)
+
+    async with asyncio.timeout(2), asyncio.TaskGroup() as group:
+        equal = group.create_task(feed.read("news", 1, checked=equal_checked.set))
+        ahead = group.create_task(feed.read("news", 3, checked=ahead_checked.set))
+        peer = group.create_task(feed.read("news", 1, checked=peer_checked.set))
+        social = group.create_task(feed.read("social", 0, checked=social_checked.set))
+        for checkpoint in checkpoints:
+            await checkpoint.wait()
+            checkpoint.clear()
+        for job in (equal, ahead, peer, social):
+            assert_false(job.done())
+
+        assert_eq(feed.publish("weather", "rain"), 1)
+        for checkpoint in checkpoints:
+            await checkpoint.wait()
+            checkpoint.clear()
+        for job in (equal, ahead, peer, social):
+            assert_false(job.done())
+
+        assert_eq(feed.publish("news", "intermediate"), 2)
+        assert_eq(feed.publish("news", "coalesced"), 3)
+        assert_eq(await equal, (3, "coalesced"))
+        assert_eq(await peer, (3, "coalesced"))
+        await ahead_checked.wait()
+        await social_checked.wait()
+        assert_false(ahead.done())
+        assert_false(social.done())
+        ahead_checked.clear()
+
+        assert_eq(feed.publish("social", "independent"), 1)
+        assert_eq(await social, (1, "independent"))
+        await ahead_checked.wait()
+        assert_false(ahead.done())
+
+        assert_eq(feed.publish("news", "eligible"), 4)
+        assert_eq(await ahead, (4, "eligible"))
+
+
+@test()
+async def test_cancelling_a_pending_reader_leaves_other_readers_and_feed_intact() -> None:
+    feed = Updates()
+    assert_eq(feed.publish("news", "before cancellation"), 1)
+    cancelled_checked = asyncio.Event()
+    surviving_checked = asyncio.Event()
+
+    async with asyncio.timeout(2), asyncio.TaskGroup() as group:
+        cancelled = group.create_task(feed.read("news", 1, checked=cancelled_checked.set))
+        surviving = group.create_task(feed.read("news", 1, checked=surviving_checked.set))
+        await cancelled_checked.wait()
+        await surviving_checked.wait()
+        assert_false(cancelled.done())
+        assert_false(surviving.done())
+        assert_true(cancelled.cancel())
+        with assert_raises(asyncio.CancelledError):
+            await asyncio.shield(cancelled)
+        assert_true(cancelled.cancelled())
+        assert_eq(await feed.read("news", 0), (1, "before cancellation"))
+        assert_eq(feed.publish("news", "after cancellation"), 2)
+        assert_eq(await surviving, (2, "after cancellation"))
+        assert_eq(await feed.read("news", 1), (2, "after cancellation"))

@@ -1,0 +1,95 @@
+import asyncio
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
+
+import pytest
+
+from subject import Connection, Pool
+
+
+WAIT_LIMIT = 2.0
+
+
+class Lease:
+    def __init__(self, pool: Pool, connection: Connection) -> None:
+        self.pool = pool
+        self.connection = connection
+        self.returned = False
+
+    def release(self) -> None:
+        if not self.returned:
+            self.pool.release(self.connection)
+            self.returned = True
+
+
+@pytest.fixture(scope="session")
+async def opened_pool() -> AsyncGenerator[Pool]:
+    pool = Pool()
+    await pool.open()
+    try:
+        yield pool
+    finally:
+        await pool.close()
+
+
+@pytest.fixture
+async def lease(opened_pool: Pool) -> AsyncGenerator[Lease]:
+    connection = await asyncio.wait_for(opened_pool.acquire(), WAIT_LIMIT)
+    borrowed = Lease(opened_pool, connection)
+    try:
+        yield borrowed
+    finally:
+        borrowed.release()
+
+
+@asynccontextmanager
+async def blocked_acquire(pool: Pool) -> AsyncGenerator[asyncio.Task[Connection]]:
+    pool.waiting.clear()
+    task = asyncio.create_task(pool.acquire())
+    try:
+        await asyncio.wait_for(pool.waiting.wait(), WAIT_LIMIT)
+        assert not task.done()
+        yield task
+    finally:
+        if not task.done():
+            task.cancel()
+        done, _ = await asyncio.wait({task}, timeout=WAIT_LIMIT)
+        if not done:
+            raise TimeoutError("contender did not stop after cancellation")
+        if not task.cancelled() and task.exception() is None:
+            pool.release(task.result())
+
+
+async def test_second_acquire_waits_for_release(opened_pool: Pool, lease: Lease) -> None:
+    async with blocked_acquire(opened_pool) as contender:
+        lease.release()
+        next_connection = await asyncio.wait_for(asyncio.shield(contender), WAIT_LIMIT)
+        assert isinstance(next_connection, Connection)
+        assert next_connection is not lease.connection
+
+
+async def test_cancelled_waiter_preserves_slot(opened_pool: Pool, lease: Lease) -> None:
+    async with blocked_acquire(opened_pool) as contender:
+        contender.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await asyncio.wait_for(asyncio.shield(contender), WAIT_LIMIT)
+        assert contender.cancelled()
+
+    async with blocked_acquire(opened_pool) as replacement:
+        lease.release()
+        next_connection = await asyncio.wait_for(asyncio.shield(replacement), WAIT_LIMIT)
+        assert isinstance(next_connection, Connection)
+        assert next_connection is not lease.connection
+
+
+async def test_foreign_release_preserves_lease(opened_pool: Pool, lease: Lease) -> None:
+    with pytest.raises(ValueError) as caught:
+        opened_pool.release(Connection())
+    assert type(caught.value) is ValueError
+    assert str(caught.value) == "not leased"
+
+    async with blocked_acquire(opened_pool) as contender:
+        lease.release()
+        next_connection = await asyncio.wait_for(asyncio.shield(contender), WAIT_LIMIT)
+        assert isinstance(next_connection, Connection)
+        assert next_connection is not lease.connection

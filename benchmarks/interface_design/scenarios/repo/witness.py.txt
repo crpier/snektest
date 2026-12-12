@@ -1,0 +1,20 @@
+from subject import Duplicate, Store
+
+s = Store()
+s.begin()
+one = s.create(" Alice@X ")
+two = s.create("bob@x")
+if s.find("ALICE@x") != one:
+    raise AssertionError("normalization")
+try:
+    s.create("aLiCe@x")
+except ValueError as exc:
+    if type(exc) is not Duplicate or str(exc) != "email taken":
+        raise AssertionError("duplicate") from exc
+else:
+    raise AssertionError("not unique")
+s.delete(one)
+if s.find("alice@x") is not None or s.find("bob@x") != two:
+    raise AssertionError("delete")
+s.rollback()
+s.close()

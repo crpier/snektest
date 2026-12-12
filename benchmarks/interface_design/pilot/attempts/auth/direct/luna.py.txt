@@ -1,0 +1,60 @@
+from direct import cases
+from snektest import assert_eq
+from subject import Action, Role, authorize
+
+
+@cases
+def test_authorize(
+    role: Role,
+    action: Action,
+    owner: bool,
+    suspended: bool,
+    expected: bool,
+) -> None:
+    assert_eq(
+        authorize(role, action, owner=owner, suspended=suspended),
+        expected,
+    )
+
+
+_CASES: tuple[tuple[str, str, str, bool, bool, bool], ...] = (
+    ("admin-read-owner-active", "admin", "read", True, False, True),
+    ("admin-read-owner-suspended", "admin", "read", True, True, False),
+    ("admin-read-nonowner-active", "admin", "read", False, False, True),
+    ("admin-read-nonowner-suspended", "admin", "read", False, True, False),
+    ("admin-write-owner-active", "admin", "write", True, False, True),
+    ("admin-write-owner-suspended", "admin", "write", True, True, False),
+    ("admin-write-nonowner-active", "admin", "write", False, False, True),
+    ("admin-write-nonowner-suspended", "admin", "write", False, True, False),
+    ("admin-delete-owner-active", "admin", "delete", True, False, True),
+    ("admin-delete-owner-suspended", "admin", "delete", True, True, False),
+    ("admin-delete-nonowner-active", "admin", "delete", False, False, True),
+    ("admin-delete-nonowner-suspended", "admin", "delete", False, True, False),
+    ("editor-read-owner-active", "editor", "read", True, False, True),
+    ("editor-read-owner-suspended", "editor", "read", True, True, False),
+    ("editor-read-nonowner-active", "editor", "read", False, False, True),
+    ("editor-read-nonowner-suspended", "editor", "read", False, True, False),
+    ("editor-write-owner-active", "editor", "write", True, False, True),
+    ("editor-write-owner-suspended", "editor", "write", True, True, False),
+    ("editor-write-nonowner-active", "editor", "write", False, False, True),
+    ("editor-write-nonowner-suspended", "editor", "write", False, True, False),
+    ("editor-delete-owner-active", "editor", "delete", True, False, True),
+    ("editor-delete-owner-suspended", "editor", "delete", True, True, False),
+    ("editor-delete-nonowner-active", "editor", "delete", False, False, False),
+    ("editor-delete-nonowner-suspended", "editor", "delete", False, True, False),
+    ("viewer-read-owner-active", "viewer", "read", True, False, True),
+    ("viewer-read-owner-suspended", "viewer", "read", True, True, False),
+    ("viewer-read-nonowner-active", "viewer", "read", False, False, True),
+    ("viewer-read-nonowner-suspended", "viewer", "read", False, True, False),
+    ("viewer-write-owner-active", "viewer", "write", True, False, False),
+    ("viewer-write-owner-suspended", "viewer", "write", True, True, False),
+    ("viewer-write-nonowner-active", "viewer", "write", False, False, False),
+    ("viewer-write-nonowner-suspended", "viewer", "write", False, True, False),
+    ("viewer-delete-owner-active", "viewer", "delete", True, False, False),
+    ("viewer-delete-owner-suspended", "viewer", "delete", True, True, False),
+    ("viewer-delete-nonowner-active", "viewer", "delete", False, False, False),
+    ("viewer-delete-nonowner-suspended", "viewer", "delete", False, True, False),
+)
+
+for _case in _CASES:
+    test_authorize.case(_case[0], *_case[1:])

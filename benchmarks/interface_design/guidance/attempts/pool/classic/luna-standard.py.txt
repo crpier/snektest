@@ -1,0 +1,102 @@
+import asyncio
+from collections.abc import AsyncGenerator
+
+from snektest import (
+    assert_eq,
+    assert_false,
+    assert_raises,
+    assert_true,
+    fixture,
+    load_fixture,
+    test,
+)
+
+from subject import Connection, Pool
+
+
+@fixture(scope="session")
+async def pool_resource() -> AsyncGenerator[Pool]:
+    pool = Pool()
+    await pool.open()
+    try:
+        yield pool
+    finally:
+        await pool.close()
+
+
+@fixture
+async def lease_resource() -> AsyncGenerator[tuple[Pool, list[Connection]]]:
+    pool = await load_fixture(pool_resource())
+    connection = await pool.acquire()
+    owned = [connection]
+    try:
+        yield pool, owned
+    finally:
+        pool.release(owned[0])
+
+
+@test()
+async def test_second_acquire_is_exclusive_and_cancellable() -> None:
+    pool, owned = await load_fixture(lease_resource())
+    pool.waiting.clear()
+    contender = asyncio.create_task(pool.acquire())
+    try:
+        await asyncio.wait_for(pool.waiting.wait(), timeout=1)
+        assert_true(not contender.done())
+        contender.cancel()
+        with assert_raises(asyncio.CancelledError):
+            await contender
+        assert_true(not contender.done())
+    finally:
+        if not contender.done():
+            contender.cancel()
+            with assert_raises(asyncio.CancelledError):
+                await contender
+
+    pool.release(owned[0])
+    replacement = await pool.acquire()
+    try:
+        assert_true(replacement is not owned[0])
+        owned[0] = replacement
+    finally:
+        pass
+
+
+@test()
+async def test_waiting_cancellation_preserves_pool_for_reuse() -> None:
+    pool, owned = await load_fixture(lease_resource())
+    pool.waiting.clear()
+    waiter = asyncio.create_task(pool.acquire())
+    try:
+        await asyncio.wait_for(pool.waiting.wait(), timeout=1)
+        waiter.cancel()
+        with assert_raises(asyncio.CancelledError):
+            await waiter
+        pool.release(owned[0])
+        fresh = await pool.acquire()
+        assert_true(fresh is not owned[0])
+        owned[0] = fresh
+    except BaseException:
+        if not waiter.done():
+            waiter.cancel()
+            with assert_raises(asyncio.CancelledError):
+                await waiter
+        raise
+
+
+@test()
+async def test_foreign_release_does_not_discard_real_lease() -> None:
+    pool, owned = await load_fixture(lease_resource())
+    with assert_raises(ValueError) as caught:
+        pool.release(Connection())
+    assert_eq(str(caught.exception), "not leased")
+
+    pool.waiting.clear()
+    waiter = asyncio.create_task(pool.acquire())
+    try:
+        await asyncio.wait_for(pool.waiting.wait(), timeout=1)
+        assert_false(waiter.done())
+    finally:
+        waiter.cancel()
+        with assert_raises(asyncio.CancelledError):
+            await waiter

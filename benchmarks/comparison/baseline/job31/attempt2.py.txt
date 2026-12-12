@@ -1,0 +1,103 @@
+import asyncio
+from collections.abc import AsyncGenerator
+from contextlib import AsyncExitStack, asynccontextmanager
+
+from snektest import assert_raises, fixture, test
+from subject import Connection, Pool
+
+WAIT = 2.0
+
+
+@fixture(scope="session")
+async def pool() -> AsyncGenerator[Pool]:
+    instance = Pool()
+    await instance.open()
+    try:
+        yield instance
+    finally:
+        await instance.close()
+
+
+@asynccontextmanager
+async def borrow(instance: Pool) -> AsyncGenerator[Connection]:
+    connection = await asyncio.wait_for(instance.acquire(), WAIT)
+    try:
+        yield connection
+    finally:
+        instance.release(connection)
+
+
+@fixture
+async def lease() -> AsyncGenerator[Connection]:
+    instance = await pool()
+    async with borrow(instance) as connection:
+        yield connection
+
+
+async def acquire_and_return(instance: Pool) -> Connection:
+    connection = await instance.acquire()
+    try:
+        return connection
+    finally:
+        instance.release(connection)
+
+
+@asynccontextmanager
+async def contender(instance: Pool) -> AsyncGenerator[asyncio.Task[Connection]]:
+    instance.waiting.clear()
+    task = asyncio.create_task(acquire_and_return(instance))
+    try:
+        yield task
+    finally:
+        task.cancel()
+        done, _ = await asyncio.wait({task}, timeout=WAIT)
+        assert task in done, "contender did not finish during cleanup"
+        if not task.cancelled():
+            task.result()
+
+
+@test
+async def test_second_acquire_waits_for_current_lease() -> None:
+    instance = await pool()
+    await lease()
+    async with contender(instance) as second:
+        await asyncio.wait_for(instance.waiting.wait(), WAIT)
+        assert not second.done()
+
+
+@test
+async def test_cancelling_waiter_allows_fresh_lease_after_release() -> None:
+    instance = await pool()
+    async with AsyncExitStack() as tasks:
+        async with borrow(instance) as first:
+            async with contender(instance) as waiting:
+                await asyncio.wait_for(instance.waiting.wait(), WAIT)
+                assert not waiting.done()
+                waiting.cancel()
+                with assert_raises(asyncio.CancelledError):
+                    await asyncio.wait_for(asyncio.shield(waiting), WAIT)
+
+            next_waiter = await tasks.enter_async_context(contender(instance))
+            await asyncio.wait_for(instance.waiting.wait(), WAIT)
+            assert not next_waiter.done()
+
+        replacement = await asyncio.wait_for(asyncio.shield(next_waiter), WAIT)
+        assert replacement is not first
+
+    later = await lease()
+    assert later is not first
+    assert later is not replacement
+
+
+@test
+async def test_foreign_release_does_not_free_real_lease() -> None:
+    instance = await pool()
+    await lease()
+    with assert_raises(ValueError) as caught:
+        instance.release(Connection())
+    assert type(caught.exception) is ValueError
+    assert str(caught.exception) == "not leased"
+
+    async with contender(instance) as second:
+        await asyncio.wait_for(instance.waiting.wait(), WAIT)
+        assert not second.done()

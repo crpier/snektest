@@ -1,0 +1,218 @@
+[
+  {
+    "id": "job00",
+    "task": "stockroom",
+    "framework": "pytest",
+    "rep": 1
+  },
+  {
+    "id": "job01",
+    "task": "stockroom",
+    "framework": "snektest",
+    "rep": 1
+  },
+  {
+    "id": "job02",
+    "task": "lanes",
+    "framework": "snektest",
+    "rep": 1
+  },
+  {
+    "id": "job03",
+    "task": "lanes",
+    "framework": "pytest",
+    "rep": 1
+  },
+  {
+    "id": "job04",
+    "task": "auth",
+    "framework": "pytest",
+    "rep": 1
+  },
+  {
+    "id": "job05",
+    "task": "auth",
+    "framework": "snektest",
+    "rep": 1
+  },
+  {
+    "id": "job06",
+    "task": "updates",
+    "framework": "snektest",
+    "rep": 1
+  },
+  {
+    "id": "job07",
+    "task": "updates",
+    "framework": "pytest",
+    "rep": 1
+  },
+  {
+    "id": "job08",
+    "task": "repo",
+    "framework": "snektest",
+    "rep": 1
+  },
+  {
+    "id": "job09",
+    "task": "repo",
+    "framework": "pytest",
+    "rep": 1
+  },
+  {
+    "id": "job10",
+    "task": "pool",
+    "framework": "snektest",
+    "rep": 1
+  },
+  {
+    "id": "job11",
+    "task": "pool",
+    "framework": "pytest",
+    "rep": 1
+  },
+  {
+    "id": "job12",
+    "task": "auth",
+    "framework": "snektest",
+    "rep": 2
+  },
+  {
+    "id": "job13",
+    "task": "auth",
+    "framework": "pytest",
+    "rep": 2
+  },
+  {
+    "id": "job14",
+    "task": "updates",
+    "framework": "snektest",
+    "rep": 2
+  },
+  {
+    "id": "job15",
+    "task": "updates",
+    "framework": "pytest",
+    "rep": 2
+  },
+  {
+    "id": "job16",
+    "task": "stockroom",
+    "framework": "snektest",
+    "rep": 2
+  },
+  {
+    "id": "job17",
+    "task": "stockroom",
+    "framework": "pytest",
+    "rep": 2
+  },
+  {
+    "id": "job18",
+    "task": "pool",
+    "framework": "pytest",
+    "rep": 2
+  },
+  {
+    "id": "job19",
+    "task": "pool",
+    "framework": "snektest",
+    "rep": 2
+  },
+  {
+    "id": "job20",
+    "task": "repo",
+    "framework": "pytest",
+    "rep": 2
+  },
+  {
+    "id": "job21",
+    "task": "repo",
+    "framework": "snektest",
+    "rep": 2
+  },
+  {
+    "id": "job22",
+    "task": "lanes",
+    "framework": "snektest",
+    "rep": 2
+  },
+  {
+    "id": "job23",
+    "task": "lanes",
+    "framework": "pytest",
+    "rep": 2
+  },
+  {
+    "id": "job24",
+    "task": "updates",
+    "framework": "pytest",
+    "rep": 3
+  },
+  {
+    "id": "job25",
+    "task": "updates",
+    "framework": "snektest",
+    "rep": 3
+  },
+  {
+    "id": "job26",
+    "task": "stockroom",
+    "framework": "snektest",
+    "rep": 3
+  },
+  {
+    "id": "job27",
+    "task": "stockroom",
+    "framework": "pytest",
+    "rep": 3
+  },
+  {
+    "id": "job28",
+    "task": "lanes",
+    "framework": "pytest",
+    "rep": 3
+  },
+  {
+    "id": "job29",
+    "task": "lanes",
+    "framework": "snektest",
+    "rep": 3
+  },
+  {
+    "id": "job30",
+    "task": "pool",
+    "framework": "pytest",
+    "rep": 3
+  },
+  {
+    "id": "job31",
+    "task": "pool",
+    "framework": "snektest",
+    "rep": 3
+  },
+  {
+    "id": "job32",
+    "task": "repo",
+    "framework": "pytest",
+    "rep": 3
+  },
+  {
+    "id": "job33",
+    "task": "repo",
+    "framework": "snektest",
+    "rep": 3
+  },
+  {
+    "id": "job34",
+    "task": "auth",
+    "framework": "pytest",
+    "rep": 3
+  },
+  {
+    "id": "job35",
+    "task": "auth",
+    "framework": "snektest",
+    "rep": 3
+  }
+]

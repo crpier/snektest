@@ -1,0 +1,79 @@
+import asyncio
+
+from snektest import test
+from snektest.assertions import assert_eq, assert_raises, assert_true
+
+from subject import Lanes
+
+
+@test()
+async def test_reservations_are_atomic_independent_and_released_once() -> None:
+    lanes = Lanes({"cpu": 4, "io": 2})
+
+    first = await lanes.reserve("cpu", 3)
+    second = await lanes.reserve("cpu", 1)
+    other = await lanes.reserve("io", 2)
+    assert_true(first != second)
+    assert_true(second != other)
+    assert_eq(lanes.available("cpu"), 0)
+    assert_eq(lanes.occupied("cpu"), 4)
+    assert_eq(lanes.available("io"), 0)
+    assert_eq(lanes.occupied("io"), 2)
+
+    lanes.release(first)
+    assert_eq(lanes.available("cpu"), 3)
+    assert_eq(lanes.occupied("cpu"), 1)
+    before = (lanes.available("cpu"), lanes.occupied("cpu"))
+    with assert_raises(KeyError):
+        lanes.release(first)
+    assert_eq((lanes.available("cpu"), lanes.occupied("cpu")), before)
+
+    lanes.release(second)
+    lanes.release(other)
+    assert_eq(lanes.available("cpu"), 4)
+    assert_eq(lanes.available("io"), 2)
+    with assert_raises(KeyError):
+        lanes.release(999)
+
+
+@test()
+async def test_queued_cancellation_preserves_capacity_and_release_wakes_waiter() -> None:
+    lanes = Lanes({"work": 2})
+    held = await lanes.reserve("work", 2)
+    checked = asyncio.Event()
+    waiter: asyncio.Task[int]
+
+    def observed_check() -> None:
+        checked.set()
+
+    async with asyncio.timeout(1):
+        async with asyncio.TaskGroup() as group:
+            waiter = group.create_task(
+                lanes.reserve("work", 2, checked=observed_check)
+            )
+            await checked.wait()
+            assert_eq(lanes.available("work"), 0)
+            waiter.cancel()
+            try:
+                await waiter
+            except asyncio.CancelledError:
+                pass
+            else:
+                assert_true(False)
+
+    assert_eq(lanes.available("work"), 0)
+    assert_eq(lanes.occupied("work"), 2)
+
+    checked.clear()
+    async with asyncio.timeout(1):
+        async with asyncio.TaskGroup() as group:
+            next_waiter = group.create_task(
+                lanes.reserve("work", 2, checked=observed_check)
+            )
+            await checked.wait()
+            lanes.release(held)
+    ticket = next_waiter.result()
+    assert_eq(lanes.available("work"), 0)
+    assert_eq(lanes.occupied("work"), 2)
+    lanes.release(ticket)
+    assert_eq(lanes.available("work"), 2)

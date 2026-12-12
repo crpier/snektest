@@ -1,0 +1,3 @@
+{"task": "pool", "framework": "plan", "model": "luna", "arm": "behavior", "fault": "spare_on_cancel", "isolated_group": null}
+{"task": "pool", "framework": "hybrid", "model": "sol", "arm": "behavior", "fault": "spare_on_cancel", "isolated_group": "test_solution.py::test_cancelling_a_waiter_preserves_the_slot_for_reuse"}
+{"task": "pool", "framework": "hybrid", "model": "sol", "arm": "behavior", "fault": "spare_on_foreign", "isolated_group": "test_solution.py::test_rejecting_foreign_release_preserves_the_real_lease"}

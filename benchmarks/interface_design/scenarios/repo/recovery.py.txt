@@ -1,0 +1,18 @@
+from subject import Duplicate, Store
+
+store = Store()
+store.begin()
+first = store.create("alice")
+try:
+    store.create("ALICE")
+except Duplicate:
+    pass
+else:
+    raise AssertionError("accepted duplicate")
+if store.find("alice") != first:
+    raise AssertionError("premature corruption")
+second = store.create("bob")
+if store.find("alice") != first or store.find("bob") != second:
+    raise AssertionError("incorrect state after recovery")
+store.rollback()
+store.close()

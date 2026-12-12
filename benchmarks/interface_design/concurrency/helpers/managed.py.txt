@@ -1,0 +1,16 @@
+"""Explicit checkpoint and task assertions for asyncio operations."""
+
+lazy from collections.abc import Coroutine
+lazy from contextlib import AbstractAsyncContextManager
+lazy from typing import Never
+
+lazy from _managed import ManagedTask, manage
+
+__all__ = ["test_task"]
+
+
+def test_task[T](
+    coro: Coroutine[object, Never, T], *, timeout: float = 1.0
+) -> AbstractAsyncContextManager[ManagedTask[T]]:
+    """Manage an operation with a fresh bound for each wait and for cleanup."""
+    return manage(coro, timeout)

@@ -1,0 +1,10 @@
+from test_service import server, credentials
+from snektest import test_schema
+
+_ = test_schema("api.json", base_url=server())
+_ = test_schema("api.json", base_url=credentials)
+_ = test_schema("api.json", base_url=server, headers=credentials)
+_ = test_schema("api.json", base_url=server, headers=lambda: credentials(account=12))
+_ = test_schema("api.json", base_url=server, headers=lambda: credentials(tenant="abc"))
+_ = test_schema("api.json", base_url=server, headers=server)
+_ = test_schema("api.json", base_url=server, headers=credentials(account="abc"))

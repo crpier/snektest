@@ -1,0 +1,98 @@
+import asyncio
+
+from snektest import assert_false, assert_raises, assert_true, test
+from subject import RWLock
+
+
+async def finish(task: asyncio.Task[None], lock: RWLock, *, writer: bool) -> None:
+    if not task.done():
+        task.cancel()
+    await asyncio.gather(task, return_exceptions=True)
+    if not task.cancelled() and task.exception() is None:
+        if writer:
+            await asyncio.wait_for(lock.release_write(), 2)
+        else:
+            await asyncio.wait_for(lock.release_read(), 2)
+
+
+@test()
+async def test_writer_waits_for_both_readers() -> None:
+    lock = RWLock()
+    await asyncio.wait_for(lock.read(), 2)
+    await asyncio.wait_for(lock.read(), 2)
+    readers = 2
+    lock.write_checked.clear()
+    writer = asyncio.create_task(lock.write())
+    try:
+        await asyncio.wait_for(lock.write_checked.wait(), 2)
+        assert_false(writer.done())
+        lock.write_checked.clear()
+        await asyncio.wait_for(lock.release_read(), 2)
+        readers -= 1
+        await asyncio.wait_for(lock.write_checked.wait(), 2)
+        assert_false(writer.done())
+        lock.write_checked.clear()
+        await asyncio.wait_for(lock.release_read(), 2)
+        readers -= 1
+        await asyncio.wait_for(lock.write_checked.wait(), 2)
+        await asyncio.wait_for(asyncio.shield(writer), 2)
+        assert_true(writer.done())
+    finally:
+        await finish(writer, lock, writer=True)
+        for _ in range(readers):
+            await asyncio.wait_for(lock.release_read(), 2)
+
+
+@test()
+async def test_reader_waits_for_writer() -> None:
+    lock = RWLock()
+    await asyncio.wait_for(lock.write(), 2)
+    held = True
+    lock.read_checked.clear()
+    reader = asyncio.create_task(lock.read())
+    try:
+        await asyncio.wait_for(lock.read_checked.wait(), 2)
+        assert_false(reader.done())
+        lock.read_checked.clear()
+        await asyncio.wait_for(lock.release_write(), 2)
+        held = False
+        await asyncio.wait_for(lock.read_checked.wait(), 2)
+        await asyncio.wait_for(asyncio.shield(reader), 2)
+        assert_true(reader.done())
+    finally:
+        await finish(reader, lock, writer=False)
+        if held:
+            await asyncio.wait_for(lock.release_write(), 2)
+
+
+@test()
+async def test_cancelled_writer_preserves_reader_and_later_progress() -> None:
+    lock = RWLock()
+    await asyncio.wait_for(lock.read(), 2)
+    held = True
+    lock.write_checked.clear()
+    cancelled_writer = asyncio.create_task(lock.write())
+    later_tasks: list[asyncio.Task[None]] = []
+    try:
+        await asyncio.wait_for(lock.write_checked.wait(), 2)
+        assert_false(cancelled_writer.done())
+        cancelled_writer.cancel()
+        with assert_raises(asyncio.CancelledError):
+            await asyncio.wait_for(cancelled_writer, 2)
+        lock.write_checked.clear()
+        later = asyncio.create_task(lock.write())
+        later_tasks.append(later)
+        await asyncio.wait_for(lock.write_checked.wait(), 2)
+        assert_false(later.done())
+        lock.write_checked.clear()
+        await asyncio.wait_for(lock.release_read(), 2)
+        held = False
+        await asyncio.wait_for(lock.write_checked.wait(), 2)
+        await asyncio.wait_for(asyncio.shield(later), 2)
+        assert_true(later.done())
+    finally:
+        await finish(cancelled_writer, lock, writer=True)
+        for later_task in later_tasks:
+            await finish(later_task, lock, writer=True)
+        if held:
+            await asyncio.wait_for(lock.release_read(), 2)

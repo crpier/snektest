@@ -1,0 +1,37 @@
+"""Asynchronous document queue."""
+
+import asyncio
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Receipt:
+    number: int
+    body: bytes
+    retry: bool
+
+
+class Queue:
+    def __init__(self) -> None:
+        self._pending: list[Receipt] = []
+        self._next = 1
+
+    async def put(self, body: bytes) -> Receipt:
+        await asyncio.sleep(0)
+        if not body:
+            raise ValueError("empty document")
+        receipt = Receipt(self._next, body, False)
+        self._next += 1
+        self._pending.append(receipt)
+        return receipt
+
+    async def take(self) -> Receipt | None:
+        await asyncio.sleep(0)
+        return self._pending.pop(0) if self._pending else None
+
+    async def retry(self, receipt: Receipt) -> None:
+        await asyncio.sleep(0)
+        self._pending.append(Receipt(receipt.number, receipt.body, True))
+
+    def pending(self) -> list[dict[str, int | bool]]:
+        return [{"number": r.number, "retry": r.retry} for r in self._pending]

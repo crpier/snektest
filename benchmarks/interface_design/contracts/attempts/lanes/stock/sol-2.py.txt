@@ -1,0 +1,157 @@
+import asyncio
+
+from snektest import assert_eq, assert_false, assert_raises, assert_true, test
+from subject import Lanes
+
+
+def lane_state(lanes: Lanes, lane: str) -> tuple[int, int]:
+    return lanes.available(lane), lanes.occupied(lane)
+
+
+@test()
+async def test_tickets_return_only_their_own_units() -> None:
+    lanes = Lanes({"red": 5, "blue": 3})
+    assert_eq(lane_state(lanes, "red"), (5, 0))
+    assert_eq(lane_state(lanes, "blue"), (3, 0))
+
+    async with asyncio.timeout(2):
+        checked = asyncio.Event()
+        first = await lanes.reserve("red", 2, checked=checked.set)
+        assert_true(checked.is_set())
+        second = await lanes.reserve("red", 3)
+        third = await lanes.reserve("blue", 1)
+        for ticket in (first, second, third):
+            assert_true(isinstance(ticket, int))
+        assert_eq(len({first, second, third}), 3)
+
+        before = (lane_state(lanes, "red"), lane_state(lanes, "blue"))
+        assert_eq(before, ((0, 5), (2, 1)))
+        with assert_raises(KeyError):
+            lanes.release(max(first, second, third) + 1)
+        assert_eq((lane_state(lanes, "red"), lane_state(lanes, "blue")), before)
+
+        lanes.release(first)
+        after = (lane_state(lanes, "red"), lane_state(lanes, "blue"))
+        assert_eq(after, ((2, 3), (2, 1)))
+        with assert_raises(KeyError):
+            lanes.release(first)
+        assert_eq((lane_state(lanes, "red"), lane_state(lanes, "blue")), after)
+
+        replacement = await lanes.reserve("blue", 2)
+        assert_true(isinstance(replacement, int))
+        assert_eq(len({first, second, third, replacement}), 4)
+        assert_eq(lane_state(lanes, "blue"), (0, 3))
+        lanes.release(third)
+        assert_eq(lane_state(lanes, "blue"), (1, 2))
+        lanes.release(second)
+        lanes.release(replacement)
+        assert_eq(lane_state(lanes, "red"), (5, 0))
+        assert_eq(lane_state(lanes, "blue"), (3, 0))
+
+
+@test()
+async def test_blocked_reservation_is_atomic_and_does_not_block_other_lane() -> None:
+    lanes = Lanes({"red": 4, "blue": 2})
+    checked = asyncio.Event()
+    async with asyncio.timeout(2), asyncio.TaskGroup() as group:
+        partial = await lanes.reserve("red", 1)
+        rest = await lanes.reserve("red", 2)
+        waiting = group.create_task(lanes.reserve("red", 3, checked=checked.set))
+        await checked.wait()
+        assert_false(waiting.done())
+        assert_eq(lane_state(lanes, "red"), (1, 3))
+
+        blue = await lanes.reserve("blue", 2)
+        assert_eq(lane_state(lanes, "blue"), (0, 2))
+        lanes.release(blue)
+        assert_eq(lane_state(lanes, "blue"), (2, 0))
+        assert_eq(lane_state(lanes, "red"), (1, 3))
+
+        checked.clear()
+        lanes.release(partial)
+        await checked.wait()
+        assert_false(waiting.done())
+        assert_eq(lane_state(lanes, "red"), (2, 2))
+
+        lanes.release(rest)
+        granted = await waiting
+        assert_eq(lane_state(lanes, "red"), (1, 3))
+        lanes.release(granted)
+        assert_eq(lane_state(lanes, "red"), (4, 0))
+
+
+@test()
+async def test_coalesced_releases_wake_all_contenders_without_overbooking() -> None:
+    lanes = Lanes({"red": 4})
+    large_checked = asyncio.Event()
+    small_checked = asyncio.Event()
+    async with asyncio.timeout(2), asyncio.TaskGroup() as group:
+        first = await lanes.reserve("red", 1)
+        second = await lanes.reserve("red", 1)
+        last = await lanes.reserve("red", 2)
+        large = group.create_task(lanes.reserve("red", 4, checked=large_checked.set))
+        small = group.create_task(lanes.reserve("red", 3, checked=small_checked.set))
+        await large_checked.wait()
+        await small_checked.wait()
+        assert_eq(lane_state(lanes, "red"), (0, 4))
+
+        large_checked.clear()
+        small_checked.clear()
+        lanes.release(first)
+        lanes.release(second)
+        await large_checked.wait()
+        await small_checked.wait()
+        assert_false(large.done())
+        assert_false(small.done())
+        assert_eq(lane_state(lanes, "red"), (2, 2))
+
+        large_checked.clear()
+        small_checked.clear()
+        lanes.release(last)
+        await large_checked.wait()
+        await small_checked.wait()
+        done, pending = await asyncio.wait((large, small), return_when=asyncio.FIRST_COMPLETED)
+        assert_eq(len(done), 1)
+        assert_eq(len(pending), 1)
+        winner = next(iter(done))
+        loser = next(iter(pending))
+        winner_units = 4 if winner is large else 3
+        assert_eq(lane_state(lanes, "red"), (4 - winner_units, winner_units))
+        winner_ticket = winner.result()
+        lanes.release(winner_ticket)
+        loser_ticket = await loser
+        loser_units = 7 - winner_units
+        assert_eq(lane_state(lanes, "red"), (4 - loser_units, loser_units))
+        assert_eq(len({first, second, last, winner_ticket, loser_ticket}), 5)
+        lanes.release(loser_ticket)
+        assert_eq(lane_state(lanes, "red"), (4, 0))
+
+
+@test()
+async def test_cancelled_waiter_preserves_capacity_and_other_reservations() -> None:
+    lanes = Lanes({"red": 3, "blue": 2})
+    cancelled_checked = asyncio.Event()
+    survivor_checked = asyncio.Event()
+    async with asyncio.timeout(2), asyncio.TaskGroup() as group:
+        held = await lanes.reserve("red", 2)
+        blue = await lanes.reserve("blue", 1)
+        cancelled = group.create_task(lanes.reserve("red", 3, checked=cancelled_checked.set))
+        survivor = group.create_task(lanes.reserve("red", 2, checked=survivor_checked.set))
+        await cancelled_checked.wait()
+        await survivor_checked.wait()
+        before = (lane_state(lanes, "red"), lane_state(lanes, "blue"))
+        assert_eq(before, ((1, 2), (1, 1)))
+        assert_true(cancelled.cancel())
+        with assert_raises(asyncio.CancelledError):
+            await cancelled
+        assert_eq((lane_state(lanes, "red"), lane_state(lanes, "blue")), before)
+        assert_false(survivor.done())
+
+        lanes.release(held)
+        surviving_ticket = await survivor
+        assert_eq(lane_state(lanes, "red"), (1, 2))
+        assert_eq(lane_state(lanes, "blue"), (1, 1))
+        lanes.release(surviving_ticket)
+        lanes.release(blue)
+        assert_eq(lane_state(lanes, "red"), (3, 0))
+        assert_eq(lane_state(lanes, "blue"), (2, 0))

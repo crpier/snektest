@@ -1,0 +1,189 @@
+import asyncio
+from collections.abc import AsyncGenerator, Generator
+
+from snektest import assert_raises, cases, fixture, test
+from subject import Lanes
+
+
+@fixture
+def lanes() -> Generator[Lanes]:
+    yield Lanes({"main": 5, "side": 3})
+
+
+class Contenders:
+    def __init__(self, scheduler: Lanes) -> None:
+        self.scheduler = scheduler
+        self.tasks: list[asyncio.Task[int]] = []
+
+    def enqueue(
+        self, lane: str, units: int
+    ) -> tuple[asyncio.Task[int], asyncio.Queue[tuple[int, int]]]:
+        checks: asyncio.Queue[tuple[int, int]] = asyncio.Queue()
+
+        def checked() -> None:
+            checks.put_nowait(
+                (self.scheduler.available(lane), self.scheduler.occupied(lane))
+            )
+
+        task = asyncio.create_task(self.scheduler.reserve(lane, units, checked=checked))
+        self.tasks.append(task)
+        return task, checks
+
+
+@fixture
+async def contenders() -> AsyncGenerator[Contenders]:
+    group = Contenders(lanes())
+    try:
+        yield group
+    finally:
+        for task in group.tasks:
+            if not task.done():
+                task.cancel()
+        async with asyncio.timeout(3):
+            await asyncio.gather(*group.tasks, return_exceptions=True)
+
+
+@cases
+async def test_reservations_account_for_exact_units(
+    lane: str, capacity: int, units: int, other_lane: str, other_capacity: int
+) -> None:
+    scheduler = lanes()
+    async with asyncio.timeout(3):
+        assert scheduler.available(lane) == capacity
+        assert scheduler.occupied(lane) == 0
+        first = await scheduler.reserve(lane, units)
+        assert isinstance(first, int)
+        assert scheduler.available(lane) == capacity - units
+        assert scheduler.occupied(lane) == units
+        assert scheduler.available(other_lane) == other_capacity
+        assert scheduler.occupied(other_lane) == 0
+
+        other = await scheduler.reserve(other_lane, other_capacity)
+        assert isinstance(other, int)
+        assert other != first
+        assert scheduler.available(other_lane) == 0
+        assert scheduler.occupied(other_lane) == other_capacity
+
+        scheduler.release(first)
+        assert scheduler.available(lane) == capacity
+        assert scheduler.occupied(lane) == 0
+        assert scheduler.available(other_lane) == 0
+        assert scheduler.occupied(other_lane) == other_capacity
+
+        next_ticket = await scheduler.reserve(lane, capacity)
+        assert isinstance(next_ticket, int)
+        assert next_ticket not in {first, other}
+        assert scheduler.available(lane) == 0
+        assert scheduler.occupied(lane) == capacity
+        for invalid in (first, max(first, other, next_ticket) + 1):
+            with assert_raises(KeyError):
+                scheduler.release(invalid)
+            assert scheduler.available(lane) == 0
+            assert scheduler.occupied(lane) == capacity
+            assert scheduler.available(other_lane) == 0
+            assert scheduler.occupied(other_lane) == other_capacity
+
+        scheduler.release(other)
+        scheduler.release(next_ticket)
+        assert scheduler.available(lane) == capacity
+        assert scheduler.occupied(lane) == 0
+        assert scheduler.available(other_lane) == other_capacity
+        assert scheduler.occupied(other_lane) == 0
+
+
+test_reservations_account_for_exact_units.case("partial-main", "main", 5, 2, "side", 3)
+test_reservations_account_for_exact_units.case("full-side", "side", 3, 3, "main", 5)
+
+
+@test
+async def test_waiters_recheck_without_partial_holds_or_overbooking() -> None:
+    group = await contenders()
+    scheduler = group.scheduler
+    async with asyncio.timeout(3):
+        two = await scheduler.reserve("main", 2)
+        one = await scheduler.reserve("main", 1)
+        tail = await scheduler.reserve("main", 2)
+        first, first_checks = group.enqueue("main", 3)
+        second, second_checks = group.enqueue("main", 3)
+        assert await first_checks.get() == (0, 5)
+        assert await second_checks.get() == (0, 5)
+        assert not first.done() and not second.done()
+
+        # One release must wake both contenders, even though neither fits yet.
+        scheduler.release(two)
+        assert await first_checks.get() == (2, 3)
+        assert await second_checks.get() == (2, 3)
+        assert not first.done() and not second.done()
+        assert scheduler.available("main") == 2
+        assert scheduler.occupied("main") == 3
+
+        # No scheduling point between releases; don't assume which waiter wins.
+        scheduler.release(one)
+        scheduler.release(tail)
+        done, pending = await asyncio.wait(
+            (first, second), return_when=asyncio.FIRST_COMPLETED
+        )
+        assert len(done) == 1
+        assert len(pending) == 1
+        winner = next(iter(done)).result()
+        assert not next(iter(pending)).done()
+        assert scheduler.available("main") == 2
+        assert scheduler.occupied("main") == 3
+        assert {await first_checks.get(), await second_checks.get()} == {(5, 0), (2, 3)}
+
+        scheduler.release(winner)
+        remaining = await next(iter(pending))
+        assert remaining != winner
+        assert scheduler.available("main") == 2
+        assert scheduler.occupied("main") == 3
+        scheduler.release(remaining)
+        assert scheduler.available("main") == 5
+        assert scheduler.occupied("main") == 0
+
+
+@cases
+async def test_cancelled_waiter_does_not_consume_capacity(notified: bool) -> None:
+    group = await contenders()
+    scheduler = group.scheduler
+    async with asyncio.timeout(3):
+        releasable = await scheduler.reserve("main", 2)
+        held = await scheduler.reserve("main", 3)
+        cancelled, cancelled_checks = group.enqueue("main", 2)
+        survivor, survivor_checks = group.enqueue("main", 2)
+        assert await cancelled_checks.get() == (0, 5)
+        assert await survivor_checks.get() == (0, 5)
+
+        side = await scheduler.reserve("side", 3)
+        assert scheduler.occupied("side") == 3
+        assert not cancelled.done() and not survivor.done()
+        if notified:
+            scheduler.release(releasable)
+        cancelled.cancel()
+        with assert_raises(asyncio.CancelledError):
+            await cancelled
+        if not notified:
+            assert not survivor.done()
+            assert scheduler.available("main") == 0
+            assert scheduler.occupied("main") == 5
+            scheduler.release(releasable)
+
+        replacement = await survivor
+        assert replacement not in {releasable, held, side}
+        assert scheduler.available("main") == 0
+        assert scheduler.occupied("main") == 5
+        assert scheduler.available("side") == 0
+        assert scheduler.occupied("side") == 3
+
+        scheduler.release(replacement)
+        scheduler.release(held)
+        assert scheduler.available("main") == 5
+        assert scheduler.occupied("main") == 0
+        full = await scheduler.reserve("main", 5)
+        scheduler.release(full)
+        scheduler.release(side)
+        assert scheduler.available("side") == 3
+        assert scheduler.occupied("side") == 0
+
+
+test_cancelled_waiter_does_not_consume_capacity.case("while-blocked", notified=False)
+test_cancelled_waiter_does_not_consume_capacity.case("after-notification", notified=True)

@@ -1,0 +1,37 @@
+[
+  [
+    "error",
+    "ValueError(\"empty document\")",
+    "ValueError(\"empty\")"
+  ],
+  [
+    "counter",
+    "if not body:",
+    "if not body:\n            self._next += 1"
+  ],
+  [
+    "bool",
+    "body, False)",
+    "body, 0)"
+  ],
+  [
+    "fifo",
+    "pop(0)",
+    "pop()"
+  ],
+  [
+    "retry",
+    "receipt.number, receipt.body, True",
+    "receipt.number, receipt.body, 1"
+  ],
+  [
+    "binary",
+    "receipt.number, receipt.body, True",
+    "receipt.number, receipt.body.rstrip(b'\\x00') + b'!', True"
+  ],
+  [
+    "snapshot",
+    "\"retry\": r.retry",
+    "\"retry\": False"
+  ]
+]

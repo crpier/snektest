@@ -1,0 +1,89 @@
+from collections.abc import Generator
+
+import pytest
+
+from subject import Duplicate, Store
+
+
+@pytest.fixture(scope="session")
+def shared_store() -> Generator[Store]:
+    store = Store()
+    try:
+        yield store
+    finally:
+        store.close()
+
+
+@pytest.fixture
+def store(shared_store: Store) -> Generator[Store]:
+    shared_store.begin()
+    try:
+        yield shared_store
+    finally:
+        shared_store.rollback()
+
+
+def create_user(store: Store, email: str) -> int:
+    assert store.find(email) is None
+    return store.create(email)
+
+
+@pytest.mark.parametrize(
+    "email,insert_address,lookup_address",
+    [
+        pytest.param(
+            "alice@example.com", "  ALICE@Example.com ", "\tAlice@EXAMPLE.COM\n", id="alice"
+        ),
+        pytest.param(
+            "bob+news@example.org", "\tBob+NEWS@example.ORG\n", " BOB+news@Example.Org ", id="plus-tag"
+        ),
+        pytest.param(
+            "carol.smith@sub.example.net",
+            " Carol.Smith@SUB.example.net\t",
+            "\nCAROL.smith@sub.Example.NET  ",
+            id="subdomain",
+        ),
+    ],
+)
+def test_email_round_trip(
+    store: Store, email: str, insert_address: str, lookup_address: str
+) -> None:
+    assert store.find(email) is None
+    user_id = create_user(store, insert_address)
+    assert store.find(email) == user_id
+    assert store.find(lookup_address) == user_id
+
+
+@pytest.mark.parametrize(
+    "duplicate_address",
+    [
+        pytest.param("alice@example.com", id="identical"),
+        pytest.param("ALICE@Example.COM", id="different-case"),
+        pytest.param("\t Alice@example.com \n", id="whitespace-and-case"),
+    ],
+)
+def test_duplicate_leaves_transaction_usable(store: Store, duplicate_address: str) -> None:
+    original_id = create_user(store, "alice@example.com")
+    with pytest.raises(Duplicate) as caught:
+        store.create(duplicate_address)
+    assert type(caught.value) is Duplicate
+    assert str(caught.value) == "email taken"
+    assert store.find(duplicate_address) == original_id
+
+    other_id = create_user(store, "bob+news@example.org")
+    assert other_id != original_id
+    assert store.find("bob+news@example.org") == other_id
+    assert store.find("alice@example.com") == original_id
+
+
+def test_delete_removes_only_the_requested_user(store: Store) -> None:
+    kept_id = create_user(store, "alice@example.com")
+    removed_id = create_user(store, "bob+news@example.org")
+    assert kept_id != removed_id
+    assert store.find("bob+news@example.org") == removed_id
+
+    store.delete(removed_id)
+
+    assert store.find("bob+news@example.org") is None
+    assert store.find("alice@example.com") == kept_id
+    assert store.find("missing@example.com") is None

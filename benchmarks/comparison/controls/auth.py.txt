@@ -1,0 +1,21 @@
+lazy from itertools import product
+
+{imports}
+lazy from subject import Action, Role, authorize
+
+roles: tuple[Role, ...] = ("admin", "editor", "viewer")
+actions: tuple[Action, ...] = ("read", "write", "delete")
+rows = tuple(product(roles, actions, (False, True), (False, True)))
+
+
+def expected(role: Role, action: Action, owner: bool, suspended: bool) -> bool:
+    allowed = {{"admin": {{"read", "write", "delete"}}, "editor": {{"read", "write"}}, "viewer": {{"read"}}}}
+    return not suspended and (action in allowed[role] or (role == "editor" and action == "delete" and owner))
+
+
+{test}def test_auth(row: tuple[Role, Action, bool, bool]) -> None:
+    role, action, owner, suspended = row
+    observed = authorize(role, action, owner=owner, suspended=suspended)
+    wanted = expected(role, action, owner, suspended)
+    {check}
+{register}

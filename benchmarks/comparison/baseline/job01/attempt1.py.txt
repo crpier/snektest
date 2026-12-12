@@ -1,0 +1,127 @@
+from collections.abc import Generator
+
+from snektest import assert_raises, cases, fixture, test
+
+from subject import Conflict, Stockroom
+
+
+@fixture(scope="session")
+def initial_counts() -> Generator[dict[str, int]]:
+    counts = {"a": 7, "b": 3, "c": 4, "empty": 0}
+    try:
+        yield counts
+    finally:
+        counts.clear()
+
+
+@fixture
+def stockroom() -> Generator[Stockroom]:
+    yield Stockroom(initial_counts().copy())
+
+
+def counts_of(room: Stockroom) -> tuple[int, int, int, int]:
+    return room.count("a"), room.count("b"), room.count("c"), room.count("empty")
+
+
+@cases
+def test_transfer_updates_only_the_two_bins(
+    source: str,
+    target: str,
+    units: int,
+    receipt: int,
+    expected: tuple[int, int, int, int],
+) -> None:
+    room = stockroom()
+    assert counts_of(room) == (7, 3, 4, 0)
+    assert room.move("order", source, target, units) == receipt
+    assert counts_of(room) == expected
+
+
+test_transfer_updates_only_the_two_bins.case("partial", "a", "b", 2, 5, (5, 5, 4, 0))
+test_transfer_updates_only_the_two_bins.case("exact-stock", "b", "a", 3, 10, (10, 0, 4, 0))
+test_transfer_updates_only_the_two_bins.case("empty-target", "c", "empty", 1, 1, (7, 3, 3, 1))
+
+
+@cases
+def test_invalid_move_preserves_inventory_and_leaves_key_available(
+    source: str, target: str, units: int,
+) -> None:
+    room = stockroom()
+    for _ in range(2):
+        with assert_raises(ValueError):
+            room.move("reusable", source, target, units)
+        assert counts_of(room) == (7, 3, 4, 0)
+
+    assert room.move("reusable", "a", "b", 2) == 5
+    assert room.move("reusable", "a", "b", 2) == 5
+    assert counts_of(room) == (5, 5, 4, 0)
+
+
+test_invalid_move_preserves_inventory_and_leaves_key_available.case("same-bin", "a", "a", 2)
+test_invalid_move_preserves_inventory_and_leaves_key_available.case("zero-units", "a", "b", 0)
+test_invalid_move_preserves_inventory_and_leaves_key_available.case("negative-units", "a", "b", -2)
+test_invalid_move_preserves_inventory_and_leaves_key_available.case("one-short", "b", "a", 4)
+test_invalid_move_preserves_inventory_and_leaves_key_available.case("empty-source", "empty", "c", 1)
+
+
+@test
+def test_identical_request_can_succeed_after_replenishment() -> None:
+    room = stockroom()
+    with assert_raises(ValueError):
+        room.move("waiting", "empty", "c", 2)
+    assert counts_of(room) == (7, 3, 4, 0)
+
+    assert room.move("refill", "b", "empty", 2) == 2
+    assert room.move("waiting", "empty", "c", 2) == 6
+    assert room.move("waiting", "empty", "c", 2) == 6
+    assert counts_of(room) == (7, 1, 6, 0)
+
+
+@test
+def test_each_key_keeps_its_original_receipt_as_stock_changes() -> None:
+    room = stockroom()
+    assert room.move("first", "a", "b", 3) == 6
+    assert room.move("first", "a", "b", 3) == 6
+    assert counts_of(room) == (4, 6, 4, 0)
+
+    assert room.move("second", "a", "b", 3) == 9
+    assert room.move("spend", "b", "c", 2) == 6
+    assert counts_of(room) == (1, 7, 6, 0)
+    assert room.move("first", "a", "b", 3) == 6
+    assert room.move("second", "a", "b", 3) == 9
+    assert counts_of(room) == (1, 7, 6, 0)
+
+
+@cases
+def test_bound_key_rejects_changed_request_without_replacing_receipt(
+    source: str, target: str, units: int,
+) -> None:
+    room = stockroom()
+    assert room.move("bound", "a", "b", 2) == 5
+    assert room.move("other", "c", "b", 1) == 6
+    with assert_raises(Conflict):
+        room.move("bound", source, target, units)
+    assert counts_of(room) == (5, 6, 3, 0)
+    assert room.move("bound", "a", "b", 2) == 5
+    assert counts_of(room) == (5, 6, 3, 0)
+
+
+test_bound_key_rejects_changed_request_without_replacing_receipt.case("source", "c", "b", 2)
+test_bound_key_rejects_changed_request_without_replacing_receipt.case("target", "a", "c", 2)
+test_bound_key_rejects_changed_request_without_replacing_receipt.case("units", "a", "b", 1)
+test_bound_key_rejects_changed_request_without_replacing_receipt.case("reversed", "b", "a", 2)
+test_bound_key_rejects_changed_request_without_replacing_receipt.case("insufficient", "a", "b", 6)
+test_bound_key_rejects_changed_request_without_replacing_receipt.case("zero", "a", "b", 0)
+test_bound_key_rejects_changed_request_without_replacing_receipt.case("same-bin", "a", "a", 2)
+
+
+@test
+def test_stock_and_keys_are_independent_between_stockrooms() -> None:
+    first = stockroom()
+    second = stockroom()
+    assert first.move("local", "a", "b", 3) == 6
+    assert counts_of(second) == (7, 3, 4, 0)
+    assert second.move("local", "b", "empty", 2) == 2
+    assert counts_of(second) == (7, 1, 4, 2)
+    assert counts_of(first) == (4, 6, 4, 0)
+    assert first.move("local", "a", "b", 3) == 6

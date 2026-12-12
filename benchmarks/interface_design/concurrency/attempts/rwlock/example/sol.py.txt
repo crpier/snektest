@@ -1,0 +1,115 @@
+import asyncio
+from collections.abc import AsyncGenerator, Awaitable, Callable
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
+
+from snektest import assert_false, assert_raises, assert_true, test
+
+from subject import RWLock
+
+
+@asynccontextmanager
+async def holding(
+    acquire: Callable[[], Awaitable[None]], release: Callable[[], Awaitable[None]]
+) -> AsyncGenerator[None]:
+    await acquire()
+    try:
+        yield
+    finally:
+        await release()
+
+
+async def visit(
+    hold: AbstractAsyncContextManager[None], entered: asyncio.Event
+) -> None:
+    async with hold:
+        entered.set()
+
+
+@test()
+async def test_two_readers_keep_writer_out_until_both_release() -> None:
+    lock = RWLock()
+    entered = asyncio.Event()
+    async with asyncio.timeout(2), asyncio.TaskGroup() as group:
+        async with holding(lock.read, lock.release_read):
+            lock.read_checked.clear()
+            async with holding(lock.read, lock.release_read):
+                await lock.read_checked.wait()
+                lock.write_checked.clear()
+                writer = group.create_task(
+                    visit(holding(lock.write, lock.release_write), entered)
+                )
+                await lock.write_checked.wait()
+                assert_false(entered.is_set())
+                lock.write_checked.clear()
+            await lock.write_checked.wait()
+            assert_false(entered.is_set())
+            lock.write_checked.clear()
+        await lock.write_checked.wait()
+        await writer
+        assert_true(entered.is_set())
+
+
+@test()
+async def test_reader_enters_only_after_writer_releases() -> None:
+    lock = RWLock()
+    entered = asyncio.Event()
+    async with asyncio.timeout(2), asyncio.TaskGroup() as group:
+        async with holding(lock.write, lock.release_write):
+            lock.read_checked.clear()
+            reader = group.create_task(
+                visit(holding(lock.read, lock.release_read), entered)
+            )
+            await lock.read_checked.wait()
+            assert_false(entered.is_set())
+            lock.read_checked.clear()
+        await lock.read_checked.wait()
+        await reader
+        assert_true(entered.is_set())
+
+
+@test()
+async def test_second_writer_enters_only_after_first_releases() -> None:
+    lock = RWLock()
+    entered = asyncio.Event()
+    async with asyncio.timeout(2), asyncio.TaskGroup() as group:
+        async with holding(lock.write, lock.release_write):
+            lock.write_checked.clear()
+            writer = group.create_task(
+                visit(holding(lock.write, lock.release_write), entered)
+            )
+            await lock.write_checked.wait()
+            assert_false(entered.is_set())
+            lock.write_checked.clear()
+        await lock.write_checked.wait()
+        await writer
+        assert_true(entered.is_set())
+
+
+@test()
+async def test_cancelled_writer_leaves_reader_and_later_writer_unaffected() -> None:
+    lock = RWLock()
+    abandoned_entered = asyncio.Event()
+    successor_entered = asyncio.Event()
+    async with asyncio.timeout(2), asyncio.TaskGroup() as group:
+        async with holding(lock.read, lock.release_read):
+            lock.write_checked.clear()
+            abandoned = group.create_task(
+                visit(holding(lock.write, lock.release_write), abandoned_entered)
+            )
+            await lock.write_checked.wait()
+            assert_false(abandoned_entered.is_set())
+            abandoned.cancel()
+            with assert_raises(asyncio.CancelledError):
+                await abandoned
+            assert_false(abandoned_entered.is_set())
+
+            lock.write_checked.clear()
+            successor = group.create_task(
+                visit(holding(lock.write, lock.release_write), successor_entered)
+            )
+            await lock.write_checked.wait()
+            assert_false(successor_entered.is_set())
+            lock.write_checked.clear()
+        await lock.write_checked.wait()
+        await successor
+        assert_true(successor_entered.is_set())

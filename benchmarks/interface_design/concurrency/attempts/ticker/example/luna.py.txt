@@ -1,0 +1,62 @@
+import asyncio
+
+from snektest import assert_eq, assert_false, assert_true, test
+
+from subject import Limiter
+
+
+@test()
+async def test_single_credit_and_idle_advances() -> None:
+    limiter = Limiter()
+    async with asyncio.timeout(1):
+        assert_eq(await limiter.acquire(), 0)
+        limiter.advance()
+        limiter.advance()
+        assert_eq(await limiter.acquire(), 2)
+
+        limiter.attempted.clear()
+        blocked = asyncio.create_task(limiter.acquire())
+        await limiter.attempted.wait()
+        assert_false(blocked.done())
+        limiter.advance()
+        assert_eq(await blocked, 3)
+
+        limiter.attempted.clear()
+        again = asyncio.create_task(limiter.acquire())
+        await limiter.attempted.wait()
+        assert_false(again.done())
+        limiter.advance()
+        assert_eq(await again, 4)
+
+
+@test()
+async def test_cancelled_waiter_does_not_consume_or_accumulate_credit() -> None:
+    limiter = Limiter()
+    async with asyncio.timeout(1):
+        assert_eq(await limiter.acquire(), 0)
+
+        limiter.attempted.clear()
+        abandoned = asyncio.create_task(limiter.acquire())
+        await limiter.attempted.wait()
+        assert_false(abandoned.done())
+        abandoned.cancel()
+        try:
+            await abandoned
+        except asyncio.CancelledError:
+            pass
+        else:
+            assert_true(False)
+
+        limiter.attempted.clear()
+        waiter = asyncio.create_task(limiter.acquire())
+        await limiter.attempted.wait()
+        assert_false(waiter.done())
+        limiter.advance()
+        assert_eq(await waiter, 1)
+
+        limiter.attempted.clear()
+        next_waiter = asyncio.create_task(limiter.acquire())
+        await limiter.attempted.wait()
+        assert_false(next_waiter.done())
+        limiter.advance()
+        assert_eq(await next_waiter, 2)

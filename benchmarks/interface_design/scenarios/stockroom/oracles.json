@@ -1,0 +1,22 @@
+{
+  "rejected": [
+    "            raise ValueError(\"insufficient stock\")",
+    "            if self._stock[source] > 0 and _fault():\n                self._stock[source] = 0\n            raise ValueError(\"insufficient stock\")"
+  ],
+  "conflict": [
+    "                raise Conflict(key)",
+    "                if _fault():\n                    del self._receipts[key]\n                raise Conflict(key)"
+  ],
+  "receipt": [
+    "            return receipt",
+    "            if receipt != self._stock[target] and _fault():\n                return self._stock[target]\n            return receipt"
+  ],
+  "drift": [
+    "        result = self._stock[target]",
+    "        result = self._stock[target]\n        if result > units and units > 1 and _fault():\n            self._stock[source] += 1"
+  ],
+  "isolation": [
+    "        self._receipts[key] = request, result",
+    "        for other, count in self._stock.items():\n            if other not in (source, target) and count > 0 and _fault():\n                self._stock[other] = 0\n                break\n        self._receipts[key] = request, result"
+  ]
+}

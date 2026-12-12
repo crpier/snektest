@@ -1,0 +1,43 @@
+import asyncio
+
+from probe import assert_blocked
+from snektest import assert_eq, assert_raises, test
+from subject import Credits
+
+
+@test()
+async def test_add_and_spend_deducts_full_amount() -> None:
+    account = Credits()
+    account.add(7)
+    remaining = await asyncio.wait_for(account.spend(4), timeout=1.0)
+    assert_eq(remaining, 3)
+    assert_eq(await asyncio.wait_for(account.spend(3), timeout=1.0), 0)
+
+
+@test()
+async def test_waiting_job_rechecks_after_add_and_spends_atomically() -> None:
+    account = Credits()
+    async with assert_blocked(lambda checked: account.spend(5, checked=checked)) as job:
+        async with job.still_blocked():
+            account.add(2)
+        account.add(3)
+        assert_eq(await job.completes(), 0)
+
+
+@test()
+async def test_cancelling_waiter_does_not_change_balance() -> None:
+    account = Credits()
+    account.add(2)
+    async with assert_blocked(lambda checked: account.spend(3, checked=checked)) as job:
+        await job.cancel()
+    assert_eq(await asyncio.wait_for(account.spend(2), timeout=1.0), 0)
+
+
+@test()
+async def test_invalid_amounts_are_rejected() -> None:
+    account = Credits()
+    for amount in (0, -1):
+        with assert_raises(ValueError):
+            account.add(amount)
+        with assert_raises(ValueError):
+            await account.spend(amount)

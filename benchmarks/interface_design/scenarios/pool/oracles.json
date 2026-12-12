@@ -1,0 +1,18 @@
+{
+  "swallow": [
+    "except asyncio.CancelledError:\n            raise",
+    "except asyncio.CancelledError:\n            _hit()\n            return Connection()"
+  ],
+  "spare_on_cancel": [
+    "except asyncio.CancelledError:\n            raise",
+    "except asyncio.CancelledError:\n            _hit()\n            self._slots.release()\n            raise"
+  ],
+  "spare_on_foreign": [
+    "raise ValueError(\"not leased\")",
+    "_hit()\n            self._slots.release()\n            raise ValueError(\"not leased\")"
+  ],
+  "recycled": [
+    "self._active = Connection()",
+    "if hasattr(self, \"_last\"):\n            _hit()\n        self._active = getattr(self, \"_last\", Connection())\n        self._last = self._active"
+  ]
+}

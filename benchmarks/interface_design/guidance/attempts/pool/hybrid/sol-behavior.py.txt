@@ -1,0 +1,96 @@
+import asyncio
+from collections.abc import AsyncGenerator
+
+from hybrid import assert_eq, assert_false, assert_raises, assert_true, fixture, test
+from subject import Connection, Pool
+
+
+WAIT_SECONDS = 2.0
+
+
+class Lease:
+    def __init__(self, pool: Pool, connection: Connection) -> None:
+        self.pool = pool
+        self.connection = connection
+        self._returned = False
+
+    def return_connection(self) -> None:
+        if not self._returned:
+            self.pool.release(self.connection)
+            self._returned = True
+
+
+@fixture(scope="session")
+async def open_pool() -> AsyncGenerator[Pool]:
+    pool = Pool()
+    await pool.open()
+    try:
+        yield pool
+    finally:
+        await pool.close()
+
+
+@fixture
+async def held_lease() -> AsyncGenerator[Lease]:
+    pool = await open_pool()
+    connection = await asyncio.wait_for(pool.acquire(), timeout=WAIT_SECONDS)
+    lease = Lease(pool, connection)
+    try:
+        yield lease
+    finally:
+        lease.return_connection()
+
+
+async def borrow_and_return(pool: Pool) -> Connection:
+    connection = await pool.acquire()
+    pool.release(connection)
+    return connection
+
+
+async def start_blocked_borrower(
+    pool: Pool, tasks: asyncio.TaskGroup
+) -> asyncio.Task[Connection]:
+    pool.waiting.clear()
+    borrower = tasks.create_task(borrow_and_return(pool))
+    await pool.waiting.wait()
+    assert_false(borrower.done())
+    return borrower
+
+
+@test
+async def test_second_acquire_waits_for_release() -> None:
+    lease = await held_lease()
+    async with asyncio.timeout(WAIT_SECONDS), asyncio.TaskGroup() as tasks:
+        borrower = await start_blocked_borrower(lease.pool, tasks)
+        lease.return_connection()
+        successor = await borrower
+        assert_true(successor is not lease.connection)
+
+
+@test
+async def test_cancelling_a_waiter_preserves_the_slot_for_reuse() -> None:
+    lease = await held_lease()
+    async with asyncio.timeout(WAIT_SECONDS), asyncio.TaskGroup() as tasks:
+        cancelled = await start_blocked_borrower(lease.pool, tasks)
+        cancelled.cancel()
+        with assert_raises(asyncio.CancelledError):
+            await cancelled
+
+        successor = await start_blocked_borrower(lease.pool, tasks)
+        lease.return_connection()
+        connection = await successor
+        assert_true(connection is not lease.connection)
+
+
+@test
+async def test_rejecting_foreign_release_preserves_the_real_lease() -> None:
+    lease = await held_lease()
+    with assert_raises(ValueError) as caught:
+        lease.pool.release(Connection())
+    assert_eq(str(caught.exception), "not leased")
+
+    async with asyncio.timeout(WAIT_SECONDS), asyncio.TaskGroup() as tasks:
+        borrower = await start_blocked_borrower(lease.pool, tasks)
+        lease.return_connection()
+        successor = await borrower
+        assert_true(successor is not lease.connection)

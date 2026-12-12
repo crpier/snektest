@@ -1,0 +1,13 @@
+{
+  "job": [
+    "catalog",
+    "terra",
+    "fluent"
+  ],
+  "checks": [
+    {
+      "source": "from expect import expect\nfrom snektest import assert_raises, test\nfrom subject import Catalog, Item\n\n\n@test()\ndef test_find_normalizes_and_preserves_identity() -> None:\n    catalog = Catalog()\n    item = Item(sku=\"  Ab-12  \", cents=101, labels=(\"sale\", \"fragile\"))\n    catalog.add(item)\n    found = expect(catalog.find(\"  aB-12 \")).not_none()\n    expect(found).is_same(item)\n    expect(found.sku).equals(\"  Ab-12  \")\n    expect(found.cents).equals(101)\n    expect(found.labels).contains(\"sale\")\n    expect(catalog.find(\"missing\")).is_none()\n\n\n@test()\ndef test_quote_types_discount_and_boundaries() -> None:\n    catalog = Catalog()\n    catalog.add(Item(sku=\"sale\", cents=101, labels=(\"sale\",)))\n    catalog.add(Item(sku=\"regular\", cents=101, labels=(\"other\",)))\n    one = expect(catalog.quote(\" SALE \", 1)).instance_of(int)\n    expect(one).equals(101)\n    expect(one + 1).equals(102)\n    expect(catalog.quote(\"sale\", 2)).equals(202)\n    discounted = expect(catalog.quote(\"sale\", 3)).instance_of(int)\n    expect(discounted).equals(272)\n    expect(catalog.quote(\"sale\", 4)).equals(363)\n    expect(catalog.quote(\"regular\", 3)).equals(303)\n    unavailable = expect(catalog.quote(\"unknown\", 1)).instance_of(str)\n    expect(unavailable).equals(\"unavailable\")\n\n\n@test()\ndef test_invalid_quantity_precedes_lookup() -> None:\n    catalog = Catalog()\n    with assert_raises(ValueError) as caught:\n        catalog.quote(\"missing\", 0)\n    expect(str(caught.exception)).equals(\"invalid quantity: 0\")\n",
+      "exit": "0 0"
+    }
+  ]
+}

@@ -1,0 +1,57 @@
+import asyncio
+
+from snektest import assert_eq, assert_false, assert_raises, test
+from subject import Credits
+
+
+@test()
+async def test_positive_amounts_and_remaining_balance() -> None:
+    account = Credits()
+    for amount in (0, -1):
+        with assert_raises(ValueError):
+            account.add(amount)
+        with assert_raises(ValueError):
+            await account.spend(amount)
+    account.add(7)
+    assert_eq(await account.spend(3), 4)
+    assert_eq(await account.spend(4), 0)
+
+
+@test()
+async def test_all_waiters_recheck_and_smaller_job_can_overtake() -> None:
+    account = Credits()
+    large_checked = asyncio.Event()
+    small_checked = asyncio.Event()
+    async with asyncio.timeout(2), asyncio.TaskGroup() as group:
+        large = group.create_task(account.spend(5, checked=large_checked.set))
+        small = group.create_task(account.spend(2, checked=small_checked.set))
+        await large_checked.wait()
+        await small_checked.wait()
+        assert_false(large.done())
+        assert_false(small.done())
+        large_checked.clear()
+        small_checked.clear()
+        account.add(2)
+        await large_checked.wait()
+        await small_checked.wait()
+        assert_eq(await small, 0)
+        assert_false(large.done())
+        large_checked.clear()
+        account.add(5)
+        await large_checked.wait()
+        assert_eq(await large, 0)
+
+
+@test()
+async def test_cancelling_waiter_preserves_credit() -> None:
+    account = Credits()
+    checked = asyncio.Event()
+    async with asyncio.timeout(2), asyncio.TaskGroup() as group:
+        job = group.create_task(account.spend(4, checked=checked.set))
+        await checked.wait()
+        assert_false(job.done())
+        account.add(3)
+        job.cancel()
+        with assert_raises(asyncio.CancelledError):
+            await job
+        assert_eq(await account.spend(3), 0)

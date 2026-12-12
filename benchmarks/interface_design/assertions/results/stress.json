@@ -1,0 +1,91 @@
+{
+  "chain": {
+    "controls": {
+      "local": {
+        "test_order_and_await": "passed",
+        "test_short_circuit": "passed",
+        "test_operator_hooks": "passed",
+        "test_walrus": "passed",
+        "test_application_error": "error",
+        "test_application_xfail": "error",
+        "test_manual_raise": "error",
+        "test_known": "expected_failure",
+        "test_failure": "failed"
+      },
+      "worker": {
+        "test_order_and_await": "passed",
+        "test_short_circuit": "passed",
+        "test_operator_hooks": "passed",
+        "test_walrus": "passed",
+        "test_application_error": "error",
+        "test_application_xfail": "error",
+        "test_manual_raise": "error",
+        "test_known": "expected_failure",
+        "test_failure": "failed"
+      },
+      "optimized": {
+        "test_order_and_await": "passed",
+        "test_short_circuit": "passed",
+        "test_operator_hooks": "passed",
+        "test_walrus": "passed",
+        "test_application_error": "error",
+        "test_application_xfail": "error",
+        "test_manual_raise": "error",
+        "test_known": "expected_failure",
+        "test_failure": "failed"
+      }
+    },
+    "stress": {
+      "messages": [
+        "assert 0 < await usage() < unexpected()\nObserved: 0 < -173 was false",
+        "snapshot\nassert load() == b'p' * 300 + b'\\x99'\nBytes differ (actual length 301, expected length 301)\nFirst difference at byte offset 300 (0-based): 0x97 != 0x99\n  actual[260:341]: b'pppppppppppppppppppppppppppppppppppppppp\\x97'\n  expected[260:341]: b'pppppppppppppppppppppppppppppppppppppppp\\x99'",
+        "assert load() and load().endswith(b'9')"
+      ],
+      "imported": [
+        "error",
+        "passed"
+      ],
+      "guarded": "refused local and worker before test import"
+    }
+  },
+  "context": {
+    "controls": {
+      "local": {
+        "test_operator_hooks": "passed",
+        "test_application_error": "error",
+        "test_application_xfail": "error",
+        "test_manual_raise": "error",
+        "test_known": "expected_failure",
+        "test_failure": "failed"
+      },
+      "worker": {
+        "test_operator_hooks": "passed",
+        "test_application_error": "error",
+        "test_application_xfail": "error",
+        "test_manual_raise": "error",
+        "test_known": "expected_failure",
+        "test_failure": "failed"
+      },
+      "optimized": {
+        "test_operator_hooks": "passed",
+        "test_application_error": "error",
+        "test_application_xfail": "error",
+        "test_manual_raise": "error",
+        "test_known": "expected_failure",
+        "test_failure": "failed"
+      }
+    },
+    "stress": {
+      "messages": [
+        "0 >= -173",
+        "snapshot\nBytes differ (actual length 301, expected length 301)\nFirst difference at byte offset 300 (0-based): 0x97 != 0x99\n  actual[260:341]: b'pppppppppppppppppppppppppppppppppppppppp\\x97'\n  expected[260:341]: b'pppppppppppppppppppppppppppppppppppppppp\\x99'",
+        "False is not True"
+      ],
+      "imported": [
+        "error",
+        "passed"
+      ],
+      "guarded": "refused local and worker before test import"
+    }
+  }
+}

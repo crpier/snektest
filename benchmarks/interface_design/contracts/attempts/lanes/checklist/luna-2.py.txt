@@ -1,0 +1,76 @@
+import asyncio
+
+from snektest import assert_eq, assert_raises, assert_true, test
+
+from subject import Lanes
+
+
+@test()
+async def test_reservations_are_atomic_and_isolated_by_lane() -> None:
+    lanes = Lanes({"cpu": 3, "io": 2})
+    first = await lanes.reserve("cpu", 2)
+    other = await lanes.reserve("io", 2)
+
+    assert_eq(lanes.available("cpu"), 1)
+    assert_eq(lanes.occupied("cpu"), 2)
+    assert_eq(lanes.available("io"), 0)
+    assert_eq(lanes.occupied("io"), 2)
+
+    before = (lanes.available("cpu"), lanes.occupied("cpu"))
+    with assert_raises(KeyError):
+        lanes.release(999)
+    assert_eq((lanes.available("cpu"), lanes.occupied("cpu")), before)
+
+    lanes.release(first)
+    assert_eq(lanes.available("cpu"), 3)
+    assert_eq(lanes.occupied("cpu"), 0)
+    assert_eq(lanes.available("io"), 0)
+    lanes.release(other)
+    assert_eq(lanes.available("io"), 2)
+    assert_eq(lanes.occupied("io"), 0)
+
+
+@test()
+async def test_queued_cancellation_preserves_capacity_and_release_makes_progress() -> None:
+    lanes = Lanes({"work": 2})
+    held = await lanes.reserve("work", 2)
+    checked = asyncio.Event()
+
+    def observe_check() -> None:
+        checked.set()
+
+    async with asyncio.timeout(1):
+        async with asyncio.TaskGroup() as group:
+            cancelled = group.create_task(
+                lanes.reserve("work", 1, checked=observe_check)
+            )
+            await checked.wait()
+            cancelled.cancel()
+            try:
+                await cancelled
+            except asyncio.CancelledError:
+                pass
+            else:
+                assert_true(False)
+
+            assert_eq(lanes.available("work"), 0)
+            assert_eq(lanes.occupied("work"), 2)
+
+            checked.clear()
+            waiter = group.create_task(
+                lanes.reserve("work", 2, checked=observe_check)
+            )
+            await checked.wait()
+            lanes.release(held)
+            granted = await waiter
+            assert_true(granted != held)
+            assert_eq(lanes.available("work"), 0)
+            assert_eq(lanes.occupied("work"), 2)
+            lanes.release(granted)
+            assert_eq(lanes.available("work"), 2)
+            assert_eq(lanes.occupied("work"), 0)
+
+            before = (lanes.available("work"), lanes.occupied("work"))
+            with assert_raises(KeyError):
+                lanes.release(granted)
+            assert_eq((lanes.available("work"), lanes.occupied("work")), before)

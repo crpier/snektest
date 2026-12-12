@@ -1,0 +1,139 @@
+import asyncio
+
+from snektest import assert_eq, assert_false, assert_true, test
+from subject import Cache
+
+
+@test()
+async def test_same_key_calls_share_one_computation_and_cache_result() -> None:
+    cache = Cache()
+    started = asyncio.Event()
+    release = asyncio.Event()
+    computations = 0
+
+    async def compute() -> str:
+        nonlocal computations
+        computations += 1
+        started.set()
+        await release.wait()
+        return "shared"
+
+    async with asyncio.timeout(2):
+        leader = asyncio.create_task(cache.get("item", compute))
+        await started.wait()
+
+        cache.attempted.clear()
+
+        async def unused_compute() -> str:
+            nonlocal computations
+            computations += 1
+            return "unexpected"
+
+        follower = asyncio.create_task(cache.get("item", unused_compute))
+        await cache.attempted.wait()
+        assert_false(follower.done())
+        assert_eq(computations, 1)
+
+        release.set()
+        assert_eq(await leader, "shared")
+        assert_eq(await follower, "shared")
+        assert_eq(computations, 1)
+
+        cache.attempted.clear()
+        assert_eq(await cache.get("item", unused_compute), "shared")
+        assert_true(cache.attempted.is_set())
+        assert_eq(computations, 1)
+
+
+@test()
+async def test_cancelled_follower_does_not_cancel_leader_or_block_later_follower() -> None:
+    cache = Cache()
+    started = asyncio.Event()
+    release = asyncio.Event()
+    computations = 0
+
+    async def compute() -> str:
+        nonlocal computations
+        computations += 1
+        started.set()
+        await release.wait()
+        return "finished"
+
+    async def unused_compute() -> str:
+        nonlocal computations
+        computations += 1
+        return "unexpected"
+
+    async with asyncio.timeout(2):
+        leader = asyncio.create_task(cache.get("key", compute))
+        await started.wait()
+
+        cache.attempted.clear()
+        abandoned = asyncio.create_task(cache.get("key", unused_compute))
+        await cache.attempted.wait()
+        assert_false(abandoned.done())
+        abandoned.cancel()
+        try:
+            await abandoned
+        except asyncio.CancelledError:
+            pass
+        else:
+            assert_true(False)
+
+        assert_false(leader.done())
+        assert_eq(computations, 1)
+
+        cache.attempted.clear()
+        follower = asyncio.create_task(cache.get("key", unused_compute))
+        await cache.attempted.wait()
+        assert_false(follower.done())
+        assert_eq(computations, 1)
+
+        release.set()
+        assert_eq(await leader, "finished")
+        assert_eq(await follower, "finished")
+        assert_eq(computations, 1)
+
+        cache.attempted.clear()
+        assert_eq(await cache.get("key", unused_compute), "finished")
+        assert_true(cache.attempted.is_set())
+        assert_eq(computations, 1)
+
+
+@test()
+async def test_different_keys_make_progress_independently() -> None:
+    cache = Cache()
+    first_started = asyncio.Event()
+    release_first = asyncio.Event()
+    second_started = asyncio.Event()
+    computations: dict[str, int] = {"first": 0, "second": 0}
+
+    async def first_compute() -> str:
+        computations["first"] += 1
+        first_started.set()
+        await release_first.wait()
+        return "one"
+
+    async def second_compute() -> str:
+        computations["second"] += 1
+        second_started.set()
+        return "two"
+
+    async with asyncio.timeout(2):
+        first = asyncio.create_task(cache.get("first", first_compute))
+        await first_started.wait()
+
+        second = asyncio.create_task(cache.get("second", second_compute))
+        await second_started.wait()
+        assert_eq(await second, "two")
+        assert_false(first.done())
+
+        release_first.set()
+        assert_eq(await first, "one")
+        assert_eq(computations["first"], 1)
+        assert_eq(computations["second"], 1)
+
+        cache.attempted.clear()
+        assert_eq(await cache.get("second", second_compute), "two")
+        assert_true(cache.attempted.is_set())
+        assert_eq(computations["second"], 1)

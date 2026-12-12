@@ -1,0 +1,67 @@
+import asyncio
+
+from probe import assert_conserved, assert_unchanged
+from snektest import assert_eq, assert_false, assert_raises, assert_true, test
+from subject import Lanes
+
+
+@test()
+async def test_reservations_release_and_invalid_tickets() -> None:
+    lanes = Lanes({"red": 3, "blue": 2})
+    with assert_conserved(lambda: lanes.available("red") + lanes.occupied("red")):
+        first = await lanes.reserve("red", 2)
+        second = await lanes.reserve("red", 1)
+        other = await lanes.reserve("blue", 2)
+        assert_eq((lanes.available("red"), lanes.occupied("red")), (0, 3))
+        assert_eq((lanes.available("blue"), lanes.occupied("blue")), (0, 2))
+        assert_true(first != second and first != other and second != other)
+        with assert_unchanged(lambda: (lanes.available("red"), lanes.occupied("red"), lanes.available("blue"), lanes.occupied("blue"))):
+            with assert_raises(KeyError):
+                lanes.release(-1)
+        lanes.release(first)
+        assert_eq((lanes.available("red"), lanes.occupied("red")), (2, 1))
+        with assert_unchanged(lambda: (lanes.available("red"), lanes.occupied("red"), lanes.available("blue"), lanes.occupied("blue"))):
+            with assert_raises(KeyError):
+                lanes.release(first)
+        third = await lanes.reserve("red", 2)
+        assert_true(third != first and third != second and third != other)
+        lanes.release(second)
+        lanes.release(third)
+        assert_eq((lanes.available("red"), lanes.occupied("red")), (3, 0))
+        assert_eq((lanes.available("blue"), lanes.occupied("blue")), (0, 2))
+        lanes.release(other)
+        assert_eq((lanes.available("blue"), lanes.occupied("blue")), (2, 0))
+
+
+@test()
+async def test_waiters_recheck_cancellation_and_lane_isolation() -> None:
+    lanes = Lanes({"red": 2, "blue": 1})
+    async with asyncio.timeout(1), asyncio.TaskGroup() as group:
+        held = await lanes.reserve("red", 2)
+        checked_one = asyncio.Event()
+        checked_two = asyncio.Event()
+        one = group.create_task(lanes.reserve("red", 2, checked=checked_one.set))
+        two = group.create_task(lanes.reserve("red", 1, checked=checked_two.set))
+        await checked_one.wait()
+        await checked_two.wait()
+        assert_false(one.done())
+        assert_false(two.done())
+        with assert_unchanged(lambda: (lanes.available("red"), lanes.occupied("red"))):
+            two.cancel()
+            with assert_raises(asyncio.CancelledError):
+                await two
+        blue = await lanes.reserve("blue", 1)
+        assert_false(one.done())
+        assert_eq((lanes.available("red"), lanes.occupied("red")), (0, 2))
+        with assert_unchanged(lambda: (lanes.available("red"), lanes.occupied("red"))):
+            lanes.release(blue)
+        checked_one.clear()
+        with assert_conserved(lambda: lanes.available("red") + lanes.occupied("red")):
+            lanes.release(held)
+            await checked_one.wait()
+            replacement = await one
+            assert_eq((lanes.available("red"), lanes.occupied("red")), (0, 2))
+            assert_true(replacement != held and replacement != blue)
+            lanes.release(replacement)
+        assert_eq((lanes.available("red"), lanes.occupied("red")), (2, 0))
+        assert_eq((lanes.available("blue"), lanes.occupied("blue")), (1, 0))

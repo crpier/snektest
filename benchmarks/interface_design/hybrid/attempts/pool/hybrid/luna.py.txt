@@ -1,0 +1,91 @@
+import asyncio
+from collections.abc import AsyncGenerator
+
+from hybrid import (
+    assert_eq,
+    assert_false,
+    assert_raises,
+    assert_true,
+    fixture,
+    test,
+)
+
+from subject import Connection, Pool
+
+
+@fixture(scope="session")
+async def shared_pool() -> AsyncGenerator[Pool]:
+    pool = Pool()
+    await pool.open()
+    try:
+        yield pool
+    finally:
+        await pool.close()
+
+
+@fixture
+async def leased_connection(shared_pool: Pool) -> AsyncGenerator[Connection]:
+    connection = await shared_pool.acquire()
+    try:
+        yield connection
+    finally:
+        shared_pool.release(connection)
+
+
+@test
+async def test_second_acquire_waits_for_exclusive_lease() -> None:
+    pool = await shared_pool()
+    connection = await leased_connection(pool)
+    pool.waiting.clear()
+    contender = asyncio.create_task(pool.acquire())
+    try:
+        async with asyncio.timeout(1):
+            await pool.waiting.wait()
+        assert_false(contender.done())
+    finally:
+        contender.cancel()
+        try:
+            await contender
+        except asyncio.CancelledError:
+            pass
+        pool.release(connection)
+
+
+@test
+async def test_cancelled_waiter_does_not_consume_slot() -> None:
+    pool = await shared_pool()
+    connection = await leased_connection(pool)
+    pool.waiting.clear()
+    waiter = asyncio.create_task(pool.acquire())
+    try:
+        async with asyncio.timeout(1):
+            await pool.waiting.wait()
+        waiter.cancel()
+        try:
+            await waiter
+        except asyncio.CancelledError:
+            pass
+    finally:
+        if not waiter.done():
+            waiter.cancel()
+            try:
+                await waiter
+            except asyncio.CancelledError:
+                pass
+        pool.release(connection)
+
+
+@test
+async def test_foreign_release_preserves_lease_and_reuse_is_fresh() -> None:
+    pool = await shared_pool()
+    original = await pool.acquire()
+    try:
+        with assert_raises(ValueError) as caught:
+            pool.release(Connection())
+        assert_eq(str(caught.exception), "not leased")
+        pool.release(original)
+        fresh = await pool.acquire()
+        try:
+            assert_true(fresh is not original)
+        finally:
+            pool.release(fresh)

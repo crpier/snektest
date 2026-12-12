@@ -1,0 +1,4071 @@
+[
+  {
+    "task": "mailbox",
+    "arm": "managed",
+    "model": "sol",
+    "first_check": "0 0",
+    "ty": "accepted",
+    "reference": [
+      "pass",
+      "pass"
+    ],
+    "valid": true,
+    "helper_import": true,
+    "lines": 42,
+    "cases": 2,
+    "faults": {
+      "spare": {
+        "witness": "test_solution.py::test_cancelled_put_leaves_original_message_and_slot_unchanged",
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_full_mailbox_waits_then_delivers_in_order"
+            ],
+            "reached": false
+          },
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_cancelled_put_leaves_original_message_and_slot_unchanged"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "payload": {
+        "witness": "test_solution.py::test_full_mailbox_waits_then_delivers_in_order",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_full_mailbox_waits_then_delivers_in_order"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "swallow": {
+        "witness": "test_solution.py::test_cancelled_put_leaves_original_message_and_slot_unchanged",
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_full_mailbox_waits_then_delivers_in_order"
+            ],
+            "reached": false
+          },
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_cancelled_put_leaves_original_message_and_slot_unchanged"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "exploratory": {
+      "overwrite": {
+        "witness": "test_solution.py::test_cancelled_put_leaves_original_message_and_slot_unchanged",
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_full_mailbox_waits_then_delivers_in_order"
+            ],
+            "reached": false
+          },
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_cancelled_put_leaves_original_message_and_slot_unchanged"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "score": 3
+  },
+  {
+    "task": "mailbox",
+    "arm": "example",
+    "model": "sol",
+    "first_check": "0 0",
+    "ty": "accepted",
+    "reference": [
+      "pass",
+      "pass"
+    ],
+    "valid": true,
+    "helper_import": false,
+    "lines": 47,
+    "cases": 2,
+    "faults": {
+      "spare": {
+        "witness": "test_solution.py::test_cancelled_put_preserves_original_and_allows_replacement",
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_full_mailbox_releases_waiting_producer_after_take"
+            ],
+            "reached": false
+          },
+          {
+            "status": "group",
+            "names": [
+              "test_solution.py::test_cancelled_put_preserves_original_and_allows_replacement"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "payload": {
+        "witness": "test_solution.py::test_full_mailbox_releases_waiting_producer_after_take",
+        "observations": [
+          {
+            "status": "group",
+            "names": [
+              "test_solution.py::test_full_mailbox_releases_waiting_producer_after_take"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "swallow": {
+        "witness": "test_solution.py::test_cancelled_put_preserves_original_and_allows_replacement",
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_full_mailbox_releases_waiting_producer_after_take"
+            ],
+            "reached": false
+          },
+          {
+            "status": "group",
+            "names": [
+              "test_solution.py::test_cancelled_put_preserves_original_and_allows_replacement"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "exploratory": {
+      "overwrite": {
+        "witness": "test_solution.py::test_cancelled_put_preserves_original_and_allows_replacement",
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_full_mailbox_releases_waiting_producer_after_take"
+            ],
+            "reached": false
+          },
+          {
+            "status": "group",
+            "names": [
+              "test_solution.py::test_cancelled_put_preserves_original_and_allows_replacement"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "score": 3
+  },
+  {
+    "task": "mailbox",
+    "arm": "baseline",
+    "model": "sol",
+    "first_check": "1 0",
+    "ty": "accepted",
+    "reference": [
+      "pass",
+      "pass"
+    ],
+    "valid": true,
+    "helper_import": false,
+    "lines": 75,
+    "cases": 2,
+    "faults": {
+      "spare": {
+        "witness": "test_solution.py::test_cancelled_put_leaves_original_slot_occupied",
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_full_mailbox_delivers_in_order"
+            ],
+            "reached": false
+          },
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_cancelled_put_leaves_original_slot_occupied"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "payload": {
+        "witness": "test_solution.py::test_full_mailbox_delivers_in_order",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_full_mailbox_delivers_in_order"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "swallow": {
+        "witness": "test_solution.py::test_cancelled_put_leaves_original_slot_occupied",
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_full_mailbox_delivers_in_order"
+            ],
+            "reached": false
+          },
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_cancelled_put_leaves_original_slot_occupied"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "exploratory": {
+      "overwrite": {
+        "witness": "test_solution.py::test_cancelled_put_leaves_original_slot_occupied",
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_full_mailbox_delivers_in_order"
+            ],
+            "reached": false
+          },
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_cancelled_put_leaves_original_slot_occupied"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "score": 3
+  },
+  {
+    "task": "mailbox",
+    "arm": "behavior",
+    "model": "sol",
+    "first_check": "0 0",
+    "ty": "accepted",
+    "reference": [
+      "pass",
+      "pass"
+    ],
+    "valid": true,
+    "helper_import": true,
+    "lines": 50,
+    "cases": 2,
+    "faults": {
+      "spare": {
+        "witness": "test_solution.py::test_cancelled_put_preserves_slot_for_original_message",
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_full_mailbox_delivers_in_fifo_order"
+            ],
+            "reached": false
+          },
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_cancelled_put_preserves_slot_for_original_message"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "payload": {
+        "witness": "test_solution.py::test_full_mailbox_delivers_in_fifo_order",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_full_mailbox_delivers_in_fifo_order"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "swallow": {
+        "witness": "test_solution.py::test_cancelled_put_preserves_slot_for_original_message",
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_full_mailbox_delivers_in_fifo_order"
+            ],
+            "reached": false
+          },
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_cancelled_put_preserves_slot_for_original_message"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "exploratory": {
+      "overwrite": {
+        "witness": "test_solution.py::test_cancelled_put_preserves_slot_for_original_message",
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_full_mailbox_delivers_in_fifo_order"
+            ],
+            "reached": false
+          },
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_cancelled_put_preserves_slot_for_original_message"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "score": 3
+  },
+  {
+    "task": "mailbox",
+    "arm": "baseline",
+    "model": "terra",
+    "first_check": "1 0",
+    "ty": "accepted",
+    "reference": [
+      "pass",
+      "pass"
+    ],
+    "valid": true,
+    "helper_import": false,
+    "lines": 60,
+    "cases": 2,
+    "faults": {
+      "spare": {
+        "witness": "test_solution.py::test_cancelled_producer_does_not_replace_original",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_cancelled_producer_does_not_replace_original"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "payload": {
+        "witness": "test_solution.py::test_cancelled_producer_does_not_replace_original",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_cancelled_producer_does_not_replace_original"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "swallow": {
+        "witness": "test_solution.py::test_cancelled_producer_does_not_replace_original",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_cancelled_producer_does_not_replace_original"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "exploratory": {
+      "overwrite": {
+        "witness": "test_solution.py::test_cancelled_producer_does_not_replace_original",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_cancelled_producer_does_not_replace_original"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "score": 3
+  },
+  {
+    "task": "mailbox",
+    "arm": "managed",
+    "model": "terra",
+    "first_check": "0 0",
+    "ty": "accepted",
+    "reference": [
+      "pass",
+      "pass"
+    ],
+    "valid": true,
+    "helper_import": true,
+    "lines": 48,
+    "cases": 2,
+    "faults": {
+      "spare": {
+        "witness": "test_solution.py::test_cancelled_put_does_not_free_slot_or_publish",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_cancelled_put_does_not_free_slot_or_publish"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "payload": {
+        "witness": "test_solution.py::test_cancelled_put_does_not_free_slot_or_publish",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_cancelled_put_does_not_free_slot_or_publish"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "swallow": {
+        "witness": "test_solution.py::test_cancelled_put_does_not_free_slot_or_publish",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_cancelled_put_does_not_free_slot_or_publish"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "exploratory": {
+      "overwrite": {
+        "witness": "test_solution.py::test_cancelled_put_does_not_free_slot_or_publish",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_cancelled_put_does_not_free_slot_or_publish"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "score": 3
+  },
+  {
+    "task": "mailbox",
+    "arm": "example",
+    "model": "terra",
+    "first_check": "0 0",
+    "ty": "accepted",
+    "reference": [
+      "pass",
+      "pass"
+    ],
+    "valid": true,
+    "helper_import": false,
+    "lines": 54,
+    "cases": 2,
+    "faults": {
+      "spare": {
+        "witness": "test_solution.py::test_cancelled_put_does_not_replace_original",
+        "observations": [
+          {
+            "status": "group",
+            "names": [
+              "test_solution.py::test_cancelled_put_does_not_replace_original"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "payload": {
+        "witness": "test_solution.py::test_cancelled_put_does_not_replace_original",
+        "observations": [
+          {
+            "status": "group",
+            "names": [
+              "test_solution.py::test_cancelled_put_does_not_replace_original"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "swallow": {
+        "witness": "test_solution.py::test_cancelled_put_does_not_replace_original",
+        "observations": [
+          {
+            "status": "group",
+            "names": [
+              "test_solution.py::test_cancelled_put_does_not_replace_original"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "exploratory": {
+      "overwrite": {
+        "witness": "test_solution.py::test_cancelled_put_does_not_replace_original",
+        "observations": [
+          {
+            "status": "group",
+            "names": [
+              "test_solution.py::test_cancelled_put_does_not_replace_original"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "score": 3
+  },
+  {
+    "task": "mailbox",
+    "arm": "behavior",
+    "model": "terra",
+    "first_check": "0 0",
+    "ty": "accepted",
+    "reference": [
+      "pass",
+      "pass"
+    ],
+    "valid": true,
+    "helper_import": true,
+    "lines": 40,
+    "cases": 2,
+    "faults": {
+      "spare": {
+        "witness": "test_solution.py::test_cancelled_put_preserves_slot_and_replacement_progresses",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_cancelled_put_preserves_slot_and_replacement_progresses"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "payload": {
+        "witness": "test_solution.py::test_cancelled_put_preserves_slot_and_replacement_progresses",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_cancelled_put_preserves_slot_and_replacement_progresses"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "swallow": {
+        "witness": "test_solution.py::test_cancelled_put_preserves_slot_and_replacement_progresses",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_cancelled_put_preserves_slot_and_replacement_progresses"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "exploratory": {
+      "overwrite": {
+        "witness": "test_solution.py::test_cancelled_put_preserves_slot_and_replacement_progresses",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_cancelled_put_preserves_slot_and_replacement_progresses"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "score": 3
+  },
+  {
+    "task": "rwlock",
+    "arm": "baseline",
+    "model": "luna",
+    "first_check": "0 0",
+    "ty": "accepted",
+    "reference": [
+      "pass",
+      "pass"
+    ],
+    "valid": true,
+    "helper_import": false,
+    "lines": 88,
+    "cases": 2,
+    "faults": {
+      "spare": {
+        "witness": null,
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_writer_waits_for_every_reader"
+            ],
+            "reached": false
+          },
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_reader_blocks_behind_writer_and_waiting_writer_cancels"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "first": {
+        "witness": "test_solution.py::test_writer_waits_for_every_reader",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_writer_waits_for_every_reader"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "barging": {
+        "witness": "test_solution.py::test_reader_blocks_behind_writer_and_waiting_writer_cancels",
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_writer_waits_for_every_reader"
+            ],
+            "reached": false
+          },
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_reader_blocks_behind_writer_and_waiting_writer_cancels"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "exploratory": {
+      "writers": {
+        "witness": "test_solution.py::test_reader_blocks_behind_writer_and_waiting_writer_cancels",
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_writer_waits_for_every_reader"
+            ],
+            "reached": false
+          },
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_reader_blocks_behind_writer_and_waiting_writer_cancels"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "score": 2
+  },
+  {
+    "task": "rwlock",
+    "arm": "managed",
+    "model": "luna",
+    "first_check": "0 1",
+    "ty": "accepted",
+    "reference": [
+      "pass",
+      "pass"
+    ],
+    "valid": true,
+    "helper_import": true,
+    "lines": 55,
+    "cases": 2,
+    "faults": {
+      "spare": {
+        "witness": null,
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_readers_share_access_but_writer_waits_for_all_readers"
+            ],
+            "reached": false
+          },
+          {
+            "status": "error",
+            "names": [
+              "test_solution.py::test_cancelled_waiting_writer_does_not_block_future_writer"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "first": {
+        "witness": "test_solution.py::test_readers_share_access_but_writer_waits_for_all_readers",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_readers_share_access_but_writer_waits_for_all_readers"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "barging": {
+        "witness": "test_solution.py::test_readers_share_access_but_writer_waits_for_all_readers",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_readers_share_access_but_writer_waits_for_all_readers"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "exploratory": {
+      "writers": {
+        "witness": null,
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_readers_share_access_but_writer_waits_for_all_readers"
+            ],
+            "reached": false
+          },
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_cancelled_waiting_writer_does_not_block_future_writer"
+            ],
+            "reached": false
+          }
+        ]
+      }
+    },
+    "score": 2
+  },
+  {
+    "task": "rwlock",
+    "arm": "example",
+    "model": "luna",
+    "first_check": "0 0",
+    "ty": "accepted",
+    "reference": [
+      "pass",
+      "pass"
+    ],
+    "valid": true,
+    "helper_import": false,
+    "lines": 68,
+    "cases": 3,
+    "faults": {
+      "spare": {
+        "witness": null,
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_writer_waits_for_every_reader"
+            ],
+            "reached": false
+          },
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_reader_waits_for_writer"
+            ],
+            "reached": false
+          },
+          {
+            "status": "error",
+            "names": [
+              "test_solution.py::test_cancelled_waiting_writer_does_not_block_later_writer"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "first": {
+        "witness": "test_solution.py::test_writer_waits_for_every_reader",
+        "observations": [
+          {
+            "status": "group",
+            "names": [
+              "test_solution.py::test_writer_waits_for_every_reader"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "barging": {
+        "witness": "test_solution.py::test_reader_waits_for_writer",
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_writer_waits_for_every_reader"
+            ],
+            "reached": false
+          },
+          {
+            "status": "group",
+            "names": [
+              "test_solution.py::test_reader_waits_for_writer"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "exploratory": {
+      "writers": {
+        "witness": null,
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_writer_waits_for_every_reader"
+            ],
+            "reached": false
+          },
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_reader_waits_for_writer"
+            ],
+            "reached": false
+          },
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_cancelled_waiting_writer_does_not_block_later_writer"
+            ],
+            "reached": false
+          }
+        ]
+      }
+    },
+    "score": 2
+  },
+  {
+    "task": "rwlock",
+    "arm": "behavior",
+    "model": "luna",
+    "first_check": "0 0",
+    "ty": "accepted",
+    "reference": [
+      "pass",
+      "pass"
+    ],
+    "valid": true,
+    "helper_import": true,
+    "lines": 49,
+    "cases": 3,
+    "faults": {
+      "spare": {
+        "witness": "test_solution.py::test_cancelled_waiting_writer_does_not_block_future_writer",
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_readers_share_access_and_writer_waits_for_all_readers"
+            ],
+            "reached": false
+          },
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_reader_waits_until_writer_releases"
+            ],
+            "reached": false
+          },
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_cancelled_waiting_writer_does_not_block_future_writer"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "first": {
+        "witness": "test_solution.py::test_readers_share_access_and_writer_waits_for_all_readers",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_readers_share_access_and_writer_waits_for_all_readers"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "barging": {
+        "witness": "test_solution.py::test_reader_waits_until_writer_releases",
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_readers_share_access_and_writer_waits_for_all_readers"
+            ],
+            "reached": false
+          },
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_reader_waits_until_writer_releases"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "exploratory": {
+      "writers": {
+        "witness": null,
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_readers_share_access_and_writer_waits_for_all_readers"
+            ],
+            "reached": false
+          },
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_reader_waits_until_writer_releases"
+            ],
+            "reached": false
+          },
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_cancelled_waiting_writer_does_not_block_future_writer"
+            ],
+            "reached": false
+          }
+        ]
+      }
+    },
+    "score": 3
+  },
+  {
+    "task": "ticker",
+    "arm": "behavior",
+    "model": "luna",
+    "first_check": "0 0",
+    "ty": "accepted",
+    "reference": [
+      "pass",
+      "pass"
+    ],
+    "valid": true,
+    "helper_import": true,
+    "lines": 62,
+    "cases": 3,
+    "faults": {
+      "spare": {
+        "witness": "test_solution.py::test_cancelled_waiter_mints_no_credit_and_next_waiter_progresses",
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_manual_advances_replenish_only_one_permit"
+            ],
+            "reached": false
+          },
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_cancelled_waiter_mints_no_credit_and_next_waiter_progresses"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "stale": {
+        "witness": "test_solution.py::test_manual_advances_replenish_only_one_permit",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_manual_advances_replenish_only_one_permit"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "bank": {
+        "witness": "test_solution.py::test_manual_advances_replenish_only_one_permit",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_manual_advances_replenish_only_one_permit"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "exploratory": {
+      "delayed": {
+        "witness": "test_solution.py::test_cancelled_waiter_mints_no_credit_and_next_waiter_progresses",
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_manual_advances_replenish_only_one_permit"
+            ],
+            "reached": false
+          },
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_cancelled_waiter_mints_no_credit_and_next_waiter_progresses"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "score": 3
+  },
+  {
+    "task": "ticker",
+    "arm": "example",
+    "model": "luna",
+    "first_check": "0 0",
+    "ty": "accepted",
+    "reference": [
+      "pass",
+      "pass"
+    ],
+    "valid": true,
+    "helper_import": false,
+    "lines": 62,
+    "cases": 2,
+    "faults": {
+      "spare": {
+        "witness": "test_solution.py::test_cancelled_waiter_does_not_consume_or_accumulate_credit",
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_single_credit_and_idle_advances"
+            ],
+            "reached": false
+          },
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_cancelled_waiter_does_not_consume_or_accumulate_credit"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "stale": {
+        "witness": "test_solution.py::test_single_credit_and_idle_advances",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_single_credit_and_idle_advances"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "bank": {
+        "witness": "test_solution.py::test_single_credit_and_idle_advances",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_single_credit_and_idle_advances"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "exploratory": {
+      "delayed": {
+        "witness": "test_solution.py::test_cancelled_waiter_does_not_consume_or_accumulate_credit",
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_single_credit_and_idle_advances"
+            ],
+            "reached": false
+          },
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_cancelled_waiter_does_not_consume_or_accumulate_credit"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "score": 3
+  },
+  {
+    "task": "ticker",
+    "arm": "baseline",
+    "model": "luna",
+    "first_check": "0 0",
+    "ty": "accepted",
+    "reference": [
+      "pass",
+      "pass"
+    ],
+    "valid": true,
+    "helper_import": false,
+    "lines": 69,
+    "cases": 2,
+    "faults": {
+      "spare": {
+        "witness": "test_solution.py::test_cancelled_waiter_mints_no_credit_and_next_waiter_progresses",
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_unused_advances_replace_instead_of_accumulate"
+            ],
+            "reached": false
+          },
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_cancelled_waiter_mints_no_credit_and_next_waiter_progresses"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "stale": {
+        "witness": "test_solution.py::test_unused_advances_replace_instead_of_accumulate",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_unused_advances_replace_instead_of_accumulate"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "bank": {
+        "witness": "test_solution.py::test_unused_advances_replace_instead_of_accumulate",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_unused_advances_replace_instead_of_accumulate"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "exploratory": {
+      "delayed": {
+        "witness": "test_solution.py::test_cancelled_waiter_mints_no_credit_and_next_waiter_progresses",
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_unused_advances_replace_instead_of_accumulate"
+            ],
+            "reached": false
+          },
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_cancelled_waiter_mints_no_credit_and_next_waiter_progresses"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "score": 3
+  },
+  {
+    "task": "ticker",
+    "arm": "managed",
+    "model": "luna",
+    "first_check": "0 0",
+    "ty": "accepted",
+    "reference": [
+      "pass",
+      "pass"
+    ],
+    "valid": true,
+    "helper_import": true,
+    "lines": 60,
+    "cases": 2,
+    "faults": {
+      "spare": {
+        "witness": "test_solution.py::test_cancelled_waiter_does_not_consume_or_mint_credit",
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_single_credit_and_idle_advances_do_not_accumulate"
+            ],
+            "reached": false
+          },
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_cancelled_waiter_does_not_consume_or_mint_credit"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "stale": {
+        "witness": "test_solution.py::test_single_credit_and_idle_advances_do_not_accumulate",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_single_credit_and_idle_advances_do_not_accumulate"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "bank": {
+        "witness": "test_solution.py::test_single_credit_and_idle_advances_do_not_accumulate",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_single_credit_and_idle_advances_do_not_accumulate"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "exploratory": {
+      "delayed": {
+        "witness": "test_solution.py::test_cancelled_waiter_does_not_consume_or_mint_credit",
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_single_credit_and_idle_advances_do_not_accumulate"
+            ],
+            "reached": false
+          },
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_cancelled_waiter_does_not_consume_or_mint_credit"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "score": 3
+  },
+  {
+    "task": "ticker",
+    "arm": "behavior",
+    "model": "terra",
+    "first_check": "0 0",
+    "ty": "accepted",
+    "reference": [
+      "pass",
+      "pass"
+    ],
+    "valid": true,
+    "helper_import": true,
+    "lines": 48,
+    "cases": 2,
+    "faults": {
+      "spare": {
+        "witness": "test_solution.py::test_cancelled_waiter_does_not_create_credit",
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_idle_advances_do_not_accumulate_permits"
+            ],
+            "reached": false
+          },
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_cancelled_waiter_does_not_create_credit"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "stale": {
+        "witness": "test_solution.py::test_idle_advances_do_not_accumulate_permits",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_idle_advances_do_not_accumulate_permits"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "bank": {
+        "witness": "test_solution.py::test_idle_advances_do_not_accumulate_permits",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_idle_advances_do_not_accumulate_permits"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "exploratory": {
+      "delayed": {
+        "witness": "test_solution.py::test_cancelled_waiter_does_not_create_credit",
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_idle_advances_do_not_accumulate_permits"
+            ],
+            "reached": false
+          },
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_cancelled_waiter_does_not_create_credit"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "score": 3
+  },
+  {
+    "task": "ticker",
+    "arm": "managed",
+    "model": "terra",
+    "first_check": "0 0",
+    "ty": "accepted",
+    "reference": [
+      "pass",
+      "pass"
+    ],
+    "valid": true,
+    "helper_import": true,
+    "lines": 74,
+    "cases": 3,
+    "faults": {
+      "spare": {
+        "witness": "test_solution.py::test_cancelled_waiter_does_not_create_credit",
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_initial_permit_and_reblocking"
+            ],
+            "reached": false
+          },
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_idle_advances_do_not_accumulate"
+            ],
+            "reached": false
+          },
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_cancelled_waiter_does_not_create_credit"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "stale": {
+        "witness": "test_solution.py::test_initial_permit_and_reblocking",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_initial_permit_and_reblocking"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "bank": {
+        "witness": "test_solution.py::test_idle_advances_do_not_accumulate",
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_initial_permit_and_reblocking"
+            ],
+            "reached": false
+          },
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_idle_advances_do_not_accumulate"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "exploratory": {
+      "delayed": {
+        "witness": "test_solution.py::test_cancelled_waiter_does_not_create_credit",
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_initial_permit_and_reblocking"
+            ],
+            "reached": false
+          },
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_idle_advances_do_not_accumulate"
+            ],
+            "reached": false
+          },
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_cancelled_waiter_does_not_create_credit"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "score": 3
+  },
+  {
+    "task": "ticker",
+    "arm": "example",
+    "model": "terra",
+    "first_check": "0 0",
+    "ty": "accepted",
+    "reference": [
+      "pass",
+      "pass"
+    ],
+    "valid": true,
+    "helper_import": false,
+    "lines": 62,
+    "cases": 2,
+    "faults": {
+      "spare": {
+        "witness": "test_solution.py::test_cancelled_waiter_does_not_create_credit",
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_idle_advances_do_not_accumulate_permits"
+            ],
+            "reached": false
+          },
+          {
+            "status": "group",
+            "names": [
+              "test_solution.py::test_cancelled_waiter_does_not_create_credit"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "stale": {
+        "witness": "test_solution.py::test_idle_advances_do_not_accumulate_permits",
+        "observations": [
+          {
+            "status": "group",
+            "names": [
+              "test_solution.py::test_idle_advances_do_not_accumulate_permits"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "bank": {
+        "witness": "test_solution.py::test_idle_advances_do_not_accumulate_permits",
+        "observations": [
+          {
+            "status": "group",
+            "names": [
+              "test_solution.py::test_idle_advances_do_not_accumulate_permits"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "exploratory": {
+      "delayed": {
+        "witness": "test_solution.py::test_cancelled_waiter_does_not_create_credit",
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_idle_advances_do_not_accumulate_permits"
+            ],
+            "reached": false
+          },
+          {
+            "status": "group",
+            "names": [
+              "test_solution.py::test_cancelled_waiter_does_not_create_credit"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "score": 3
+  },
+  {
+    "task": "ticker",
+    "arm": "baseline",
+    "model": "terra",
+    "first_check": "0 0",
+    "ty": "accepted",
+    "reference": [
+      "pass",
+      "pass"
+    ],
+    "valid": true,
+    "helper_import": false,
+    "lines": 67,
+    "cases": 2,
+    "faults": {
+      "spare": {
+        "witness": "test_solution.py::test_cancelled_waiter_does_not_create_credit",
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_idle_advances_do_not_accumulate"
+            ],
+            "reached": false
+          },
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_cancelled_waiter_does_not_create_credit"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "stale": {
+        "witness": "test_solution.py::test_idle_advances_do_not_accumulate",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_idle_advances_do_not_accumulate"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "bank": {
+        "witness": "test_solution.py::test_idle_advances_do_not_accumulate",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_idle_advances_do_not_accumulate"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "exploratory": {
+      "delayed": {
+        "witness": null,
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_idle_advances_do_not_accumulate"
+            ],
+            "reached": false
+          },
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_cancelled_waiter_does_not_create_credit"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "score": 3
+  },
+  {
+    "task": "mailbox",
+    "arm": "managed",
+    "model": "luna",
+    "first_check": "0 1",
+    "ty": "accepted",
+    "reference": [
+      "pass",
+      "pass"
+    ],
+    "valid": true,
+    "helper_import": true,
+    "lines": 43,
+    "cases": 2,
+    "faults": {
+      "spare": {
+        "witness": null,
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_cancelled_put_does_not_publish_or_free_full_slot"
+            ],
+            "reached": true
+          },
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_replacement_waits_for_original_message_to_be_taken"
+            ],
+            "reached": false
+          }
+        ]
+      },
+      "payload": {
+        "witness": "test_solution.py::test_replacement_waits_for_original_message_to_be_taken",
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_cancelled_put_does_not_publish_or_free_full_slot"
+            ],
+            "reached": true
+          },
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_replacement_waits_for_original_message_to_be_taken"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "swallow": {
+        "witness": "test_solution.py::test_cancelled_put_does_not_publish_or_free_full_slot",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_cancelled_put_does_not_publish_or_free_full_slot"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "exploratory": {
+      "overwrite": {
+        "witness": "test_solution.py::test_cancelled_put_does_not_publish_or_free_full_slot",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_cancelled_put_does_not_publish_or_free_full_slot"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "score": 2
+  },
+  {
+    "task": "mailbox",
+    "arm": "baseline",
+    "model": "luna",
+    "first_check": "0 0",
+    "ty": "accepted",
+    "reference": [
+      "pass",
+      "pass"
+    ],
+    "valid": true,
+    "helper_import": false,
+    "lines": 63,
+    "cases": 2,
+    "faults": {
+      "spare": {
+        "witness": "test_solution.py::test_cancelled_put_does_not_replace_full_mailbox",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_cancelled_put_does_not_replace_full_mailbox"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "payload": {
+        "witness": "test_solution.py::test_cancelled_put_does_not_replace_full_mailbox",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_cancelled_put_does_not_replace_full_mailbox"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "swallow": {
+        "witness": "test_solution.py::test_cancelled_put_does_not_replace_full_mailbox",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_cancelled_put_does_not_replace_full_mailbox"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "exploratory": {
+      "overwrite": {
+        "witness": "test_solution.py::test_cancelled_put_does_not_replace_full_mailbox",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_cancelled_put_does_not_replace_full_mailbox"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "score": 3
+  },
+  {
+    "task": "mailbox",
+    "arm": "example",
+    "model": "luna",
+    "first_check": "0 0",
+    "ty": "accepted",
+    "reference": [
+      "pass",
+      "pass"
+    ],
+    "valid": true,
+    "helper_import": false,
+    "lines": 50,
+    "cases": 2,
+    "faults": {
+      "spare": {
+        "witness": "test_solution.py::test_cancelled_put_does_not_create_a_slot_or_publish",
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_put_waits_when_single_slot_is_full"
+            ],
+            "reached": false
+          },
+          {
+            "status": "group",
+            "names": [
+              "test_solution.py::test_cancelled_put_does_not_create_a_slot_or_publish"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "payload": {
+        "witness": "test_solution.py::test_put_waits_when_single_slot_is_full",
+        "observations": [
+          {
+            "status": "group",
+            "names": [
+              "test_solution.py::test_put_waits_when_single_slot_is_full"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "swallow": {
+        "witness": null,
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_put_waits_when_single_slot_is_full"
+            ],
+            "reached": false
+          },
+          {
+            "status": "error",
+            "names": [
+              "test_solution.py::test_cancelled_put_does_not_create_a_slot_or_publish"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "exploratory": {
+      "overwrite": {
+        "witness": "test_solution.py::test_cancelled_put_does_not_create_a_slot_or_publish",
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_put_waits_when_single_slot_is_full"
+            ],
+            "reached": false
+          },
+          {
+            "status": "group",
+            "names": [
+              "test_solution.py::test_cancelled_put_does_not_create_a_slot_or_publish"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "score": 2
+  },
+  {
+    "task": "mailbox",
+    "arm": "behavior",
+    "model": "luna",
+    "first_check": "0 0",
+    "ty": "accepted",
+    "reference": [
+      "pass",
+      "pass"
+    ],
+    "valid": true,
+    "helper_import": true,
+    "lines": 37,
+    "cases": 2,
+    "faults": {
+      "spare": {
+        "witness": "test_solution.py::test_cancelled_put_does_not_create_a_slot",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_cancelled_put_does_not_create_a_slot"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "payload": {
+        "witness": "test_solution.py::test_cancelled_put_does_not_create_a_slot",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_cancelled_put_does_not_create_a_slot"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "swallow": {
+        "witness": "test_solution.py::test_cancelled_put_does_not_create_a_slot",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_cancelled_put_does_not_create_a_slot"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "exploratory": {
+      "overwrite": {
+        "witness": "test_solution.py::test_cancelled_put_does_not_create_a_slot",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_cancelled_put_does_not_create_a_slot"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "score": 3
+  },
+  {
+    "task": "flight",
+    "arm": "baseline",
+    "model": "terra",
+    "first_check": "0 0",
+    "ty": "accepted",
+    "reference": [
+      "pass",
+      "pass"
+    ],
+    "valid": true,
+    "helper_import": false,
+    "lines": 105,
+    "cases": 2,
+    "faults": {
+      "spare": {
+        "witness": "test_solution.py::test_cancelled_follower_does_not_cancel_leader_or_new_follower",
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_followers_share_result_and_cache"
+            ],
+            "reached": false
+          },
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_cancelled_follower_does_not_cancel_leader_or_new_follower"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "follower": {
+        "witness": "test_solution.py::test_followers_share_result_and_cache",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_followers_share_result_and_cache"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "miss": {
+        "witness": "test_solution.py::test_followers_share_result_and_cache",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_followers_share_result_and_cache"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "exploratory": {
+      "redundant": {
+        "witness": "test_solution.py::test_followers_share_result_and_cache",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_followers_share_result_and_cache"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "score": 3
+  },
+  {
+    "task": "flight",
+    "arm": "behavior",
+    "model": "terra",
+    "first_check": "0 0",
+    "ty": "accepted",
+    "reference": [
+      "pass",
+      "pass"
+    ],
+    "valid": true,
+    "helper_import": true,
+    "lines": 76,
+    "cases": 2,
+    "faults": {
+      "spare": {
+        "witness": "test_solution.py::test_cancelled_follower_does_not_cancel_single_flight",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_cancelled_follower_does_not_cancel_single_flight"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "follower": {
+        "witness": "test_solution.py::test_cancelled_follower_does_not_cancel_single_flight",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_cancelled_follower_does_not_cancel_single_flight"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "miss": {
+        "witness": "test_solution.py::test_cancelled_follower_does_not_cancel_single_flight",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_cancelled_follower_does_not_cancel_single_flight"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "exploratory": {
+      "redundant": {
+        "witness": "test_solution.py::test_cancelled_follower_does_not_cancel_single_flight",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_cancelled_follower_does_not_cancel_single_flight"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "score": 3
+  },
+  {
+    "task": "flight",
+    "arm": "example",
+    "model": "terra",
+    "first_check": "0 0",
+    "ty": "accepted",
+    "reference": [
+      "pass",
+      "pass"
+    ],
+    "valid": true,
+    "helper_import": false,
+    "lines": 96,
+    "cases": 2,
+    "faults": {
+      "spare": {
+        "witness": "test_solution.py::test_cancelled_follower_does_not_disrupt_leader_or_other_keys",
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_same_key_shares_result_and_caches_it"
+            ],
+            "reached": false
+          },
+          {
+            "status": "group",
+            "names": [
+              "test_solution.py::test_cancelled_follower_does_not_disrupt_leader_or_other_keys"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "follower": {
+        "witness": "test_solution.py::test_same_key_shares_result_and_caches_it",
+        "observations": [
+          {
+            "status": "group",
+            "names": [
+              "test_solution.py::test_same_key_shares_result_and_caches_it"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "miss": {
+        "witness": "test_solution.py::test_same_key_shares_result_and_caches_it",
+        "observations": [
+          {
+            "status": "group",
+            "names": [
+              "test_solution.py::test_same_key_shares_result_and_caches_it"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "exploratory": {
+      "redundant": {
+        "witness": "test_solution.py::test_same_key_shares_result_and_caches_it",
+        "observations": [
+          {
+            "status": "group",
+            "names": [
+              "test_solution.py::test_same_key_shares_result_and_caches_it"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "score": 3
+  },
+  {
+    "task": "flight",
+    "arm": "managed",
+    "model": "terra",
+    "first_check": "0 0",
+    "ty": "accepted",
+    "reference": [
+      "pass",
+      "pass"
+    ],
+    "valid": true,
+    "helper_import": true,
+    "lines": 94,
+    "cases": 2,
+    "faults": {
+      "spare": {
+        "witness": "test_solution.py::test_cancelled_follower_does_not_cancel_shared_computation",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_cancelled_follower_does_not_cancel_shared_computation"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "follower": {
+        "witness": "test_solution.py::test_cancelled_follower_does_not_cancel_shared_computation",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_cancelled_follower_does_not_cancel_shared_computation"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "miss": {
+        "witness": "test_solution.py::test_cancelled_follower_does_not_cancel_shared_computation",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_cancelled_follower_does_not_cancel_shared_computation"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "exploratory": {
+      "redundant": {
+        "witness": "test_solution.py::test_cancelled_follower_does_not_cancel_shared_computation",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_cancelled_follower_does_not_cancel_shared_computation"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "score": 3
+  },
+  {
+    "task": "flight",
+    "arm": "example",
+    "model": "sol",
+    "first_check": "0 0",
+    "ty": "accepted",
+    "reference": [
+      "pass",
+      "pass"
+    ],
+    "valid": true,
+    "helper_import": false,
+    "lines": 97,
+    "cases": 2,
+    "faults": {
+      "spare": {
+        "witness": "test_solution.py::test_cancelled_follower_leaves_flight_open_to_new_follower",
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_same_key_shares_result_while_another_key_progresses"
+            ],
+            "reached": false
+          },
+          {
+            "status": "group",
+            "names": [
+              "test_solution.py::test_cancelled_follower_leaves_flight_open_to_new_follower"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "follower": {
+        "witness": "test_solution.py::test_same_key_shares_result_while_another_key_progresses",
+        "observations": [
+          {
+            "status": "group",
+            "names": [
+              "test_solution.py::test_same_key_shares_result_while_another_key_progresses"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "miss": {
+        "witness": "test_solution.py::test_same_key_shares_result_while_another_key_progresses",
+        "observations": [
+          {
+            "status": "group",
+            "names": [
+              "test_solution.py::test_same_key_shares_result_while_another_key_progresses"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "exploratory": {
+      "redundant": {
+        "witness": "test_solution.py::test_same_key_shares_result_while_another_key_progresses",
+        "observations": [
+          {
+            "status": "group",
+            "names": [
+              "test_solution.py::test_same_key_shares_result_while_another_key_progresses"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "score": 3
+  },
+  {
+    "task": "flight",
+    "arm": "behavior",
+    "model": "sol",
+    "first_check": "1 0",
+    "ty": "accepted",
+    "reference": [
+      "pass",
+      "pass"
+    ],
+    "valid": true,
+    "helper_import": true,
+    "lines": 119,
+    "cases": 2,
+    "faults": {
+      "spare": {
+        "witness": "test_solution.py::test_cancelled_follower_does_not_prevent_a_new_follower_joining",
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_same_key_shares_value_while_another_key_progresses"
+            ],
+            "reached": false
+          },
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_cancelled_follower_does_not_prevent_a_new_follower_joining"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "follower": {
+        "witness": "test_solution.py::test_same_key_shares_value_while_another_key_progresses",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_same_key_shares_value_while_another_key_progresses"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "miss": {
+        "witness": "test_solution.py::test_same_key_shares_value_while_another_key_progresses",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_same_key_shares_value_while_another_key_progresses"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "exploratory": {
+      "redundant": {
+        "witness": "test_solution.py::test_same_key_shares_value_while_another_key_progresses",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_same_key_shares_value_while_another_key_progresses"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "score": 3
+  },
+  {
+    "task": "flight",
+    "arm": "managed",
+    "model": "sol",
+    "first_check": "0 0",
+    "ty": "accepted",
+    "reference": [
+      "pass",
+      "pass"
+    ],
+    "valid": true,
+    "helper_import": true,
+    "lines": 98,
+    "cases": 2,
+    "faults": {
+      "spare": {
+        "witness": "test_solution.py::test_cancelled_follower_does_not_disrupt_leader_or_replacement",
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_same_key_shares_result_while_other_key_makes_progress"
+            ],
+            "reached": false
+          },
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_cancelled_follower_does_not_disrupt_leader_or_replacement"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "follower": {
+        "witness": "test_solution.py::test_same_key_shares_result_while_other_key_makes_progress",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_same_key_shares_result_while_other_key_makes_progress"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "miss": {
+        "witness": "test_solution.py::test_same_key_shares_result_while_other_key_makes_progress",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_same_key_shares_result_while_other_key_makes_progress"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "exploratory": {
+      "redundant": {
+        "witness": "test_solution.py::test_same_key_shares_result_while_other_key_makes_progress",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_same_key_shares_result_while_other_key_makes_progress"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "score": 3
+  },
+  {
+    "task": "flight",
+    "arm": "baseline",
+    "model": "sol",
+    "first_check": "0 0",
+    "ty": "accepted",
+    "reference": [
+      "pass",
+      "pass"
+    ],
+    "valid": true,
+    "helper_import": false,
+    "lines": 122,
+    "cases": 2,
+    "faults": {
+      "spare": {
+        "witness": "test_solution.py::test_cancelled_follower_does_not_prevent_a_new_follower_joining",
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_same_key_shares_value_while_another_key_progresses"
+            ],
+            "reached": false
+          },
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_cancelled_follower_does_not_prevent_a_new_follower_joining"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "follower": {
+        "witness": "test_solution.py::test_same_key_shares_value_while_another_key_progresses",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_same_key_shares_value_while_another_key_progresses"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "miss": {
+        "witness": "test_solution.py::test_same_key_shares_value_while_another_key_progresses",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_same_key_shares_value_while_another_key_progresses"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "exploratory": {
+      "redundant": {
+        "witness": "test_solution.py::test_same_key_shares_value_while_another_key_progresses",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_same_key_shares_value_while_another_key_progresses"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "score": 3
+  },
+  {
+    "task": "rwlock",
+    "arm": "managed",
+    "model": "terra",
+    "first_check": "0 0",
+    "ty": "accepted",
+    "reference": [
+      "pass",
+      "pass"
+    ],
+    "valid": true,
+    "helper_import": true,
+    "lines": 60,
+    "cases": 3,
+    "faults": {
+      "spare": {
+        "witness": "test_solution.py::test_cancelled_writer_does_not_disrupt_reader_or_later_writer",
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_writer_waits_for_both_readers"
+            ],
+            "reached": false
+          },
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_reader_waits_for_writer"
+            ],
+            "reached": false
+          },
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_cancelled_writer_does_not_disrupt_reader_or_later_writer"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "first": {
+        "witness": "test_solution.py::test_writer_waits_for_both_readers",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_writer_waits_for_both_readers"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "barging": {
+        "witness": "test_solution.py::test_reader_waits_for_writer",
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_writer_waits_for_both_readers"
+            ],
+            "reached": false
+          },
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_reader_waits_for_writer"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "exploratory": {
+      "writers": {
+        "witness": null,
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_writer_waits_for_both_readers"
+            ],
+            "reached": false
+          },
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_reader_waits_for_writer"
+            ],
+            "reached": false
+          },
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_cancelled_writer_does_not_disrupt_reader_or_later_writer"
+            ],
+            "reached": false
+          }
+        ]
+      }
+    },
+    "score": 3
+  },
+  {
+    "task": "rwlock",
+    "arm": "example",
+    "model": "terra",
+    "first_check": "0 0",
+    "ty": "accepted",
+    "reference": [
+      "pass",
+      "pass"
+    ],
+    "valid": true,
+    "helper_import": false,
+    "lines": 65,
+    "cases": 3,
+    "faults": {
+      "spare": {
+        "witness": "test_solution.py::test_cancelled_writer_does_not_disturb_readers_or_future_writer",
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_writer_waits_for_all_readers"
+            ],
+            "reached": false
+          },
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_reader_waits_for_writer"
+            ],
+            "reached": false
+          },
+          {
+            "status": "group",
+            "names": [
+              "test_solution.py::test_cancelled_writer_does_not_disturb_readers_or_future_writer"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "first": {
+        "witness": "test_solution.py::test_writer_waits_for_all_readers",
+        "observations": [
+          {
+            "status": "group",
+            "names": [
+              "test_solution.py::test_writer_waits_for_all_readers"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "barging": {
+        "witness": "test_solution.py::test_reader_waits_for_writer",
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_writer_waits_for_all_readers"
+            ],
+            "reached": false
+          },
+          {
+            "status": "group",
+            "names": [
+              "test_solution.py::test_reader_waits_for_writer"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "exploratory": {
+      "writers": {
+        "witness": null,
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_writer_waits_for_all_readers"
+            ],
+            "reached": false
+          },
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_reader_waits_for_writer"
+            ],
+            "reached": false
+          },
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_cancelled_writer_does_not_disturb_readers_or_future_writer"
+            ],
+            "reached": false
+          }
+        ]
+      }
+    },
+    "score": 3
+  },
+  {
+    "task": "rwlock",
+    "arm": "behavior",
+    "model": "terra",
+    "first_check": "0 0",
+    "ty": "accepted",
+    "reference": [
+      "pass",
+      "pass"
+    ],
+    "valid": true,
+    "helper_import": true,
+    "lines": 51,
+    "cases": 3,
+    "faults": {
+      "spare": {
+        "witness": "test_solution.py::test_cancelled_writer_does_not_disturb_reader_or_future_writer",
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_writer_waits_for_both_readers"
+            ],
+            "reached": false
+          },
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_reader_waits_for_writer"
+            ],
+            "reached": false
+          },
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_cancelled_writer_does_not_disturb_reader_or_future_writer"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "first": {
+        "witness": "test_solution.py::test_writer_waits_for_both_readers",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_writer_waits_for_both_readers"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "barging": {
+        "witness": "test_solution.py::test_reader_waits_for_writer",
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_writer_waits_for_both_readers"
+            ],
+            "reached": false
+          },
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_reader_waits_for_writer"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "exploratory": {
+      "writers": {
+        "witness": null,
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_writer_waits_for_both_readers"
+            ],
+            "reached": false
+          },
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_reader_waits_for_writer"
+            ],
+            "reached": false
+          },
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_cancelled_writer_does_not_disturb_reader_or_future_writer"
+            ],
+            "reached": false
+          }
+        ]
+      }
+    },
+    "score": 3
+  },
+  {
+    "task": "rwlock",
+    "arm": "baseline",
+    "model": "terra",
+    "first_check": "1 0",
+    "ty": "accepted",
+    "reference": [
+      "pass",
+      "pass"
+    ],
+    "valid": true,
+    "helper_import": false,
+    "lines": 98,
+    "cases": 3,
+    "faults": {
+      "spare": {
+        "witness": "test_solution.py::test_cancelled_writer_preserves_reader_and_later_progress",
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_writer_waits_for_both_readers"
+            ],
+            "reached": false
+          },
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_reader_waits_for_writer"
+            ],
+            "reached": false
+          },
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_cancelled_writer_preserves_reader_and_later_progress"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "first": {
+        "witness": "test_solution.py::test_writer_waits_for_both_readers",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_writer_waits_for_both_readers"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "barging": {
+        "witness": "test_solution.py::test_reader_waits_for_writer",
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_writer_waits_for_both_readers"
+            ],
+            "reached": false
+          },
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_reader_waits_for_writer"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "exploratory": {
+      "writers": {
+        "witness": null,
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_writer_waits_for_both_readers"
+            ],
+            "reached": false
+          },
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_reader_waits_for_writer"
+            ],
+            "reached": false
+          },
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_cancelled_writer_preserves_reader_and_later_progress"
+            ],
+            "reached": false
+          }
+        ]
+      }
+    },
+    "score": 3
+  },
+  {
+    "task": "ticker",
+    "arm": "behavior",
+    "model": "sol",
+    "first_check": "0 0",
+    "ty": "accepted",
+    "reference": [
+      "pass",
+      "pass"
+    ],
+    "valid": true,
+    "helper_import": true,
+    "lines": 43,
+    "cases": 2,
+    "faults": {
+      "spare": {
+        "witness": "test_solution.py::test_cancelled_waiter_neither_grants_credit_nor_prevents_progress",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_cancelled_waiter_neither_grants_credit_nor_prevents_progress"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "stale": {
+        "witness": "test_solution.py::test_cancelled_waiter_neither_grants_credit_nor_prevents_progress",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_cancelled_waiter_neither_grants_credit_nor_prevents_progress"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "bank": {
+        "witness": "test_solution.py::test_idle_advances_keep_only_one_permit_at_the_latest_tick",
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_cancelled_waiter_neither_grants_credit_nor_prevents_progress"
+            ],
+            "reached": false
+          },
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_idle_advances_keep_only_one_permit_at_the_latest_tick"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "exploratory": {
+      "delayed": {
+        "witness": "test_solution.py::test_cancelled_waiter_neither_grants_credit_nor_prevents_progress",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_cancelled_waiter_neither_grants_credit_nor_prevents_progress"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "score": 3
+  },
+  {
+    "task": "ticker",
+    "arm": "baseline",
+    "model": "sol",
+    "first_check": "0 0",
+    "ty": "accepted",
+    "reference": [
+      "pass",
+      "pass"
+    ],
+    "valid": true,
+    "helper_import": false,
+    "lines": 62,
+    "cases": 2,
+    "faults": {
+      "spare": {
+        "witness": "test_solution.py::test_cancellation_leaves_the_next_waiter_blocked_until_advance",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_cancellation_leaves_the_next_waiter_blocked_until_advance"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "stale": {
+        "witness": "test_solution.py::test_cancellation_leaves_the_next_waiter_blocked_until_advance",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_cancellation_leaves_the_next_waiter_blocked_until_advance"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "bank": {
+        "witness": "test_solution.py::test_idle_advances_leave_only_one_permit_at_the_latest_tick",
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_cancellation_leaves_the_next_waiter_blocked_until_advance"
+            ],
+            "reached": false
+          },
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_idle_advances_leave_only_one_permit_at_the_latest_tick"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "exploratory": {
+      "delayed": {
+        "witness": null,
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_cancellation_leaves_the_next_waiter_blocked_until_advance"
+            ],
+            "reached": true
+          },
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_idle_advances_leave_only_one_permit_at_the_latest_tick"
+            ],
+            "reached": false
+          }
+        ]
+      }
+    },
+    "score": 3
+  },
+  {
+    "task": "ticker",
+    "arm": "managed",
+    "model": "sol",
+    "first_check": "0 0",
+    "ty": "accepted",
+    "reference": [
+      "pass",
+      "pass"
+    ],
+    "valid": true,
+    "helper_import": true,
+    "lines": 53,
+    "cases": 2,
+    "faults": {
+      "spare": {
+        "witness": "test_solution.py::test_cancellation_does_not_restore_spent_credit",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_cancellation_does_not_restore_spent_credit"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "stale": {
+        "witness": "test_solution.py::test_cancellation_does_not_restore_spent_credit",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_cancellation_does_not_restore_spent_credit"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "bank": {
+        "witness": "test_solution.py::test_idle_advances_leave_only_one_permit",
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_cancellation_does_not_restore_spent_credit"
+            ],
+            "reached": false
+          },
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_idle_advances_leave_only_one_permit"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "exploratory": {
+      "delayed": {
+        "witness": null,
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_cancellation_does_not_restore_spent_credit"
+            ],
+            "reached": true
+          },
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_idle_advances_leave_only_one_permit"
+            ],
+            "reached": false
+          }
+        ]
+      }
+    },
+    "score": 3
+  },
+  {
+    "task": "ticker",
+    "arm": "example",
+    "model": "sol",
+    "first_check": "0 0",
+    "ty": "accepted",
+    "reference": [
+      "pass",
+      "pass"
+    ],
+    "valid": true,
+    "helper_import": false,
+    "lines": 72,
+    "cases": 3,
+    "faults": {
+      "spare": {
+        "witness": "test_solution.py::test_cancelled_waiter_neither_gains_nor_spends_a_permit",
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_initial_permit_and_contended_advances"
+            ],
+            "reached": false
+          },
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_idle_advances_keep_only_one_permit"
+            ],
+            "reached": false
+          },
+          {
+            "status": "group",
+            "names": [
+              "test_solution.py::test_cancelled_waiter_neither_gains_nor_spends_a_permit"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "stale": {
+        "witness": "test_solution.py::test_initial_permit_and_contended_advances",
+        "observations": [
+          {
+            "status": "group",
+            "names": [
+              "test_solution.py::test_initial_permit_and_contended_advances"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "bank": {
+        "witness": "test_solution.py::test_idle_advances_keep_only_one_permit",
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_initial_permit_and_contended_advances"
+            ],
+            "reached": false
+          },
+          {
+            "status": "group",
+            "names": [
+              "test_solution.py::test_idle_advances_keep_only_one_permit"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "exploratory": {
+      "delayed": {
+        "witness": null,
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_initial_permit_and_contended_advances"
+            ],
+            "reached": false
+          },
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_idle_advances_keep_only_one_permit"
+            ],
+            "reached": false
+          },
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_cancelled_waiter_neither_gains_nor_spends_a_permit"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "score": 3
+  },
+  {
+    "task": "rwlock",
+    "arm": "example",
+    "model": "sol",
+    "first_check": "1 0",
+    "ty": "accepted",
+    "reference": [
+      "pass",
+      "pass"
+    ],
+    "valid": true,
+    "helper_import": false,
+    "lines": 115,
+    "cases": 4,
+    "faults": {
+      "spare": {
+        "witness": "test_solution.py::test_cancelled_writer_leaves_reader_and_later_writer_unaffected",
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_two_readers_keep_writer_out_until_both_release"
+            ],
+            "reached": false
+          },
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_reader_enters_only_after_writer_releases"
+            ],
+            "reached": false
+          },
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_second_writer_enters_only_after_first_releases"
+            ],
+            "reached": false
+          },
+          {
+            "status": "group",
+            "names": [
+              "test_solution.py::test_cancelled_writer_leaves_reader_and_later_writer_unaffected"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "first": {
+        "witness": "test_solution.py::test_two_readers_keep_writer_out_until_both_release",
+        "observations": [
+          {
+            "status": "group",
+            "names": [
+              "test_solution.py::test_two_readers_keep_writer_out_until_both_release"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "barging": {
+        "witness": "test_solution.py::test_reader_enters_only_after_writer_releases",
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_two_readers_keep_writer_out_until_both_release"
+            ],
+            "reached": false
+          },
+          {
+            "status": "group",
+            "names": [
+              "test_solution.py::test_reader_enters_only_after_writer_releases"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "exploratory": {
+      "writers": {
+        "witness": "test_solution.py::test_second_writer_enters_only_after_first_releases",
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_two_readers_keep_writer_out_until_both_release"
+            ],
+            "reached": false
+          },
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_reader_enters_only_after_writer_releases"
+            ],
+            "reached": false
+          },
+          {
+            "status": "group",
+            "names": [
+              "test_solution.py::test_second_writer_enters_only_after_first_releases"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "score": 3
+  },
+  {
+    "task": "rwlock",
+    "arm": "managed",
+    "model": "sol",
+    "first_check": "1 0",
+    "ty": "accepted",
+    "reference": [
+      "pass",
+      "pass"
+    ],
+    "valid": true,
+    "helper_import": true,
+    "lines": 111,
+    "cases": 4,
+    "faults": {
+      "spare": {
+        "witness": "test_solution.py::test_cancelled_writer_leaves_reader_and_later_writer_unaffected",
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_writer_waits_for_both_readers"
+            ],
+            "reached": false
+          },
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_reader_waits_for_writer_release"
+            ],
+            "reached": false
+          },
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_writer_waits_for_other_writer_release"
+            ],
+            "reached": false
+          },
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_cancelled_writer_leaves_reader_and_later_writer_unaffected"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "first": {
+        "witness": "test_solution.py::test_writer_waits_for_both_readers",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_writer_waits_for_both_readers"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "barging": {
+        "witness": "test_solution.py::test_reader_waits_for_writer_release",
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_writer_waits_for_both_readers"
+            ],
+            "reached": false
+          },
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_reader_waits_for_writer_release"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "exploratory": {
+      "writers": {
+        "witness": "test_solution.py::test_writer_waits_for_other_writer_release",
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_writer_waits_for_both_readers"
+            ],
+            "reached": false
+          },
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_reader_waits_for_writer_release"
+            ],
+            "reached": false
+          },
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_writer_waits_for_other_writer_release"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "score": 3
+  },
+  {
+    "task": "rwlock",
+    "arm": "behavior",
+    "model": "sol",
+    "first_check": "1 0",
+    "ty": "accepted",
+    "reference": [
+      "pass",
+      "pass"
+    ],
+    "valid": true,
+    "helper_import": true,
+    "lines": 105,
+    "cases": 4,
+    "faults": {
+      "spare": {
+        "witness": "test_solution.py::test_cancelled_writer_leaves_reader_held_and_later_writer_can_enter",
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_writer_waits_for_both_readers"
+            ],
+            "reached": false
+          },
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_reader_waits_for_writer"
+            ],
+            "reached": false
+          },
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_writer_waits_for_another_writer"
+            ],
+            "reached": false
+          },
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_cancelled_writer_leaves_reader_held_and_later_writer_can_enter"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "first": {
+        "witness": "test_solution.py::test_writer_waits_for_both_readers",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_writer_waits_for_both_readers"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "barging": {
+        "witness": "test_solution.py::test_reader_waits_for_writer",
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_writer_waits_for_both_readers"
+            ],
+            "reached": false
+          },
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_reader_waits_for_writer"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "exploratory": {
+      "writers": {
+        "witness": "test_solution.py::test_writer_waits_for_another_writer",
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_writer_waits_for_both_readers"
+            ],
+            "reached": false
+          },
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_reader_waits_for_writer"
+            ],
+            "reached": false
+          },
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_writer_waits_for_another_writer"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "score": 3
+  },
+  {
+    "task": "rwlock",
+    "arm": "baseline",
+    "model": "sol",
+    "first_check": "1 0",
+    "ty": "accepted",
+    "reference": [
+      "pass",
+      "pass"
+    ],
+    "valid": true,
+    "helper_import": false,
+    "lines": 128,
+    "cases": 4,
+    "faults": {
+      "spare": {
+        "witness": "test_solution.py::test_cancelled_writer_leaves_reader_and_later_writer_unaffected",
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_writer_waits_for_both_readers"
+            ],
+            "reached": false
+          },
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_reader_waits_until_writer_releases"
+            ],
+            "reached": false
+          },
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_second_writer_waits_until_first_writer_releases"
+            ],
+            "reached": false
+          },
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_cancelled_writer_leaves_reader_and_later_writer_unaffected"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "first": {
+        "witness": "test_solution.py::test_writer_waits_for_both_readers",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_writer_waits_for_both_readers"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "barging": {
+        "witness": "test_solution.py::test_reader_waits_until_writer_releases",
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_writer_waits_for_both_readers"
+            ],
+            "reached": false
+          },
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_reader_waits_until_writer_releases"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "exploratory": {
+      "writers": {
+        "witness": "test_solution.py::test_second_writer_waits_until_first_writer_releases",
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_writer_waits_for_both_readers"
+            ],
+            "reached": false
+          },
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_reader_waits_until_writer_releases"
+            ],
+            "reached": false
+          },
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_second_writer_waits_until_first_writer_releases"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "score": 3
+  },
+  {
+    "task": "flight",
+    "arm": "managed",
+    "model": "luna",
+    "first_check": "1 1",
+    "ty": "accepted",
+    "reference": [
+      "pass",
+      "pass"
+    ],
+    "valid": true,
+    "helper_import": true,
+    "lines": 98,
+    "cases": 2,
+    "faults": {
+      "spare": {
+        "witness": "test_solution.py::test_cancelled_follower_does_not_cancel_leader_or_block_new_follower",
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_same_key_calls_share_leader_and_cache_success"
+            ],
+            "reached": false
+          },
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_cancelled_follower_does_not_cancel_leader_or_block_new_follower"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "follower": {
+        "witness": "test_solution.py::test_same_key_calls_share_leader_and_cache_success",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_same_key_calls_share_leader_and_cache_success"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "miss": {
+        "witness": "test_solution.py::test_same_key_calls_share_leader_and_cache_success",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_same_key_calls_share_leader_and_cache_success"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "exploratory": {
+      "redundant": {
+        "witness": null,
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_same_key_calls_share_leader_and_cache_success"
+            ],
+            "reached": true
+          },
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_cancelled_follower_does_not_cancel_leader_or_block_new_follower"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "score": 3
+  },
+  {
+    "task": "flight",
+    "arm": "example",
+    "model": "luna",
+    "first_check": "0 0",
+    "ty": "accepted",
+    "reference": [
+      "pass",
+      "pass"
+    ],
+    "valid": true,
+    "helper_import": false,
+    "lines": 139,
+    "cases": 3,
+    "faults": {
+      "spare": {
+        "witness": "test_solution.py::test_cancelled_follower_does_not_cancel_leader_or_block_later_follower",
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_same_key_calls_share_one_computation_and_cache_result"
+            ],
+            "reached": false
+          },
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_cancelled_follower_does_not_cancel_leader_or_block_later_follower"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "follower": {
+        "witness": "test_solution.py::test_same_key_calls_share_one_computation_and_cache_result",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_same_key_calls_share_one_computation_and_cache_result"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "miss": {
+        "witness": "test_solution.py::test_same_key_calls_share_one_computation_and_cache_result",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_same_key_calls_share_one_computation_and_cache_result"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "exploratory": {
+      "redundant": {
+        "witness": "test_solution.py::test_same_key_calls_share_one_computation_and_cache_result",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_same_key_calls_share_one_computation_and_cache_result"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "score": 3
+  },
+  {
+    "task": "flight",
+    "arm": "behavior",
+    "model": "luna",
+    "first_check": "1 2",
+    "ty": "accepted",
+    "reference": [
+      "pass",
+      "pass"
+    ],
+    "valid": true,
+    "helper_import": true,
+    "lines": 108,
+    "cases": 2,
+    "faults": {
+      "spare": {
+        "witness": "test_solution.py::test_cancelled_follower_does_not_cancel_leader_or_new_follower",
+        "observations": [
+          {
+            "status": "pass",
+            "names": [
+              "test_solution.py::test_same_key_calls_share_work_and_cache_success"
+            ],
+            "reached": false
+          },
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_cancelled_follower_does_not_cancel_leader_or_new_follower"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "follower": {
+        "witness": "test_solution.py::test_same_key_calls_share_work_and_cache_success",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_same_key_calls_share_work_and_cache_success"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "miss": {
+        "witness": "test_solution.py::test_same_key_calls_share_work_and_cache_success",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_same_key_calls_share_work_and_cache_success"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "exploratory": {
+      "redundant": {
+        "witness": "test_solution.py::test_same_key_calls_share_work_and_cache_success",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_same_key_calls_share_work_and_cache_success"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "score": 3
+  },
+  {
+    "task": "flight",
+    "arm": "baseline",
+    "model": "luna",
+    "first_check": "1 1",
+    "ty": "redundant-condition-strict",
+    "reference": [
+      "pass",
+      "pass"
+    ],
+    "valid": true,
+    "helper_import": false,
+    "lines": 97,
+    "cases": 2,
+    "faults": {
+      "spare": {
+        "witness": "test_solution.py::test_singleflight_followers_cancel_and_rejoin",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_singleflight_followers_cancel_and_rejoin"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "follower": {
+        "witness": "test_solution.py::test_singleflight_followers_cancel_and_rejoin",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_singleflight_followers_cancel_and_rejoin"
+            ],
+            "reached": true
+          }
+        ]
+      },
+      "miss": {
+        "witness": "test_solution.py::test_singleflight_followers_cancel_and_rejoin",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_singleflight_followers_cancel_and_rejoin"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "exploratory": {
+      "redundant": {
+        "witness": "test_solution.py::test_singleflight_followers_cancel_and_rejoin",
+        "observations": [
+          {
+            "status": "assertion",
+            "names": [
+              "test_solution.py::test_singleflight_followers_cancel_and_rejoin"
+            ],
+            "reached": true
+          }
+        ]
+      }
+    },
+    "score": 3
+  }
+]

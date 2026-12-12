@@ -1,0 +1,147 @@
+import asyncio
+from collections.abc import Generator
+
+import pytest
+
+from subject import Updates
+
+
+@pytest.fixture
+def feed() -> Generator[Updates]:
+    yield Updates()
+
+
+class WaitingRead:
+    def __init__(
+        self, group: asyncio.TaskGroup, feed: Updates, topic: str, after: int
+    ) -> None:
+        self.checks: asyncio.Queue[object] = asyncio.Queue()
+        self.task = group.create_task(feed.read(topic, after, checked=self._checked))
+
+    def _checked(self) -> None:
+        self.checks.put_nowait(asyncio.current_task())
+
+    async def expect_check(self) -> None:
+        assert await self.checks.get() is self.task
+
+    async def expect_waiting(self) -> None:
+        await self.expect_check()
+        assert not self.task.done()
+
+
+async def test_publications_replace_values_without_consuming_them(feed: Updates) -> None:
+    async with asyncio.timeout(5):
+        assert feed.publish("news", "first") == 1
+        assert feed.publish("news", "first") == 2
+        assert feed.publish("News", "independent") == 1
+        assert feed.publish("news", "") == 3
+
+        assert await feed.read("news", 0) == (3, "")
+        assert await feed.read("news", 2) == (3, "")
+        assert await feed.read("news", 2) == (3, "")
+        assert await feed.read("News", 0) == (1, "independent")
+        assert feed.publish("News", "next") == 2
+        assert await feed.read("news", 0) == (3, "")
+        assert await feed.read("News", 1) == (2, "next")
+
+
+@pytest.mark.parametrize(
+    "initial,after",
+    [
+        pytest.param(0, 0, id="missing-topic"),
+        pytest.param(0, 2, id="missing-topic-with-future-cursor"),
+        pytest.param(1, 1, id="cursor-equals-latest"),
+        pytest.param(1, 3, id="cursor-ahead-of-latest"),
+    ],
+)
+async def test_waits_until_revision_strictly_exceeds_cursor(
+    feed: Updates, initial: int, after: int
+) -> None:
+    if initial:
+        assert feed.publish("target", "initial") == initial
+
+    async with asyncio.timeout(5), asyncio.TaskGroup() as group:
+        reader = WaitingRead(group, feed, "target", after)
+        await reader.expect_waiting()
+
+        assert feed.publish("other", "unrelated") == 1
+        await reader.expect_waiting()
+
+        for revision in range(initial + 1, after + 1):
+            assert feed.publish("target", f"version {revision}") == revision
+            await reader.expect_waiting()
+
+        assert feed.publish("target", "eligible") == after + 1
+        assert await reader.task == (after + 1, "eligible")
+        await reader.expect_check()
+
+
+async def test_burst_wakes_all_readers_to_check_the_latest_values(feed: Updates) -> None:
+    async with asyncio.timeout(5), asyncio.TaskGroup() as group:
+        first = WaitingRead(group, feed, "shared", 0)
+        second = WaitingRead(group, feed, "shared", 1)
+        other = WaitingRead(group, feed, "other", 0)
+        await first.expect_waiting()
+        await second.expect_waiting()
+        await other.expect_waiting()
+
+        assert feed.publish("unobserved", "wake all three") == 1
+        await first.expect_waiting()
+        await second.expect_waiting()
+        await other.expect_waiting()
+
+        # No await between publishes: readers cannot run between these calls.
+        assert feed.publish("shared", "superseded") == 1
+        assert feed.publish("shared", "latest") == 2
+        await other.expect_waiting()
+        assert await first.task == (2, "latest")
+        assert await second.task == (2, "latest")
+        await first.expect_check()
+        await second.expect_check()
+
+        assert feed.publish("other", "its own value") == 1
+        assert await other.task == (1, "its own value")
+        await other.expect_check()
+
+
+async def test_checked_runs_in_reader_before_eligibility_is_decided(feed: Updates) -> None:
+    assert feed.publish("topic", "before check") == 1
+    caller = asyncio.current_task()
+    calls: list[object] = []
+
+    def checked() -> None:
+        calls.append(asyncio.current_task())
+        if len(calls) == 1:
+            feed.publish("topic", "during check")
+
+    async with asyncio.timeout(5):
+        assert await feed.read("topic", 0, checked=checked) == (2, "during check")
+    assert calls == [caller]
+
+
+async def test_cancelling_a_waiter_leaves_the_feed_and_other_readers_intact(
+    feed: Updates,
+) -> None:
+    assert feed.publish("topic", "retained") == 1
+    async with asyncio.timeout(5), asyncio.TaskGroup() as group:
+        cancelled = WaitingRead(group, feed, "topic", 1)
+        survivor = WaitingRead(group, feed, "topic", 1)
+        await cancelled.expect_waiting()
+        await survivor.expect_waiting()
+
+        cancelled.task.cancel()
+        try:
+            with pytest.raises(asyncio.CancelledError):
+                await asyncio.shield(cancelled.task)
+            assert cancelled.task.cancelled()
+        finally:
+            if not cancelled.task.done():
+                # Release a reader that ignored cancellation before joining the group.
+                feed.publish("topic", "cleanup")
+        assert not survivor.task.done()
+        assert await feed.read("topic", 0) == (1, "retained")
+
+        assert feed.publish("topic", "after cancellation") == 2
+        assert await survivor.task == (2, "after cancellation")
+        await survivor.expect_check()
+        assert await feed.read("topic", 1) == (2, "after cancellation")

@@ -1,0 +1,36 @@
+import asyncio
+from subject import Connection, Pool
+
+async def run():
+    p = Pool()
+    await p.open()
+    first = await p.acquire()
+    try:
+        p.release(Connection())
+    except ValueError as exc:
+        if str(exc) != "not leased":
+            raise AssertionError(str(exc)) from exc
+    else:
+        raise AssertionError("foreign")
+    task = asyncio.create_task(p.acquire())
+    await asyncio.wait_for(p.waiting.wait(), 1)
+    if task.done():
+        raise AssertionError("capacity")
+    task.cancel()
+    try:
+        await task
+    except asyncio.CancelledError:
+        pass
+    else:
+        raise AssertionError("cancellation")
+    try:
+        p.release(first)
+    except ValueError as exc:
+        raise AssertionError("lost lease") from exc
+    second = await asyncio.wait_for(p.acquire(), 1)
+    if second is first:
+        raise AssertionError("recycled")
+    p.release(second)
+    await p.close()
+
+asyncio.run(run())

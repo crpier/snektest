@@ -1,0 +1,81 @@
+from collections.abc import Generator
+
+from plan import fixture, load, rows, using
+from snektest import assert_eq, assert_is_none, assert_raises
+from subject import Duplicate, Store
+
+
+@fixture(scope="session")
+def session_store() -> Generator[Store]:
+    store = Store()
+    try:
+        yield store
+    finally:
+        store.close()
+
+
+@fixture
+def transaction() -> Generator[Store]:
+    store = load(session_store())
+    store.begin()
+    try:
+        yield store
+    finally:
+        store.rollback()
+
+
+def create_user(store: Store, email: str) -> int:
+    assert_is_none(store.find(email))
+    return store.create(email)
+
+
+@using(transaction()).and_(
+    rows(
+        alice=(" \tALiCe@Example.COM\n", "alice@example.com", "\nAlice@EXAMPLE.com "),
+        bob=("\n BoB+News@Example.NET\t", "bob+news@example.net", " BOB+news@example.NET\r"),
+        carol=("  CAROL.Smith@Example.ORG ", "carol.smith@example.org", "\tCarol.SMITH@EXAMPLE.org  "),
+    )
+).test
+def test_round_trip(store: Store, address: tuple[str, str, str]) -> None:
+    raw, canonical, lookup = address
+    assert_is_none(store.find(canonical))
+    user_id = create_user(store, raw)
+    assert_eq(store.find(canonical), user_id)
+    assert_eq(store.find(lookup), user_id)
+
+
+@using(transaction()).test
+def test_duplicate_preserves_original_and_allows_more_writes(store: Store) -> None:
+    email = "alice@example.com"
+    original_id = create_user(store, email)
+    for duplicate in (email, " \tALICE@Example.COM\n"):
+        with assert_raises(Duplicate) as caught:
+            store.create(duplicate)
+        assert_eq(type(caught.exception), Duplicate)
+        assert_eq(str(caught.exception), "email taken")
+        assert_eq(store.find(email), original_id)
+
+    other_email = "bob+news@example.net"
+    other_id = create_user(store, other_email)
+    assert_eq(store.find(other_email), other_id)
+    assert_eq(store.find(email), original_id)
+
+
+@using(transaction()).test
+def test_delete_removes_only_the_requested_user(store: Store) -> None:
+    first = "alice@example.com"
+    target = "bob+news@example.net"
+    last = "carol.smith@example.org"
+    first_id = create_user(store, first)
+    target_id = create_user(store, target)
+    last_id = create_user(store, last)
+    assert_eq(store.find(first), first_id)
+    assert_eq(store.find(target), target_id)
+    assert_eq(store.find(last), last_id)
+
+    store.delete(target_id)
+
+    assert_is_none(store.find(target))
+    assert_eq(store.find(first), first_id)
+    assert_eq(store.find(last), last_id)
+    assert_is_none(store.find("nobody@example.com"))

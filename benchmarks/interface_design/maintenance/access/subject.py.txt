@@ -1,0 +1,17 @@
+"""Access policy for shared project documents."""
+
+
+def view(role: str, own: bool, archived: bool, locked: bool) -> bool:
+    return role != "guest" or own
+
+
+def edit(role: str, own: bool, archived: bool, locked: bool) -> bool:
+    if archived:
+        return False
+    if role == "admin":
+        return True
+    return role == "editor" and own and not locked
+
+
+def remove(role: str, own: bool, archived: bool, locked: bool) -> bool:
+    return role == "admin" and archived

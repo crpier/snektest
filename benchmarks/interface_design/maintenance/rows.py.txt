@@ -1,0 +1,26 @@
+"""Experimental decorator table over the same runner adapter as below-body rows."""
+lazy from collections.abc import Callable
+lazy from dataclasses import dataclass
+lazy from typing import Any
+
+lazy from _cases import TestBody, register_cases
+
+
+@dataclass(frozen=True)
+class Row:
+    name: str
+    args: tuple[Any, ...]
+
+
+def row(name: str, /, *args: Any) -> Row:
+    return Row(name, args)
+
+
+def cases(*rows: Row) -> Callable[[TestBody], TestBody]:
+    def decorate(fn: TestBody) -> TestBody:
+        registered = register_cases(fn)
+        for item in rows:
+            registered.case(item.name, *item.args)
+        return registered
+
+    return decorate

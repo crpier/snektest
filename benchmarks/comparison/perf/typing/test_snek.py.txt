@@ -1,0 +1,17 @@
+from collections.abc import AsyncGenerator
+
+from snektest import cases, fixture
+
+
+@fixture(scope="session")
+async def bias() -> AsyncGenerator[int]:
+    yield 3
+
+
+@cases
+async def test_add(amount: int, expected: int) -> None:
+    bias_value: int = await bias()
+    assert bias_value + amount == expected
+
+
+test_add.case("small", 2, 5)

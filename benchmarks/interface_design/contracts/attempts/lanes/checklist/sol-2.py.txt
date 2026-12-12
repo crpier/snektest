@@ -1,0 +1,125 @@
+import asyncio
+
+from snektest import assert_eq, assert_false, assert_raises, assert_true, test
+from subject import Lanes
+
+
+def balances(lanes: Lanes) -> tuple[tuple[int, int], tuple[int, int]]:
+    return (
+        (lanes.available("red"), lanes.occupied("red")),
+        (lanes.available("blue"), lanes.occupied("blue")),
+    )
+
+
+@test()
+async def test_tickets_return_only_their_own_units_and_cannot_be_reused() -> None:
+    lanes = Lanes({"red": 5, "blue": 3})
+    async with asyncio.timeout(1):
+        assert_eq(balances(lanes), ((5, 0), (3, 0)))
+        first = await lanes.reserve("red", 2)
+        second = await lanes.reserve("red", 3)
+        blue = await lanes.reserve("blue", 1)
+        assert_true(all(isinstance(ticket, int) for ticket in (first, second, blue)))
+        assert_eq(len({first, second, blue}), 3)
+        assert_eq(balances(lanes), ((0, 5), (2, 1)))
+
+        lanes.release(first)
+        assert_eq(balances(lanes), ((2, 3), (2, 1)))
+        replacement = await lanes.reserve("red", 2)
+        assert_eq(len({first, second, blue, replacement}), 4)
+
+        before = balances(lanes)
+        with assert_raises(KeyError):
+            lanes.release(first)
+        assert_eq(balances(lanes), before)
+        with assert_raises(KeyError):
+            lanes.release(max(first, second, blue, replacement) + 1)
+        assert_eq(balances(lanes), before)
+
+        lanes.release(blue)
+        assert_eq(balances(lanes), ((0, 5), (3, 0)))
+        lanes.release(second)
+        assert_eq(balances(lanes), ((3, 2), (3, 0)))
+        lanes.release(replacement)
+        assert_eq(balances(lanes), ((5, 0), (3, 0)))
+
+
+@test()
+async def test_partial_release_and_coalesced_releases_wake_contenders() -> None:
+    lanes = Lanes({"red": 5, "blue": 3})
+    left_checked = asyncio.Event()
+    right_checked = asyncio.Event()
+    async with asyncio.timeout(1), asyncio.TaskGroup() as group:
+        one = await lanes.reserve("red", 1)
+        two = await lanes.reserve("red", 1)
+        three = await lanes.reserve("red", 1)
+        held = await lanes.reserve("red", 2)
+        left = group.create_task(lanes.reserve("red", 3, checked=left_checked.set))
+        right = group.create_task(lanes.reserve("red", 3, checked=right_checked.set))
+        await left_checked.wait()
+        await right_checked.wait()
+        assert_eq(balances(lanes), ((0, 5), (3, 0)))
+
+        left_checked.clear()
+        right_checked.clear()
+        lanes.release(one)
+        await left_checked.wait()
+        await right_checked.wait()
+        assert_false(left.done())
+        assert_false(right.done())
+        assert_eq(balances(lanes), ((1, 4), (3, 0)))
+
+        left_checked.clear()
+        right_checked.clear()
+        lanes.release(two)
+        lanes.release(three)
+        await left_checked.wait()
+        await right_checked.wait()
+        assert_eq(sum((left.done(), right.done())), 1)
+        winner, waiting = (left, right) if left.done() else (right, left)
+        assert_eq(balances(lanes), ((0, 5), (3, 0)))
+
+        winning_ticket = await winner
+        lanes.release(winning_ticket)
+        waiting_ticket = await waiting
+        assert_eq(len({held, winning_ticket, waiting_ticket}), 3)
+        assert_eq(balances(lanes), ((0, 5), (3, 0)))
+        lanes.release(held)
+        assert_eq(balances(lanes), ((2, 3), (3, 0)))
+        lanes.release(waiting_ticket)
+        assert_eq(balances(lanes), ((5, 0), (3, 0)))
+
+
+@test()
+async def test_cancelling_a_queued_reservation_preserves_other_reservations() -> None:
+    lanes = Lanes({"red": 5, "blue": 3})
+    cancelled_checked = asyncio.Event()
+    survivor_checked = asyncio.Event()
+    async with asyncio.timeout(1), asyncio.TaskGroup() as group:
+        held = await lanes.reserve("red", 4)
+        cancelled = group.create_task(
+            lanes.reserve("red", 5, checked=cancelled_checked.set)
+        )
+        survivor = group.create_task(lanes.reserve("red", 3, checked=survivor_checked.set))
+        await cancelled_checked.wait()
+        await survivor_checked.wait()
+        blue = await lanes.reserve("blue", 2)
+        assert_false(cancelled.done())
+        assert_false(survivor.done())
+        before = balances(lanes)
+        assert_eq(before, ((1, 4), (1, 2)))
+
+        cancelled.cancel()
+        with assert_raises(asyncio.CancelledError):
+            await cancelled
+        assert_eq(balances(lanes), before)
+        assert_false(survivor.done())
+
+        lanes.release(held)
+        surviving_ticket = await survivor
+        assert_true(cancelled.cancelled())
+        assert_eq(balances(lanes), ((2, 3), (1, 2)))
+        lanes.release(blue)
+        assert_eq(balances(lanes), ((2, 3), (3, 0)))
+        lanes.release(surviving_ticket)
+        assert_eq(balances(lanes), ((5, 0), (3, 0)))

@@ -1,0 +1,6 @@
+{
+  "    def __init__(self) -> None:": "        _record(\"__init__\")",
+  "    def close(self) -> None:": "        _record(\"close\")",
+  "    def begin(self) -> None:": "        _record(\"begin\")",
+  "    def rollback(self) -> None:": "        _record(\"rollback\")"
+}

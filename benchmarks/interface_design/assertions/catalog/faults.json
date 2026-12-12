@@ -1,0 +1,37 @@
+[
+  [
+    "lookup",
+    "key.strip().upper()",
+    "key.upper()"
+  ],
+  [
+    "identity",
+    "return self._items.get(key.strip().upper())",
+    "item = self._items.get(key.strip().upper())\n        return None if item is None else Item(item.sku, item.cents, item.labels)"
+  ],
+  [
+    "missing",
+    "return \"unavailable\"",
+    "return \"missing\""
+  ],
+  [
+    "boundary",
+    "quantity >= 3",
+    "quantity > 3"
+  ],
+  [
+    "rounding",
+    "(gross * 9) // 10",
+    "(gross * 9 + 9) // 10"
+  ],
+  [
+    "regular",
+    "and \"sale\" in item.labels",
+    "and \"sale\" not in ()"
+  ],
+  [
+    "quantity",
+    "f\"invalid quantity: {quantity}\"",
+    "f\"bad quantity: {quantity}\""
+  ]
+]

@@ -1,0 +1,152 @@
+--- snektest/schema.py
++++ snektest/schema.py
+@@ -5 +5 @@
+-lazy from collections.abc import Callable, Collection, Sequence
++lazy from collections.abc import Awaitable, Callable, Collection, Sequence
+@@ -13 +13 @@
+-lazy from typing import Any, Literal, Protocol, cast
++lazy from typing import Any, Literal, Protocol, TypeIs, cast
+@@ -18 +18 @@
+-lazy from snektest.annotations import AsyncFixture, Coroutine, Fixture
++lazy from snektest.annotations import Coroutine
+@@ -23 +22,0 @@
+-    load_fixture,
+@@ -297,9 +296,34 @@
+-async def _resolve_runtime_value[T](
+-    value: T | Fixture[T] | AsyncFixture[T],
+-) -> T:
+-    """Resolve a literal or fixture-backed decorator argument on the test loop."""
+-    if isinstance(value, AsyncFixture):
+-        return await load_fixture(cast("AsyncFixture[T]", value))
+-    if isinstance(value, Fixture):
+-        return load_fixture(cast("Fixture[T]", value))
+-    return value
++type _Source[T] = T | Callable[[], T | Awaitable[T]]
++
++
++async def _provide[T](provider: Callable[[], T | Awaitable[T]]) -> object:
++    result = provider()
++    return await result if isinstance(result, Awaitable) else result
++
++
++async def _resolve_url(value: _Source[str]) -> str:
++    if isinstance(value, str):
++        return value
++    url = await _provide(value)
++    if not isinstance(url, str):
++        msg = "URL provider must return a string"
++        raise BadRequestError(msg)
++    return url
++
++
++def _headers(value: object) -> TypeIs[dict[str, str]]:
++    return isinstance(value, dict) and all(
++        isinstance(k, str) and isinstance(v, str) for k, v in value.items()
++    )
++
++
++async def _resolve_headers(
++    value: _Source[dict[str, str]] | None,
++) -> dict[str, str] | None:
++    if value is None:
++        return None
++    headers = value if isinstance(value, dict) else await _provide(value)
++    if not _headers(headers):
++        msg = "Expected a dictionary of string headers"
++        raise BadRequestError(msg)
++    return headers
+@@ -342,5 +366,2 @@
+-    url: str | Fixture[str] | AsyncFixture[str],
+-    headers: dict[str, str]
+-    | Fixture[dict[str, str]]
+-    | AsyncFixture[dict[str, str]]
+-    | None = None,
++    url: _Source[str],
++    headers: _Source[dict[str, str]] | None = None,
+@@ -409,4 +430,2 @@
+-            resolved_url: str = await _resolve_runtime_value(url)
+-            resolved_headers = (
+-                None if headers is None else await _resolve_runtime_value(headers)
+-            )
++            resolved_url: str = await _resolve_url(url)
++            resolved_headers = await _resolve_headers(headers)
+@@ -455,5 +474,2 @@
+-    base_url: str | Fixture[str] | AsyncFixture[str],
+-    headers: dict[str, str]
+-    | Fixture[dict[str, str]]
+-    | AsyncFixture[dict[str, str]]
+-    | None = None,
++    base_url: _Source[str],
++    headers: _Source[dict[str, str]] | None = None,
+@@ -524,4 +540,2 @@
+-            resolved_base_url = await _resolve_runtime_value(base_url)
+-            resolved_headers = (
+-                None if headers is None else await _resolve_runtime_value(headers)
+-            )
++            resolved_base_url = await _resolve_url(base_url)
++            resolved_headers = await _resolve_headers(headers)
+@@ -568,5 +582,2 @@
+-    base_url: str | Fixture[str] | AsyncFixture[str],
+-    headers: dict[str, str]
+-    | Fixture[dict[str, str]]
+-    | AsyncFixture[dict[str, str]]
+-    | None = None,
++    base_url: _Source[str],
++    headers: _Source[dict[str, str]] | None = None,
+@@ -629,4 +640,2 @@
+-            resolved_base_url = await _resolve_runtime_value(base_url)
+-            resolved_headers = (
+-                None if headers is None else await _resolve_runtime_value(headers)
+-            )
++            resolved_base_url = await _resolve_url(base_url)
++            resolved_headers = await _resolve_headers(headers)
+--- snektest/__init__.pyi
++++ snektest/__init__.pyi
+@@ -1 +1 @@
+-from collections.abc import Callable, Collection, Sequence
++from collections.abc import Awaitable, Callable, Collection, Sequence
+@@ -233,0 +234,3 @@
++
++type _Source[T] = T | Callable[[], T | Awaitable[T]]
++
+@@ -237,5 +240,2 @@
+-    url: str | Fixture[str] | AsyncFixture[str],
+-    headers: dict[str, str]
+-    | Fixture[dict[str, str]]
+-    | AsyncFixture[dict[str, str]]
+-    | None = None,
++    url: _Source[str],
++    headers: _Source[dict[str, str]] | None = None,
+@@ -255,5 +255,2 @@
+-    base_url: str | Fixture[str] | AsyncFixture[str],
+-    headers: dict[str, str]
+-    | Fixture[dict[str, str]]
+-    | AsyncFixture[dict[str, str]]
+-    | None = None,
++    base_url: _Source[str],
++    headers: _Source[dict[str, str]] | None = None,
+@@ -274,5 +271,2 @@
+-    base_url: str | Fixture[str] | AsyncFixture[str],
+-    headers: dict[str, str]
+-    | Fixture[dict[str, str]]
+-    | AsyncFixture[dict[str, str]]
+-    | None = None,
++    base_url: _Source[str],
++    headers: _Source[dict[str, str]] | None = None,
+--- direct.py
++++ direct.py
+@@ -25,2 +25,2 @@
+-    if scope not in ("function", "session"):
+-        msg = "Fixture scope must be 'function' or 'session'"
++    if scope not in ("function", "session", "run"):
++        msg = "Fixture scope must be 'function', 'session' or 'run'"
+@@ -30 +30,3 @@
+-        if scope == "session":
++        if scope == "run":
++            make = stock_fixture(scope="run")(generator)
++        elif scope == "session":
+--- direct.pyi
++++ direct.pyi
+@@ -26 +26 @@
+-def fixture(*, scope: Literal["session"]) -> _SessionDecorator: ...
++def fixture(*, scope: Literal["session", "run"]) -> _SessionDecorator: ...

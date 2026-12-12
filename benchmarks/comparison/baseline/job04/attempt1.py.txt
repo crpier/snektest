@@ -1,0 +1,45 @@
+import pytest
+
+from subject import Action, Role, authorize
+
+
+# Expected outcomes for active users, in non-owner / owner order.
+ACTIVE_PERMISSIONS: tuple[tuple[Role, Action, bool, bool], ...] = (
+    ("admin", "read", True, True),
+    ("admin", "write", True, True),
+    ("admin", "delete", True, True),
+    ("editor", "read", True, True),
+    ("editor", "write", True, True),
+    ("editor", "delete", False, True),
+    ("viewer", "read", True, True),
+    ("viewer", "write", False, False),
+    ("viewer", "delete", False, False),
+)
+
+
+@pytest.mark.parametrize(
+    "role,action,owner,suspended,expected",
+    [
+        pytest.param(
+            role,
+            action,
+            owner,
+            suspended,
+            expected,
+            id=f"{role}-{action}-{ownership}-{status}",
+        )
+        for role, action, non_owner_allowed, owner_allowed in ACTIVE_PERMISSIONS
+        for owner, ownership, active_allowed in (
+            (False, "non-owner", non_owner_allowed),
+            (True, "owner", owner_allowed),
+        )
+        for suspended, status, expected in (
+            (False, "active", active_allowed),
+            (True, "suspended", False),
+        )
+    ],
+)
+def test_authorize(
+    role: Role, action: Action, owner: bool, suspended: bool, expected: bool
+) -> None:
+    assert authorize(role, action, owner=owner, suspended=suspended) is expected

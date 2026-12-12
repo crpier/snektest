@@ -1,0 +1,125 @@
+"""Stage stand-alone projects from the repository root, not the live package."""
+
+import itertools
+import json
+import random
+import shlex
+import shutil
+import sys
+from pathlib import Path
+
+from benchmarks.interface_design.prepare import CONFIG, MODELS, ROOT, TEST
+
+HERE = ROOT / "assertions"
+ARMS = ("helpers", "native", "mixed", "fluent")
+TASKS = ("catalog", "queue")
+
+
+def assignments():
+    rng = random.Random(202765)
+    blocks = list(itertools.product(TASKS, MODELS))
+    rng.shuffle(blocks)
+    return [(task, model, arm) for task, model in blocks for arm in rng.sample(ARMS, 4)]
+
+
+def replace(path, old, new):
+    src = path.read_text()
+    if src.count(old) != 1:
+        raise ValueError(old)
+    path.write_text(src.replace(old, new))
+
+
+def install(folder, arm):
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "pyproject.toml").write_text(CONFIG)
+    if arm == "fluent":
+        shutil.copyfile(HERE / "expect.py.txt", folder / "expect.py")
+    if arm == "context":
+        pkg = folder / "snektest"
+        shutil.copytree(
+            Path("snektest"), pkg, ignore=shutil.ignore_patterns("__pycache__")
+        )
+        replace(
+            pkg / "assertions.py",
+            "message = msg or describe_inequality(actual, expected)",
+            'message = ((msg + "\\n") if msg else "") + describe_inequality(actual, expected)',
+        )
+        return
+    if arm not in ("native", "mixed", "plain", "chain"):
+        return
+    pkg = folder / "snektest"
+    shutil.copytree(Path("snektest"), pkg, ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.copyfile(HERE / "compiler.py.txt", pkg / "_compiler.py")
+    if arm == "chain":
+        compiler = pkg / "_compiler.py"
+        replace(compiler, "Rewrite().visit(tree)", "ChainedRewrite().visit(tree)")
+        compiler.write_text(
+            compiler.read_text() + "\n\n" + (HERE / "chain.py.txt").read_text()
+        )
+        arm = "native"
+    replace(
+        pkg / "collection.py",
+        "            loader.exec_module(module)",
+        f"""            from snektest._compiler import load
+            load(module,loader,canonical_file_path,{arm!r})""",
+    )
+    if arm != "native":
+        replace(
+            pkg / "execution.py",
+            "        except AssertionFailure:\n            duration",
+            "        except AssertionError as raised:\n            from snektest._compiler import from_statement\n            duration",
+        )
+        replace(
+            pkg / "execution.py",
+            "            if test_case.expected_failure_reason is None:\n                result = FailedResult(",
+            """            if not from_statement(raised):
+                result = ErrorResult(exception=diagnostic, benchmarks=tuple(benchmark_capture.measurements), benchmark_comparisons=tuple(benchmark_capture.comparisons))
+            elif test_case.expected_failure_reason is None:
+                result = FailedResult(""",
+        )
+
+
+def stage(work):
+    work.mkdir(parents=True, exist_ok=False)
+    prompt = (HERE / "author.md").read_text()
+    prompts = []
+    for i, (task, model, arm) in enumerate(assignments()):
+        folder = work / f"job{i:02}"
+        install(folder, arm)
+        (folder / "GUIDE.md").write_text(
+            (HERE / "base.md").read_text() + "\n" + (HERE / f"{arm}.md").read_text()
+        )
+        shutil.copyfile(HERE / task / "spec.md", folder / "SPEC.md")
+        shutil.copyfile(HERE / task / "subject.py.txt", folder / "subject.py")
+        python = shlex.quote(sys.executable)
+        ty = shlex.quote(str(Path(sys.executable).with_name("ty")))
+        check = folder / "check"
+        check.write_text(f"""#!/bin/sh
+set -eu
+export PYTHONDONTWRITEBYTECODE=1
+n=1
+while [ -d ".attempt$n" ]; do n=$((n+1)); done
+dir=".attempt$n"
+mkdir "$dir"
+cp {TEST} "$dir/source.txt"
+type_rc=0
+run_rc=0
+timeout 15 {ty} check --python {python} --output-format concise {TEST} > "$dir/types" 2>&1 || type_rc=$?
+timeout 15 {python} -m snektest {TEST} > "$dir/run" 2>&1 || run_rc=$?
+printf '%s %s\\n' "$type_rc" "$run_rc" > "$dir/status"
+head -100 "$dir/types" "$dir/run"
+exit $((type_rc || run_rc))
+""")
+        check.chmod(0o700)
+        prompts.append(
+            {
+                "id": folder.name,
+                "model": MODELS[model],
+                "task": prompt.format(folder=folder),
+            }
+        )
+    (work / "jobs.json").write_text(json.dumps(prompts, indent=2))
+
+
+if __name__ == "__main__":
+    stage(Path(sys.argv[1]).resolve())

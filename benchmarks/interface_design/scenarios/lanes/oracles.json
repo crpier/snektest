@@ -1,0 +1,22 @@
+{
+  "cancel": [
+    "                raise",
+    "                if self._available[lane] and _fault():\n                    self._available[lane] = 0\n                raise"
+  ],
+  "duplicate": [
+    "        lane, units = self._tickets.pop(ticket)",
+    "        if 0 < ticket < self._next and ticket not in self._tickets and self._tickets and _fault():\n            other, _ = next(iter(self._tickets.values()))\n            self._available[other] += 1\n        lane, units = self._tickets.pop(ticket)"
+  ],
+  "isolation": [
+    "        self._available[lane] += units",
+    "        self._available[lane] += units\n        for other, n in self._tickets.values():\n            if other != lane and _fault():\n                self._available[other] += n\n                break"
+  ],
+  "handoff": [
+    "        while True:\n            if checked is not None:\n                checked()\n            if self._available[lane] >= units:\n                break\n            try:\n                await self._changed[lane].wait()\n            except asyncio.CancelledError:\n                raise\n        ticket = self._next\n        self._next += 1\n        self._available[lane] -= units",
+    "        queued = self._available[lane] < units\n        while True:\n            if checked is not None:\n                checked()\n            if self._available[lane] >= units:\n                break\n            try:\n                await self._changed[lane].wait()\n            except asyncio.CancelledError:\n                raise\n        ticket = self._next\n        self._next += 1\n        self._available[lane] -= units\n        if queued and _fault():\n            self._available[lane] += 1"
+  ],
+  "early": [
+    "                await self._changed[lane].wait()",
+    "                await self._changed[lane].wait()\n                if 0 < self._available[lane] < units and _fault():\n                    if checked is not None:\n                        checked()\n                    break"
+  ]
+}

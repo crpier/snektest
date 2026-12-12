@@ -1,0 +1,133 @@
+"""Shared asyncio task ownership for the two staged probe interfaces."""
+
+lazy import asyncio
+lazy import math
+lazy from collections.abc import AsyncGenerator, Coroutine
+lazy from contextlib import asynccontextmanager
+lazy from typing import Never
+
+lazy from snektest import assert_false, assert_true
+
+
+async def _wait_until_done(task: asyncio.Task[object], timeout: float) -> None:
+    # Unlike wait_for(task), wait neither cancels the child at the deadline nor
+    # waits indefinitely for its cancellation handler to finish.
+    if not task.done():
+        _, pending = await asyncio.wait((task,), timeout=timeout)
+        if pending:
+            raise TimeoutError("operation did not finish before the deadline")
+
+
+async def _drain(task: asyncio.Task[object], timeout: float) -> None:
+    """Drain under one deadline, even if the caller is cancelled again."""
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + timeout
+    cancelled: asyncio.CancelledError | None = None
+    try:
+        while not task.done():
+            remaining = deadline - loop.time()
+            if remaining <= 0:
+                raise TimeoutError("task cleanup did not finish before the deadline")
+            try:
+                await _wait_until_done(task, remaining)
+            except asyncio.CancelledError as error:
+                cancelled = error
+        if not task.cancelled():
+            _ = task.result()
+    except BaseException as error:
+        if cancelled is not None:
+            raise cancelled from error
+        raise
+    if cancelled is not None:
+        raise cancelled
+
+
+class ManagedTask[T]:
+    """A task handle for use within its owning async context only."""
+
+    def __init__(self, task: asyncio.Task[T], timeout: float) -> None:
+        self._task = task
+        self._timeout = timeout
+        self._observed = False
+        self._cancel_requested = False
+
+    def _value(self) -> T:
+        self._observed = True
+        return self._task.result()
+
+    def _propagate_error(self) -> None:
+        if self._task.done() and not self._task.cancelled():
+            _ = self._value()
+
+    async def wait_for(self, event: asyncio.Event) -> None:
+        """Wait for the checkpoint; this does not assert that the task is pending."""
+        self._propagate_error()
+        if event.is_set():
+            return
+        checkpoint = asyncio.create_task(event.wait())
+        try:
+            async with asyncio.timeout(self._timeout):
+                # Wake promptly on an operation error, not just at the deadline.
+                _ = await asyncio.wait(
+                    (checkpoint, self._task), return_when=asyncio.FIRST_COMPLETED
+                )
+                self._propagate_error()
+                _ = await asyncio.shield(checkpoint)
+                self._propagate_error()
+        finally:
+            # The stock Event waiter cooperatively handles cancellation.
+            _ = checkpoint.cancel()
+            await _drain(checkpoint, self._timeout)
+
+    def assert_pending(self) -> None:
+        """Assert that the operation has not finished at this checkpoint."""
+        self._propagate_error()
+        assert_false(self._task.done(), msg="expected the operation to be pending")
+
+    async def result(self) -> T:
+        """Wait for and return the operation's result without cancelling it."""
+        await _wait_until_done(self._task, self._timeout)
+        return self._value()
+
+    async def cancel(self) -> None:
+        """Request cancellation and assert that the operation propagates it."""
+        requested = self._task.cancel()
+        self._cancel_requested |= requested
+        await _wait_until_done(self._task, self._timeout)
+        self._propagate_error()
+        assert_true(requested, msg="expected to cancel a pending operation")
+        assert_true(
+            self._task.cancelled(),
+            msg="expected the operation to propagate cancellation",
+        )
+
+    async def _close(self) -> None:
+        if self._task.done() and self._observed:
+            return
+        if not self._cancel_requested and not self._task.done():
+            _ = self._task.cancel()
+        await _drain(self._task, self._timeout)
+
+
+@asynccontextmanager
+async def manage[T](
+    coro: Coroutine[object, Never, T], timeout: float
+) -> AsyncGenerator[ManagedTask[T]]:
+    if not math.isfinite(timeout) or timeout <= 0:
+        coro.close()
+        raise ValueError("timeout must be finite and positive")
+    handle = ManagedTask(asyncio.create_task(coro), timeout)
+    try:
+        yield handle
+    except asyncio.CancelledError as cancelled:
+        # Don't let a cleanup error replace cancellation of the caller.
+        try:
+            await handle._close()
+        except BaseException as cleanup_error:
+            raise cancelled from cleanup_error
+        raise
+    except BaseException:
+        await handle._close()
+        raise
+    else:
+        await handle._close()

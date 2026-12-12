@@ -1,0 +1,78 @@
+from snektest import assert_eq, assert_raises, test
+
+from probe import assert_conserved, assert_unchanged
+from subject import Conflict, Stockroom
+
+
+def balances(room: Stockroom) -> tuple[int, int, int]:
+    return room.count("a"), room.count("b"), room.count("c")
+
+
+@test()
+def test_distinct_keys_transfer_and_replays_return_historical_receipts() -> None:
+    room = Stockroom({"a": 6, "b": 2, "c": 9})
+    assert_eq(balances(room), (6, 2, 9))
+
+    with assert_conserved(lambda: sum(balances(room))):
+        assert_eq(room.move("first", "a", "b", 3), 5)
+    assert_eq(balances(room), (3, 5, 9))
+
+    with assert_conserved(lambda: sum(balances(room))):
+        assert_eq(room.move("second", "a", "b", 3), 8)
+    assert_eq(balances(room), (0, 8, 9))
+
+    with assert_unchanged(lambda: balances(room)):
+        assert_eq(room.move("first", "a", "b", 3), 5)
+    with assert_unchanged(lambda: balances(room)):
+        assert_eq(room.move("second", "a", "b", 3), 8)
+
+
+@test()
+def test_changing_any_part_of_a_bound_request_conflicts() -> None:
+    room = Stockroom({"a": 8, "b": 4, "c": 5})
+    assert_eq(room.move("bound", "a", "b", 3), 7)
+    assert_eq(balances(room), (5, 7, 5))
+
+    for source, target, units in (("c", "b", 3), ("a", "c", 3), ("a", "b", 2)):
+        with assert_unchanged(lambda: balances(room)):
+            with assert_raises(Conflict):
+                room.move("bound", source, target, units)
+        with assert_unchanged(lambda: balances(room)):
+            assert_eq(room.move("bound", "a", "b", 3), 7)
+
+
+@test()
+def test_invalid_transfers_preserve_balances_and_leave_keys_available() -> None:
+    for source, target, units in (
+        ("a", "a", 1),
+        ("a", "b", 0),
+        ("a", "b", -1),
+        ("a", "b", 5),
+    ):
+        room = Stockroom({"a": 4, "b": 2, "c": 6})
+        with assert_unchanged(lambda: balances(room)):
+            with assert_raises(ValueError):
+                room.move("available", source, target, units)
+        with assert_conserved(lambda: sum(balances(room))):
+            assert_eq(room.move("available", "a", "b", 2), 4)
+        assert_eq(balances(room), (2, 4, 6))
+        with assert_unchanged(lambda: balances(room)):
+            assert_eq(room.move("available", "a", "b", 2), 4)
+
+
+@test()
+def test_insufficient_request_can_succeed_unchanged_after_restock() -> None:
+    room = Stockroom({"a": 0, "b": 2, "c": 6})
+    with assert_unchanged(lambda: balances(room)):
+        with assert_raises(ValueError):
+            room.move("retry", "a", "b", 3)
+
+    with assert_conserved(lambda: sum(balances(room))):
+        assert_eq(room.move("restock", "c", "a", 3), 3)
+    assert_eq(balances(room), (3, 2, 3))
+
+    with assert_conserved(lambda: sum(balances(room))):
+        assert_eq(room.move("retry", "a", "b", 3), 5)
+    assert_eq(balances(room), (0, 5, 3))
+    with assert_unchanged(lambda: balances(room)):
+        assert_eq(room.move("retry", "a", "b", 3), 5)

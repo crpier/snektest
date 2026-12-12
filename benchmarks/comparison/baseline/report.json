@@ -1,0 +1,2598 @@
+{
+  "schema_version": 1,
+  "complete": true,
+  "overall": {
+    "planned_pairs": 18,
+    "complete_pairs": 18,
+    "frameworks": {
+      "snektest": {
+        "oracles": {
+          "caught": 58,
+          "possible": 72
+        },
+        "recovery": {
+          "caught": 6,
+          "possible": 6
+        },
+        "all_faults": {
+          "caught": 64,
+          "possible": 78
+        },
+        "full_sweeps": 10,
+        "runtime": {
+          "scored": 18
+        },
+        "strict_ty": {
+          "pass": 18
+        },
+        "audit": {
+          "pass": 9,
+          "not_applicable": 9
+        },
+        "case_counts": {
+          "n": 18,
+          "total": 218,
+          "median": 6.5
+        },
+        "usable_suites": 18,
+        "usable_oracles": 58,
+        "usable_recovery": 6
+      },
+      "pytest": {
+        "oracles": {
+          "caught": 57,
+          "possible": 72
+        },
+        "recovery": {
+          "caught": 6,
+          "possible": 6
+        },
+        "all_faults": {
+          "caught": 63,
+          "possible": 78
+        },
+        "full_sweeps": 8,
+        "runtime": {
+          "scored": 18
+        },
+        "strict_ty": {
+          "pass": 18
+        },
+        "audit": {
+          "pass": 9,
+          "not_applicable": 9
+        },
+        "case_counts": {
+          "n": 18,
+          "total": 217,
+          "median": 7.5
+        },
+        "usable_suites": 18,
+        "usable_oracles": 57,
+        "usable_recovery": 6
+      }
+    },
+    "paired": {
+      "oracles": {
+        "pairs": 18,
+        "wins": 3,
+        "losses": 2,
+        "ties": 13
+      },
+      "recovery": {
+        "pairs": 3,
+        "wins": 0,
+        "losses": 0,
+        "ties": 3
+      },
+      "all_faults": {
+        "pairs": 18,
+        "wins": 3,
+        "losses": 2,
+        "ties": 13
+      }
+    },
+    "both_usable_paired": {
+      "oracles": {
+        "pairs": 18,
+        "wins": 3,
+        "losses": 2,
+        "ties": 13
+      },
+      "recovery": {
+        "pairs": 3,
+        "wins": 0,
+        "losses": 0,
+        "ties": 3
+      },
+      "all_faults": {
+        "pairs": 18,
+        "wins": 3,
+        "losses": 2,
+        "ties": 13
+      }
+    }
+  },
+  "scenarios": {
+    "auth": {
+      "planned_pairs": 3,
+      "complete_pairs": 3,
+      "frameworks": {
+        "snektest": {
+          "oracles": {
+            "caught": 3,
+            "possible": 3
+          },
+          "recovery": {
+            "caught": 0,
+            "possible": 0
+          },
+          "all_faults": {
+            "caught": 3,
+            "possible": 3
+          },
+          "full_sweeps": 3,
+          "runtime": {
+            "scored": 3
+          },
+          "strict_ty": {
+            "pass": 3
+          },
+          "audit": {
+            "pass": 3
+          },
+          "case_counts": {
+            "n": 3,
+            "total": 108,
+            "median": 36
+          },
+          "usable_suites": 3,
+          "usable_oracles": 3,
+          "usable_recovery": 0
+        },
+        "pytest": {
+          "oracles": {
+            "caught": 3,
+            "possible": 3
+          },
+          "recovery": {
+            "caught": 0,
+            "possible": 0
+          },
+          "all_faults": {
+            "caught": 3,
+            "possible": 3
+          },
+          "full_sweeps": 3,
+          "runtime": {
+            "scored": 3
+          },
+          "strict_ty": {
+            "pass": 3
+          },
+          "audit": {
+            "pass": 3
+          },
+          "case_counts": {
+            "n": 3,
+            "total": 108,
+            "median": 36
+          },
+          "usable_suites": 3,
+          "usable_oracles": 3,
+          "usable_recovery": 0
+        }
+      },
+      "paired": {
+        "oracles": {
+          "pairs": 3,
+          "wins": 0,
+          "losses": 0,
+          "ties": 3
+        },
+        "recovery": {
+          "pairs": 0,
+          "wins": 0,
+          "losses": 0,
+          "ties": 0
+        },
+        "all_faults": {
+          "pairs": 3,
+          "wins": 0,
+          "losses": 0,
+          "ties": 3
+        }
+      },
+      "both_usable_paired": {
+        "oracles": {
+          "pairs": 3,
+          "wins": 0,
+          "losses": 0,
+          "ties": 3
+        },
+        "recovery": {
+          "pairs": 0,
+          "wins": 0,
+          "losses": 0,
+          "ties": 0
+        },
+        "all_faults": {
+          "pairs": 3,
+          "wins": 0,
+          "losses": 0,
+          "ties": 3
+        }
+      }
+    },
+    "repo": {
+      "planned_pairs": 3,
+      "complete_pairs": 3,
+      "frameworks": {
+        "snektest": {
+          "oracles": {
+            "caught": 14,
+            "possible": 15
+          },
+          "recovery": {
+            "caught": 6,
+            "possible": 6
+          },
+          "all_faults": {
+            "caught": 20,
+            "possible": 21
+          },
+          "full_sweeps": 2,
+          "runtime": {
+            "scored": 3
+          },
+          "strict_ty": {
+            "pass": 3
+          },
+          "audit": {
+            "pass": 3
+          },
+          "case_counts": {
+            "n": 3,
+            "total": 17,
+            "median": 6
+          },
+          "usable_suites": 3,
+          "usable_oracles": 14,
+          "usable_recovery": 6
+        },
+        "pytest": {
+          "oracles": {
+            "caught": 13,
+            "possible": 15
+          },
+          "recovery": {
+            "caught": 6,
+            "possible": 6
+          },
+          "all_faults": {
+            "caught": 19,
+            "possible": 21
+          },
+          "full_sweeps": 1,
+          "runtime": {
+            "scored": 3
+          },
+          "strict_ty": {
+            "pass": 3
+          },
+          "audit": {
+            "pass": 3
+          },
+          "case_counts": {
+            "n": 3,
+            "total": 19,
+            "median": 7
+          },
+          "usable_suites": 3,
+          "usable_oracles": 13,
+          "usable_recovery": 6
+        }
+      },
+      "paired": {
+        "oracles": {
+          "pairs": 3,
+          "wins": 2,
+          "losses": 1,
+          "ties": 0
+        },
+        "recovery": {
+          "pairs": 3,
+          "wins": 0,
+          "losses": 0,
+          "ties": 3
+        },
+        "all_faults": {
+          "pairs": 3,
+          "wins": 2,
+          "losses": 1,
+          "ties": 0
+        }
+      },
+      "both_usable_paired": {
+        "oracles": {
+          "pairs": 3,
+          "wins": 2,
+          "losses": 1,
+          "ties": 0
+        },
+        "recovery": {
+          "pairs": 3,
+          "wins": 0,
+          "losses": 0,
+          "ties": 3
+        },
+        "all_faults": {
+          "pairs": 3,
+          "wins": 2,
+          "losses": 1,
+          "ties": 0
+        }
+      }
+    },
+    "pool": {
+      "planned_pairs": 3,
+      "complete_pairs": 3,
+      "frameworks": {
+        "snektest": {
+          "oracles": {
+            "caught": 3,
+            "possible": 12
+          },
+          "recovery": {
+            "caught": 0,
+            "possible": 0
+          },
+          "all_faults": {
+            "caught": 3,
+            "possible": 12
+          },
+          "full_sweeps": 0,
+          "runtime": {
+            "scored": 3
+          },
+          "strict_ty": {
+            "pass": 3
+          },
+          "audit": {
+            "pass": 3
+          },
+          "case_counts": {
+            "n": 3,
+            "total": 9,
+            "median": 3
+          },
+          "usable_suites": 3,
+          "usable_oracles": 3,
+          "usable_recovery": 0
+        },
+        "pytest": {
+          "oracles": {
+            "caught": 4,
+            "possible": 12
+          },
+          "recovery": {
+            "caught": 0,
+            "possible": 0
+          },
+          "all_faults": {
+            "caught": 4,
+            "possible": 12
+          },
+          "full_sweeps": 0,
+          "runtime": {
+            "scored": 3
+          },
+          "strict_ty": {
+            "pass": 3
+          },
+          "audit": {
+            "pass": 3
+          },
+          "case_counts": {
+            "n": 3,
+            "total": 9,
+            "median": 3
+          },
+          "usable_suites": 3,
+          "usable_oracles": 4,
+          "usable_recovery": 0
+        }
+      },
+      "paired": {
+        "oracles": {
+          "pairs": 3,
+          "wins": 0,
+          "losses": 1,
+          "ties": 2
+        },
+        "recovery": {
+          "pairs": 0,
+          "wins": 0,
+          "losses": 0,
+          "ties": 0
+        },
+        "all_faults": {
+          "pairs": 3,
+          "wins": 0,
+          "losses": 1,
+          "ties": 2
+        }
+      },
+      "both_usable_paired": {
+        "oracles": {
+          "pairs": 3,
+          "wins": 0,
+          "losses": 1,
+          "ties": 2
+        },
+        "recovery": {
+          "pairs": 0,
+          "wins": 0,
+          "losses": 0,
+          "ties": 0
+        },
+        "all_faults": {
+          "pairs": 3,
+          "wins": 0,
+          "losses": 1,
+          "ties": 2
+        }
+      }
+    },
+    "stockroom": {
+      "planned_pairs": 3,
+      "complete_pairs": 3,
+      "frameworks": {
+        "snektest": {
+          "oracles": {
+            "caught": 15,
+            "possible": 15
+          },
+          "recovery": {
+            "caught": 0,
+            "possible": 0
+          },
+          "all_faults": {
+            "caught": 15,
+            "possible": 15
+          },
+          "full_sweeps": 3,
+          "runtime": {
+            "scored": 3
+          },
+          "strict_ty": {
+            "pass": 3
+          },
+          "audit": {
+            "not_applicable": 3
+          },
+          "case_counts": {
+            "n": 3,
+            "total": 42,
+            "median": 12
+          },
+          "usable_suites": 3,
+          "usable_oracles": 15,
+          "usable_recovery": 0
+        },
+        "pytest": {
+          "oracles": {
+            "caught": 15,
+            "possible": 15
+          },
+          "recovery": {
+            "caught": 0,
+            "possible": 0
+          },
+          "all_faults": {
+            "caught": 15,
+            "possible": 15
+          },
+          "full_sweeps": 3,
+          "runtime": {
+            "scored": 3
+          },
+          "strict_ty": {
+            "pass": 3
+          },
+          "audit": {
+            "not_applicable": 3
+          },
+          "case_counts": {
+            "n": 3,
+            "total": 39,
+            "median": 13
+          },
+          "usable_suites": 3,
+          "usable_oracles": 15,
+          "usable_recovery": 0
+        }
+      },
+      "paired": {
+        "oracles": {
+          "pairs": 3,
+          "wins": 0,
+          "losses": 0,
+          "ties": 3
+        },
+        "recovery": {
+          "pairs": 0,
+          "wins": 0,
+          "losses": 0,
+          "ties": 0
+        },
+        "all_faults": {
+          "pairs": 3,
+          "wins": 0,
+          "losses": 0,
+          "ties": 3
+        }
+      },
+      "both_usable_paired": {
+        "oracles": {
+          "pairs": 3,
+          "wins": 0,
+          "losses": 0,
+          "ties": 3
+        },
+        "recovery": {
+          "pairs": 0,
+          "wins": 0,
+          "losses": 0,
+          "ties": 0
+        },
+        "all_faults": {
+          "pairs": 3,
+          "wins": 0,
+          "losses": 0,
+          "ties": 3
+        }
+      }
+    },
+    "lanes": {
+      "planned_pairs": 3,
+      "complete_pairs": 3,
+      "frameworks": {
+        "snektest": {
+          "oracles": {
+            "caught": 14,
+            "possible": 15
+          },
+          "recovery": {
+            "caught": 0,
+            "possible": 0
+          },
+          "all_faults": {
+            "caught": 14,
+            "possible": 15
+          },
+          "full_sweeps": 2,
+          "runtime": {
+            "scored": 3
+          },
+          "strict_ty": {
+            "pass": 3
+          },
+          "audit": {
+            "not_applicable": 3
+          },
+          "case_counts": {
+            "n": 3,
+            "total": 21,
+            "median": 6
+          },
+          "usable_suites": 3,
+          "usable_oracles": 14,
+          "usable_recovery": 0
+        },
+        "pytest": {
+          "oracles": {
+            "caught": 13,
+            "possible": 15
+          },
+          "recovery": {
+            "caught": 0,
+            "possible": 0
+          },
+          "all_faults": {
+            "caught": 13,
+            "possible": 15
+          },
+          "full_sweeps": 1,
+          "runtime": {
+            "scored": 3
+          },
+          "strict_ty": {
+            "pass": 3
+          },
+          "audit": {
+            "not_applicable": 3
+          },
+          "case_counts": {
+            "n": 3,
+            "total": 22,
+            "median": 8
+          },
+          "usable_suites": 3,
+          "usable_oracles": 13,
+          "usable_recovery": 0
+        }
+      },
+      "paired": {
+        "oracles": {
+          "pairs": 3,
+          "wins": 1,
+          "losses": 0,
+          "ties": 2
+        },
+        "recovery": {
+          "pairs": 0,
+          "wins": 0,
+          "losses": 0,
+          "ties": 0
+        },
+        "all_faults": {
+          "pairs": 3,
+          "wins": 1,
+          "losses": 0,
+          "ties": 2
+        }
+      },
+      "both_usable_paired": {
+        "oracles": {
+          "pairs": 3,
+          "wins": 1,
+          "losses": 0,
+          "ties": 2
+        },
+        "recovery": {
+          "pairs": 0,
+          "wins": 0,
+          "losses": 0,
+          "ties": 0
+        },
+        "all_faults": {
+          "pairs": 3,
+          "wins": 1,
+          "losses": 0,
+          "ties": 2
+        }
+      }
+    },
+    "updates": {
+      "planned_pairs": 3,
+      "complete_pairs": 3,
+      "frameworks": {
+        "snektest": {
+          "oracles": {
+            "caught": 9,
+            "possible": 12
+          },
+          "recovery": {
+            "caught": 0,
+            "possible": 0
+          },
+          "all_faults": {
+            "caught": 9,
+            "possible": 12
+          },
+          "full_sweeps": 0,
+          "runtime": {
+            "scored": 3
+          },
+          "strict_ty": {
+            "pass": 3
+          },
+          "audit": {
+            "not_applicable": 3
+          },
+          "case_counts": {
+            "n": 3,
+            "total": 21,
+            "median": 7
+          },
+          "usable_suites": 3,
+          "usable_oracles": 9,
+          "usable_recovery": 0
+        },
+        "pytest": {
+          "oracles": {
+            "caught": 9,
+            "possible": 12
+          },
+          "recovery": {
+            "caught": 0,
+            "possible": 0
+          },
+          "all_faults": {
+            "caught": 9,
+            "possible": 12
+          },
+          "full_sweeps": 0,
+          "runtime": {
+            "scored": 3
+          },
+          "strict_ty": {
+            "pass": 3
+          },
+          "audit": {
+            "not_applicable": 3
+          },
+          "case_counts": {
+            "n": 3,
+            "total": 20,
+            "median": 7
+          },
+          "usable_suites": 3,
+          "usable_oracles": 9,
+          "usable_recovery": 0
+        }
+      },
+      "paired": {
+        "oracles": {
+          "pairs": 3,
+          "wins": 0,
+          "losses": 0,
+          "ties": 3
+        },
+        "recovery": {
+          "pairs": 0,
+          "wins": 0,
+          "losses": 0,
+          "ties": 0
+        },
+        "all_faults": {
+          "pairs": 3,
+          "wins": 0,
+          "losses": 0,
+          "ties": 3
+        }
+      },
+      "both_usable_paired": {
+        "oracles": {
+          "pairs": 3,
+          "wins": 0,
+          "losses": 0,
+          "ties": 3
+        },
+        "recovery": {
+          "pairs": 0,
+          "wins": 0,
+          "losses": 0,
+          "ties": 0
+        },
+        "all_faults": {
+          "pairs": 3,
+          "wins": 0,
+          "losses": 0,
+          "ties": 3
+        }
+      }
+    }
+  },
+  "incomplete_pairs": [],
+  "checks": {
+    "snektest": {
+      "completed": 27,
+      "incomplete_or_malformed": 0,
+      "failed": 1,
+      "type_failures": 1,
+      "runtime_failures": 0,
+      "first_pass": 17,
+      "first_fail": 1,
+      "second_completed": 9,
+      "voluntary_seconds": 8,
+      "repairs": 1,
+      "final_checked_pass": 18,
+      "final_checked_fail": 0
+    },
+    "pytest": {
+      "completed": 24,
+      "incomplete_or_malformed": 0,
+      "failed": 0,
+      "type_failures": 0,
+      "runtime_failures": 0,
+      "first_pass": 18,
+      "first_fail": 0,
+      "second_completed": 6,
+      "voluntary_seconds": 6,
+      "repairs": 0,
+      "final_checked_pass": 18,
+      "final_checked_fail": 0
+    }
+  },
+  "usage": {
+    "elapsed_seconds": {
+      "frameworks": {
+        "snektest": {
+          "n": 18,
+          "total": 1023.077,
+          "median": 57.678,
+          "planned": 18
+        },
+        "pytest": {
+          "n": 18,
+          "total": 908.677,
+          "median": 44.564499999999995,
+          "planned": 18
+        }
+      },
+      "snektest_minus_pytest": {
+        "n": 18,
+        "total": 114.4,
+        "median": 1.2995000000000019,
+        "min": -15.326,
+        "max": 70.97800000000001,
+        "higher": 10,
+        "lower": 8,
+        "ties": 0
+      }
+    },
+    "assistant_calls": {
+      "frameworks": {
+        "snektest": {
+          "n": 18,
+          "total": 90,
+          "median": 5.0,
+          "planned": 18
+        },
+        "pytest": {
+          "n": 18,
+          "total": 85,
+          "median": 4.0,
+          "planned": 18
+        }
+      },
+      "snektest_minus_pytest": {
+        "n": 18,
+        "total": 5,
+        "median": 0.0,
+        "min": -2,
+        "max": 2,
+        "higher": 5,
+        "lower": 3,
+        "ties": 10
+      }
+    },
+    "tool_calls": {
+      "frameworks": {
+        "snektest": {
+          "n": 18,
+          "total": 72,
+          "median": 4.0,
+          "planned": 18
+        },
+        "pytest": {
+          "n": 18,
+          "total": 67,
+          "median": 3.0,
+          "planned": 18
+        }
+      },
+      "snektest_minus_pytest": {
+        "n": 18,
+        "total": 5,
+        "median": 0.0,
+        "min": -2,
+        "max": 2,
+        "higher": 5,
+        "lower": 3,
+        "ties": 10
+      }
+    },
+    "provider_errors": {
+      "frameworks": {
+        "snektest": {
+          "n": 18,
+          "total": 0,
+          "median": 0.0,
+          "planned": 18
+        },
+        "pytest": {
+          "n": 18,
+          "total": 0,
+          "median": 0.0,
+          "planned": 18
+        }
+      },
+      "snektest_minus_pytest": {
+        "n": 18,
+        "total": 0,
+        "median": 0.0,
+        "min": 0,
+        "max": 0,
+        "higher": 0,
+        "lower": 0,
+        "ties": 18
+      }
+    },
+    "aborted_calls": {
+      "frameworks": {
+        "snektest": {
+          "n": 18,
+          "total": 0,
+          "median": 0.0,
+          "planned": 18
+        },
+        "pytest": {
+          "n": 18,
+          "total": 0,
+          "median": 0.0,
+          "planned": 18
+        }
+      },
+      "snektest_minus_pytest": {
+        "n": 18,
+        "total": 0,
+        "median": 0.0,
+        "min": 0,
+        "max": 0,
+        "higher": 0,
+        "lower": 0,
+        "ties": 18
+      }
+    },
+    "fresh_input_tokens": {
+      "frameworks": {
+        "snektest": {
+          "n": 18,
+          "total": 413997,
+          "median": 23567.0,
+          "planned": 18
+        },
+        "pytest": {
+          "n": 18,
+          "total": 325127,
+          "median": 22645.5,
+          "planned": 18
+        }
+      },
+      "snektest_minus_pytest": {
+        "n": 18,
+        "total": 88870,
+        "median": 1416.5,
+        "min": -25320,
+        "max": 23799,
+        "higher": 12,
+        "lower": 6,
+        "ties": 0
+      }
+    },
+    "cache_read_tokens": {
+      "frameworks": {
+        "snektest": {
+          "n": 18,
+          "total": 1638912,
+          "median": 87808.0,
+          "planned": 18
+        },
+        "pytest": {
+          "n": 18,
+          "total": 1599232,
+          "median": 83200.0,
+          "planned": 18
+        }
+      },
+      "snektest_minus_pytest": {
+        "n": 18,
+        "total": 39680,
+        "median": 256.0,
+        "min": -72704,
+        "max": 64768,
+        "higher": 9,
+        "lower": 9,
+        "ties": 0
+      }
+    },
+    "cache_write_tokens": {
+      "frameworks": {
+        "snektest": {
+          "n": 18,
+          "total": 0,
+          "median": 0.0,
+          "planned": 18
+        },
+        "pytest": {
+          "n": 18,
+          "total": 0,
+          "median": 0.0,
+          "planned": 18
+        }
+      },
+      "snektest_minus_pytest": {
+        "n": 18,
+        "total": 0,
+        "median": 0.0,
+        "min": 0,
+        "max": 0,
+        "higher": 0,
+        "lower": 0,
+        "ties": 18
+      }
+    },
+    "output_tokens": {
+      "frameworks": {
+        "snektest": {
+          "n": 18,
+          "total": 38115,
+          "median": 1928.5,
+          "planned": 18
+        },
+        "pytest": {
+          "n": 18,
+          "total": 36163,
+          "median": 1714.5,
+          "planned": 18
+        }
+      },
+      "snektest_minus_pytest": {
+        "n": 18,
+        "total": 1952,
+        "median": 95.0,
+        "min": -647,
+        "max": 783,
+        "higher": 12,
+        "lower": 5,
+        "ties": 1
+      }
+    },
+    "reasoning_tokens": {
+      "frameworks": {
+        "snektest": {
+          "n": 18,
+          "total": 10793,
+          "median": 468.0,
+          "planned": 18
+        },
+        "pytest": {
+          "n": 18,
+          "total": 10615,
+          "median": 391.5,
+          "planned": 18
+        }
+      },
+      "snektest_minus_pytest": {
+        "n": 18,
+        "total": 178,
+        "median": 8.0,
+        "min": -582,
+        "max": 475,
+        "higher": 10,
+        "lower": 8,
+        "ties": 0
+      }
+    },
+    "total_tokens": {
+      "frameworks": {
+        "snektest": {
+          "n": 18,
+          "total": 2091024,
+          "median": 115257.0,
+          "planned": 18
+        },
+        "pytest": {
+          "n": 18,
+          "total": 1960522,
+          "median": 90413.0,
+          "planned": 18
+        }
+      },
+      "snektest_minus_pytest": {
+        "n": 18,
+        "total": 130502,
+        "median": 1104.0,
+        "min": -49014,
+        "max": 51895,
+        "higher": 12,
+        "lower": 6,
+        "ties": 0
+      }
+    },
+    "estimated_cost_usd": {
+      "frameworks": {
+        "snektest": {
+          "n": 18,
+          "total": 1.3730352,
+          "median": 0.0733184,
+          "planned": 18
+        },
+        "pytest": {
+          "n": 18,
+          "total": 1.1718072,
+          "median": 0.0664362,
+          "planned": 18
+        }
+      },
+      "snektest_minus_pytest": {
+        "n": 18,
+        "total": 0.20122800000000002,
+        "median": 0.0069088,
+        "min": -0.04680319999999999,
+        "max": 0.04817999999999999,
+        "higher": 13,
+        "lower": 5,
+        "ties": 0
+      }
+    }
+  },
+  "jobs": [
+    {
+      "id": "job00",
+      "task": "stockroom",
+      "framework": "pytest",
+      "rep": 1,
+      "outcome": {
+        "status": "scored",
+        "oracles": 5,
+        "recovery": 0,
+        "strict_ty": "pass",
+        "audit": "not_applicable",
+        "cases": 13,
+        "usable": true
+      },
+      "checks": [
+        {
+          "attempt": 1,
+          "status": "pass",
+          "type_exit_code": 0,
+          "runtime_exit_code": 0,
+          "matches_submission": true
+        }
+      ],
+      "usage": {
+        "elapsed_seconds": 38.319,
+        "assistant_calls": 4,
+        "tool_calls": 3,
+        "provider_errors": 0,
+        "aborted_calls": 0,
+        "fresh_input_tokens": 23660,
+        "cache_read_tokens": 65024,
+        "cache_write_tokens": 0,
+        "output_tokens": 1633,
+        "reasoning_tokens": 364,
+        "total_tokens": 90317,
+        "estimated_cost_usd": 0.0701524
+      }
+    },
+    {
+      "id": "job01",
+      "task": "stockroom",
+      "framework": "snektest",
+      "rep": 1,
+      "outcome": {
+        "status": "scored",
+        "oracles": 5,
+        "recovery": 0,
+        "strict_ty": "pass",
+        "audit": "not_applicable",
+        "cases": 18,
+        "usable": true
+      },
+      "checks": [
+        {
+          "attempt": 1,
+          "status": "pass",
+          "type_exit_code": 0,
+          "runtime_exit_code": 0,
+          "matches_submission": true
+        }
+      ],
+      "usage": {
+        "elapsed_seconds": 49.792,
+        "assistant_calls": 4,
+        "tool_calls": 3,
+        "provider_errors": 0,
+        "aborted_calls": 0,
+        "fresh_input_tokens": 22516,
+        "cache_read_tokens": 67840,
+        "cache_write_tokens": 0,
+        "output_tokens": 2221,
+        "reasoning_tokens": 412,
+        "total_tokens": 92577,
+        "estimated_cost_usd": 0.074026
+      }
+    },
+    {
+      "id": "job02",
+      "task": "lanes",
+      "framework": "snektest",
+      "rep": 1,
+      "outcome": {
+        "status": "scored",
+        "oracles": 4,
+        "recovery": 0,
+        "strict_ty": "pass",
+        "audit": "not_applicable",
+        "cases": 6,
+        "usable": true
+      },
+      "checks": [
+        {
+          "attempt": 1,
+          "status": "pass",
+          "type_exit_code": 0,
+          "runtime_exit_code": 0,
+          "matches_submission": false
+        },
+        {
+          "attempt": 2,
+          "status": "pass",
+          "type_exit_code": 0,
+          "runtime_exit_code": 0,
+          "matches_submission": true
+        }
+      ],
+      "usage": {
+        "elapsed_seconds": 88.106,
+        "assistant_calls": 6,
+        "tool_calls": 5,
+        "provider_errors": 0,
+        "aborted_calls": 0,
+        "fresh_input_tokens": 23325,
+        "cache_read_tokens": 120832,
+        "cache_write_tokens": 0,
+        "output_tokens": 3905,
+        "reasoning_tokens": 1415,
+        "total_tokens": 148062,
+        "estimated_cost_usd": 0.0977832
+      }
+    },
+    {
+      "id": "job03",
+      "task": "lanes",
+      "framework": "pytest",
+      "rep": 1,
+      "outcome": {
+        "status": "scored",
+        "oracles": 4,
+        "recovery": 0,
+        "strict_ty": "pass",
+        "audit": "not_applicable",
+        "cases": 8,
+        "usable": true
+      },
+      "checks": [
+        {
+          "attempt": 1,
+          "status": "pass",
+          "type_exit_code": 0,
+          "runtime_exit_code": 0,
+          "matches_submission": true
+        }
+      ],
+      "usage": {
+        "elapsed_seconds": 83.182,
+        "assistant_calls": 4,
+        "tool_calls": 3,
+        "provider_errors": 0,
+        "aborted_calls": 0,
+        "fresh_input_tokens": 22408,
+        "cache_read_tokens": 70144,
+        "cache_write_tokens": 0,
+        "output_tokens": 3615,
+        "reasoning_tokens": 1260,
+        "total_tokens": 96167,
+        "estimated_cost_usd": 0.0879804
+      }
+    },
+    {
+      "id": "job04",
+      "task": "auth",
+      "framework": "pytest",
+      "rep": 1,
+      "outcome": {
+        "status": "scored",
+        "oracles": 1,
+        "recovery": 0,
+        "strict_ty": "pass",
+        "audit": "pass",
+        "cases": 36,
+        "usable": true
+      },
+      "checks": [
+        {
+          "attempt": 1,
+          "status": "pass",
+          "type_exit_code": 0,
+          "runtime_exit_code": 0,
+          "matches_submission": true
+        }
+      ],
+      "usage": {
+        "elapsed_seconds": 24.255,
+        "assistant_calls": 4,
+        "tool_calls": 3,
+        "provider_errors": 0,
+        "aborted_calls": 0,
+        "fresh_input_tokens": 21998,
+        "cache_read_tokens": 64256,
+        "cache_write_tokens": 0,
+        "output_tokens": 650,
+        "reasoning_tokens": 55,
+        "total_tokens": 86904,
+        "estimated_cost_usd": 0.0569216
+      }
+    },
+    {
+      "id": "job05",
+      "task": "auth",
+      "framework": "snektest",
+      "rep": 1,
+      "outcome": {
+        "status": "scored",
+        "oracles": 1,
+        "recovery": 0,
+        "strict_ty": "pass",
+        "audit": "pass",
+        "cases": 36,
+        "usable": true
+      },
+      "checks": [
+        {
+          "attempt": 1,
+          "status": "pass",
+          "type_exit_code": 0,
+          "runtime_exit_code": 0,
+          "matches_submission": true
+        }
+      ],
+      "usage": {
+        "elapsed_seconds": 21.446,
+        "assistant_calls": 4,
+        "tool_calls": 3,
+        "provider_errors": 0,
+        "aborted_calls": 0,
+        "fresh_input_tokens": 23531,
+        "cache_read_tokens": 63744,
+        "cache_write_tokens": 0,
+        "output_tokens": 750,
+        "reasoning_tokens": 67,
+        "total_tokens": 88025,
+        "estimated_cost_usd": 0.0609364
+      }
+    },
+    {
+      "id": "job06",
+      "task": "updates",
+      "framework": "snektest",
+      "rep": 1,
+      "outcome": {
+        "status": "scored",
+        "oracles": 3,
+        "recovery": 0,
+        "strict_ty": "pass",
+        "audit": "not_applicable",
+        "cases": 7,
+        "usable": true
+      },
+      "checks": [
+        {
+          "attempt": 1,
+          "status": "pass",
+          "type_exit_code": 0,
+          "runtime_exit_code": 0,
+          "matches_submission": false
+        },
+        {
+          "attempt": 2,
+          "status": "pass",
+          "type_exit_code": 0,
+          "runtime_exit_code": 0,
+          "matches_submission": true
+        }
+      ],
+      "usage": {
+        "elapsed_seconds": 65.253,
+        "assistant_calls": 6,
+        "tool_calls": 5,
+        "provider_errors": 0,
+        "aborted_calls": 0,
+        "fresh_input_tokens": 3055,
+        "cache_read_tokens": 136448,
+        "cache_write_tokens": 0,
+        "output_tokens": 2793,
+        "reasoning_tokens": 654,
+        "total_tokens": 142296,
+        "estimated_cost_usd": 0.0476848
+      }
+    },
+    {
+      "id": "job07",
+      "task": "updates",
+      "framework": "pytest",
+      "rep": 1,
+      "outcome": {
+        "status": "scored",
+        "oracles": 3,
+        "recovery": 0,
+        "strict_ty": "pass",
+        "audit": "not_applicable",
+        "cases": 5,
+        "usable": true
+      },
+      "checks": [
+        {
+          "attempt": 1,
+          "status": "pass",
+          "type_exit_code": 0,
+          "runtime_exit_code": 0,
+          "matches_submission": false
+        },
+        {
+          "attempt": 2,
+          "status": "pass",
+          "type_exit_code": 0,
+          "runtime_exit_code": 0,
+          "matches_submission": true
+        }
+      ],
+      "usage": {
+        "elapsed_seconds": 64.318,
+        "assistant_calls": 6,
+        "tool_calls": 5,
+        "provider_errors": 0,
+        "aborted_calls": 0,
+        "fresh_input_tokens": 28375,
+        "cache_read_tokens": 110080,
+        "cache_write_tokens": 0,
+        "output_tokens": 2673,
+        "reasoning_tokens": 822,
+        "total_tokens": 141128,
+        "estimated_cost_usd": 0.09448799999999999
+      }
+    },
+    {
+      "id": "job08",
+      "task": "repo",
+      "framework": "snektest",
+      "rep": 1,
+      "outcome": {
+        "status": "scored",
+        "oracles": 5,
+        "recovery": 2,
+        "strict_ty": "pass",
+        "audit": "pass",
+        "cases": 5,
+        "usable": true
+      },
+      "checks": [
+        {
+          "attempt": 1,
+          "status": "pass",
+          "type_exit_code": 0,
+          "runtime_exit_code": 0,
+          "matches_submission": false
+        },
+        {
+          "attempt": 2,
+          "status": "pass",
+          "type_exit_code": 0,
+          "runtime_exit_code": 0,
+          "matches_submission": true
+        }
+      ],
+      "usage": {
+        "elapsed_seconds": 37.409,
+        "assistant_calls": 6,
+        "tool_calls": 5,
+        "provider_errors": 0,
+        "aborted_calls": 0,
+        "fresh_input_tokens": 26411,
+        "cache_read_tokens": 107776,
+        "cache_write_tokens": 0,
+        "output_tokens": 1419,
+        "reasoning_tokens": 203,
+        "total_tokens": 135606,
+        "estimated_cost_usd": 0.0777896
+      }
+    },
+    {
+      "id": "job09",
+      "task": "repo",
+      "framework": "pytest",
+      "rep": 1,
+      "outcome": {
+        "status": "scored",
+        "oracles": 4,
+        "recovery": 2,
+        "strict_ty": "pass",
+        "audit": "pass",
+        "cases": 5,
+        "usable": true
+      },
+      "checks": [
+        {
+          "attempt": 1,
+          "status": "pass",
+          "type_exit_code": 0,
+          "runtime_exit_code": 0,
+          "matches_submission": true
+        }
+      ],
+      "usage": {
+        "elapsed_seconds": 28.066,
+        "assistant_calls": 4,
+        "tool_calls": 3,
+        "provider_errors": 0,
+        "aborted_calls": 0,
+        "fresh_input_tokens": 23304,
+        "cache_read_tokens": 64512,
+        "cache_write_tokens": 0,
+        "output_tokens": 1077,
+        "reasoning_tokens": 199,
+        "total_tokens": 88893,
+        "estimated_cost_usd": 0.0638292
+      }
+    },
+    {
+      "id": "job10",
+      "task": "pool",
+      "framework": "snektest",
+      "rep": 1,
+      "outcome": {
+        "status": "scored",
+        "oracles": 1,
+        "recovery": 0,
+        "strict_ty": "pass",
+        "audit": "pass",
+        "cases": 3,
+        "usable": true
+      },
+      "checks": [
+        {
+          "attempt": 1,
+          "status": "pass",
+          "type_exit_code": 0,
+          "runtime_exit_code": 0,
+          "matches_submission": true
+        }
+      ],
+      "usage": {
+        "elapsed_seconds": 41.58,
+        "assistant_calls": 4,
+        "tool_calls": 3,
+        "provider_errors": 0,
+        "aborted_calls": 0,
+        "fresh_input_tokens": 23606,
+        "cache_read_tokens": 64768,
+        "cache_write_tokens": 0,
+        "output_tokens": 1429,
+        "reasoning_tokens": 524,
+        "total_tokens": 89803,
+        "estimated_cost_usd": 0.0679788
+      }
+    },
+    {
+      "id": "job11",
+      "task": "pool",
+      "framework": "pytest",
+      "rep": 1,
+      "outcome": {
+        "status": "scored",
+        "oracles": 2,
+        "recovery": 0,
+        "strict_ty": "pass",
+        "audit": "pass",
+        "cases": 3,
+        "usable": true
+      },
+      "checks": [
+        {
+          "attempt": 1,
+          "status": "pass",
+          "type_exit_code": 0,
+          "runtime_exit_code": 0,
+          "matches_submission": true
+        }
+      ],
+      "usage": {
+        "elapsed_seconds": 56.906,
+        "assistant_calls": 4,
+        "tool_calls": 3,
+        "provider_errors": 0,
+        "aborted_calls": 0,
+        "fresh_input_tokens": 24338,
+        "cache_read_tokens": 65280,
+        "cache_write_tokens": 0,
+        "output_tokens": 2076,
+        "reasoning_tokens": 1106,
+        "total_tokens": 91694,
+        "estimated_cost_usd": 0.075964
+      }
+    },
+    {
+      "id": "job12",
+      "task": "auth",
+      "framework": "snektest",
+      "rep": 2,
+      "outcome": {
+        "status": "scored",
+        "oracles": 1,
+        "recovery": 0,
+        "strict_ty": "pass",
+        "audit": "pass",
+        "cases": 36,
+        "usable": true
+      },
+      "checks": [
+        {
+          "attempt": 1,
+          "status": "pass",
+          "type_exit_code": 0,
+          "runtime_exit_code": 0,
+          "matches_submission": true
+        }
+      ],
+      "usage": {
+        "elapsed_seconds": 90.683,
+        "assistant_calls": 4,
+        "tool_calls": 3,
+        "provider_errors": 0,
+        "aborted_calls": 0,
+        "fresh_input_tokens": 24183,
+        "cache_read_tokens": 62976,
+        "cache_write_tokens": 0,
+        "output_tokens": 692,
+        "reasoning_tokens": 44,
+        "total_tokens": 87851,
+        "estimated_cost_usd": 0.0615836
+      }
+    },
+    {
+      "id": "job13",
+      "task": "auth",
+      "framework": "pytest",
+      "rep": 2,
+      "outcome": {
+        "status": "scored",
+        "oracles": 1,
+        "recovery": 0,
+        "strict_ty": "pass",
+        "audit": "pass",
+        "cases": 36,
+        "usable": true
+      },
+      "checks": [
+        {
+          "attempt": 1,
+          "status": "pass",
+          "type_exit_code": 0,
+          "runtime_exit_code": 0,
+          "matches_submission": true
+        }
+      ],
+      "usage": {
+        "elapsed_seconds": 19.705,
+        "assistant_calls": 4,
+        "tool_calls": 3,
+        "provider_errors": 0,
+        "aborted_calls": 0,
+        "fresh_input_tokens": 22883,
+        "cache_read_tokens": 63488,
+        "cache_write_tokens": 0,
+        "output_tokens": 692,
+        "reasoning_tokens": 73,
+        "total_tokens": 87063,
+        "estimated_cost_usd": 0.0590348
+      }
+    },
+    {
+      "id": "job14",
+      "task": "updates",
+      "framework": "snektest",
+      "rep": 2,
+      "outcome": {
+        "status": "scored",
+        "oracles": 3,
+        "recovery": 0,
+        "strict_ty": "pass",
+        "audit": "not_applicable",
+        "cases": 8,
+        "usable": true
+      },
+      "checks": [
+        {
+          "attempt": 1,
+          "status": "pass",
+          "type_exit_code": 0,
+          "runtime_exit_code": 0,
+          "matches_submission": true
+        }
+      ],
+      "usage": {
+        "elapsed_seconds": 74.711,
+        "assistant_calls": 4,
+        "tool_calls": 3,
+        "provider_errors": 0,
+        "aborted_calls": 0,
+        "fresh_input_tokens": 46779,
+        "cache_read_tokens": 45056,
+        "cache_write_tokens": 0,
+        "output_tokens": 3073,
+        "reasoning_tokens": 1087,
+        "total_tokens": 94908,
+        "estimated_cost_usd": 0.1287936
+      }
+    },
+    {
+      "id": "job15",
+      "task": "updates",
+      "framework": "pytest",
+      "rep": 2,
+      "outcome": {
+        "status": "scored",
+        "oracles": 3,
+        "recovery": 0,
+        "strict_ty": "pass",
+        "audit": "not_applicable",
+        "cases": 7,
+        "usable": true
+      },
+      "checks": [
+        {
+          "attempt": 1,
+          "status": "pass",
+          "type_exit_code": 0,
+          "runtime_exit_code": 0,
+          "matches_submission": false
+        },
+        {
+          "attempt": 2,
+          "status": "pass",
+          "type_exit_code": 0,
+          "runtime_exit_code": 0,
+          "matches_submission": true
+        }
+      ],
+      "usage": {
+        "elapsed_seconds": 73.047,
+        "assistant_calls": 6,
+        "tool_calls": 5,
+        "provider_errors": 0,
+        "aborted_calls": 0,
+        "fresh_input_tokens": 22980,
+        "cache_read_tokens": 117760,
+        "cache_write_tokens": 0,
+        "output_tokens": 3182,
+        "reasoning_tokens": 1180,
+        "total_tokens": 143922,
+        "estimated_cost_usd": 0.089556
+      }
+    },
+    {
+      "id": "job16",
+      "task": "stockroom",
+      "framework": "snektest",
+      "rep": 2,
+      "outcome": {
+        "status": "scored",
+        "oracles": 5,
+        "recovery": 0,
+        "strict_ty": "pass",
+        "audit": "not_applicable",
+        "cases": 12,
+        "usable": true
+      },
+      "checks": [
+        {
+          "attempt": 1,
+          "status": "pass",
+          "type_exit_code": 0,
+          "runtime_exit_code": 0,
+          "matches_submission": false
+        },
+        {
+          "attempt": 2,
+          "status": "pass",
+          "type_exit_code": 0,
+          "runtime_exit_code": 0,
+          "matches_submission": true
+        }
+      ],
+      "usage": {
+        "elapsed_seconds": 62.264,
+        "assistant_calls": 6,
+        "tool_calls": 5,
+        "provider_errors": 0,
+        "aborted_calls": 0,
+        "fresh_input_tokens": 4928,
+        "cache_read_tokens": 131328,
+        "cache_write_tokens": 0,
+        "output_tokens": 1855,
+        "reasoning_tokens": 219,
+        "total_tokens": 138111,
+        "estimated_cost_usd": 0.0415388
+      }
+    },
+    {
+      "id": "job17",
+      "task": "stockroom",
+      "framework": "pytest",
+      "rep": 2,
+      "outcome": {
+        "status": "scored",
+        "oracles": 5,
+        "recovery": 0,
+        "strict_ty": "pass",
+        "audit": "not_applicable",
+        "cases": 14,
+        "usable": true
+      },
+      "checks": [
+        {
+          "attempt": 1,
+          "status": "pass",
+          "type_exit_code": 0,
+          "runtime_exit_code": 0,
+          "matches_submission": true
+        }
+      ],
+      "usage": {
+        "elapsed_seconds": 40.299,
+        "assistant_calls": 4,
+        "tool_calls": 3,
+        "provider_errors": 0,
+        "aborted_calls": 0,
+        "fresh_input_tokens": 22250,
+        "cache_read_tokens": 66560,
+        "cache_write_tokens": 0,
+        "output_tokens": 1699,
+        "reasoning_tokens": 241,
+        "total_tokens": 90509,
+        "estimated_cost_usd": 0.068146
+      }
+    },
+    {
+      "id": "job18",
+      "task": "pool",
+      "framework": "pytest",
+      "rep": 2,
+      "outcome": {
+        "status": "scored",
+        "oracles": 1,
+        "recovery": 0,
+        "strict_ty": "pass",
+        "audit": "pass",
+        "cases": 3,
+        "usable": true
+      },
+      "checks": [
+        {
+          "attempt": 1,
+          "status": "pass",
+          "type_exit_code": 0,
+          "runtime_exit_code": 0,
+          "matches_submission": true
+        }
+      ],
+      "usage": {
+        "elapsed_seconds": 30.539,
+        "assistant_calls": 4,
+        "tool_calls": 3,
+        "provider_errors": 0,
+        "aborted_calls": 0,
+        "fresh_input_tokens": 4243,
+        "cache_read_tokens": 83712,
+        "cache_write_tokens": 0,
+        "output_tokens": 1251,
+        "reasoning_tokens": 306,
+        "total_tokens": 89206,
+        "estimated_cost_usd": 0.029367199999999996
+      }
+    },
+    {
+      "id": "job19",
+      "task": "pool",
+      "framework": "snektest",
+      "rep": 2,
+      "outcome": {
+        "status": "scored",
+        "oracles": 1,
+        "recovery": 0,
+        "strict_ty": "pass",
+        "audit": "pass",
+        "cases": 3,
+        "usable": true
+      },
+      "checks": [
+        {
+          "attempt": 1,
+          "status": "fail",
+          "type_exit_code": 1,
+          "runtime_exit_code": 0,
+          "matches_submission": false
+        },
+        {
+          "attempt": 2,
+          "status": "pass",
+          "type_exit_code": 0,
+          "runtime_exit_code": 0,
+          "matches_submission": true
+        }
+      ],
+      "usage": {
+        "elapsed_seconds": 54.882,
+        "assistant_calls": 6,
+        "tool_calls": 5,
+        "provider_errors": 0,
+        "aborted_calls": 0,
+        "fresh_input_tokens": 23078,
+        "cache_read_tokens": 113664,
+        "cache_write_tokens": 0,
+        "output_tokens": 2002,
+        "reasoning_tokens": 781,
+        "total_tokens": 138744,
+        "estimated_cost_usd": 0.0775424
+      }
+    },
+    {
+      "id": "job20",
+      "task": "repo",
+      "framework": "pytest",
+      "rep": 2,
+      "outcome": {
+        "status": "scored",
+        "oracles": 5,
+        "recovery": 2,
+        "strict_ty": "pass",
+        "audit": "pass",
+        "cases": 7,
+        "usable": true
+      },
+      "checks": [
+        {
+          "attempt": 1,
+          "status": "pass",
+          "type_exit_code": 0,
+          "runtime_exit_code": 0,
+          "matches_submission": true
+        }
+      ],
+      "usage": {
+        "elapsed_seconds": 33.646,
+        "assistant_calls": 4,
+        "tool_calls": 3,
+        "provider_errors": 0,
+        "aborted_calls": 0,
+        "fresh_input_tokens": 5618,
+        "cache_read_tokens": 82688,
+        "cache_write_tokens": 0,
+        "output_tokens": 1382,
+        "reasoning_tokens": 419,
+        "total_tokens": 89688,
+        "estimated_cost_usd": 0.0333248
+      }
+    },
+    {
+      "id": "job21",
+      "task": "repo",
+      "framework": "snektest",
+      "rep": 2,
+      "outcome": {
+        "status": "scored",
+        "oracles": 4,
+        "recovery": 2,
+        "strict_ty": "pass",
+        "audit": "pass",
+        "cases": 6,
+        "usable": true
+      },
+      "checks": [
+        {
+          "attempt": 1,
+          "status": "pass",
+          "type_exit_code": 0,
+          "runtime_exit_code": 0,
+          "matches_submission": true
+        }
+      ],
+      "usage": {
+        "elapsed_seconds": 32.893,
+        "assistant_calls": 4,
+        "tool_calls": 3,
+        "provider_errors": 0,
+        "aborted_calls": 0,
+        "fresh_input_tokens": 23399,
+        "cache_read_tokens": 64512,
+        "cache_write_tokens": 0,
+        "output_tokens": 1162,
+        "reasoning_tokens": 270,
+        "total_tokens": 89073,
+        "estimated_cost_usd": 0.0648692
+      }
+    },
+    {
+      "id": "job22",
+      "task": "lanes",
+      "framework": "snektest",
+      "rep": 2,
+      "outcome": {
+        "status": "scored",
+        "oracles": 5,
+        "recovery": 0,
+        "strict_ty": "pass",
+        "audit": "not_applicable",
+        "cases": 6,
+        "usable": true
+      },
+      "checks": [
+        {
+          "attempt": 1,
+          "status": "pass",
+          "type_exit_code": 0,
+          "runtime_exit_code": 0,
+          "matches_submission": false
+        },
+        {
+          "attempt": 2,
+          "status": "pass",
+          "type_exit_code": 0,
+          "runtime_exit_code": 0,
+          "matches_submission": true
+        }
+      ],
+      "usage": {
+        "elapsed_seconds": 83.686,
+        "assistant_calls": 6,
+        "tool_calls": 5,
+        "provider_errors": 0,
+        "aborted_calls": 0,
+        "fresh_input_tokens": 25518,
+        "cache_read_tokens": 117248,
+        "cache_write_tokens": 0,
+        "output_tokens": 3663,
+        "reasoning_tokens": 1180,
+        "total_tokens": 146429,
+        "estimated_cost_usd": 0.0993908
+      }
+    },
+    {
+      "id": "job23",
+      "task": "lanes",
+      "framework": "pytest",
+      "rep": 2,
+      "outcome": {
+        "status": "scored",
+        "oracles": 5,
+        "recovery": 0,
+        "strict_ty": "pass",
+        "audit": "not_applicable",
+        "cases": 6,
+        "usable": true
+      },
+      "checks": [
+        {
+          "attempt": 1,
+          "status": "pass",
+          "type_exit_code": 0,
+          "runtime_exit_code": 0,
+          "matches_submission": false
+        },
+        {
+          "attempt": 2,
+          "status": "pass",
+          "type_exit_code": 0,
+          "runtime_exit_code": 0,
+          "matches_submission": true
+        }
+      ],
+      "usage": {
+        "elapsed_seconds": 87.22,
+        "assistant_calls": 7,
+        "tool_calls": 6,
+        "provider_errors": 0,
+        "aborted_calls": 0,
+        "fresh_input_tokens": 6132,
+        "cache_read_tokens": 161024,
+        "cache_write_tokens": 0,
+        "output_tokens": 3636,
+        "reasoning_tokens": 792,
+        "total_tokens": 170792,
+        "estimated_cost_usd": 0.0647264
+      }
+    },
+    {
+      "id": "job24",
+      "task": "updates",
+      "framework": "pytest",
+      "rep": 3,
+      "outcome": {
+        "status": "scored",
+        "oracles": 3,
+        "recovery": 0,
+        "strict_ty": "pass",
+        "audit": "not_applicable",
+        "cases": 8,
+        "usable": true
+      },
+      "checks": [
+        {
+          "attempt": 1,
+          "status": "pass",
+          "type_exit_code": 0,
+          "runtime_exit_code": 0,
+          "matches_submission": false
+        },
+        {
+          "attempt": 2,
+          "status": "pass",
+          "type_exit_code": 0,
+          "runtime_exit_code": 0,
+          "matches_submission": true
+        }
+      ],
+      "usage": {
+        "elapsed_seconds": 77.083,
+        "assistant_calls": 6,
+        "tool_calls": 5,
+        "provider_errors": 0,
+        "aborted_calls": 0,
+        "fresh_input_tokens": 18628,
+        "cache_read_tokens": 121600,
+        "cache_write_tokens": 0,
+        "output_tokens": 3158,
+        "reasoning_tokens": 1291,
+        "total_tokens": 143386,
+        "estimated_cost_usd": 0.080996
+      }
+    },
+    {
+      "id": "job25",
+      "task": "updates",
+      "framework": "snektest",
+      "rep": 3,
+      "outcome": {
+        "status": "scored",
+        "oracles": 3,
+        "recovery": 0,
+        "strict_ty": "pass",
+        "audit": "not_applicable",
+        "cases": 6,
+        "usable": true
+      },
+      "checks": [
+        {
+          "attempt": 1,
+          "status": "pass",
+          "type_exit_code": 0,
+          "runtime_exit_code": 0,
+          "matches_submission": false
+        },
+        {
+          "attempt": 2,
+          "status": "pass",
+          "type_exit_code": 0,
+          "runtime_exit_code": 0,
+          "matches_submission": true
+        }
+      ],
+      "usage": {
+        "elapsed_seconds": 71.362,
+        "assistant_calls": 6,
+        "tool_calls": 5,
+        "provider_errors": 0,
+        "aborted_calls": 0,
+        "fresh_input_tokens": 25718,
+        "cache_read_tokens": 114176,
+        "cache_write_tokens": 0,
+        "output_tokens": 3087,
+        "reasoning_tokens": 948,
+        "total_tokens": 142981,
+        "estimated_cost_usd": 0.0937236
+      }
+    },
+    {
+      "id": "job26",
+      "task": "stockroom",
+      "framework": "snektest",
+      "rep": 3,
+      "outcome": {
+        "status": "scored",
+        "oracles": 5,
+        "recovery": 0,
+        "strict_ty": "pass",
+        "audit": "not_applicable",
+        "cases": 12,
+        "usable": true
+      },
+      "checks": [
+        {
+          "attempt": 1,
+          "status": "pass",
+          "type_exit_code": 0,
+          "runtime_exit_code": 0,
+          "matches_submission": true
+        }
+      ],
+      "usage": {
+        "elapsed_seconds": 45.535,
+        "assistant_calls": 4,
+        "tool_calls": 3,
+        "provider_errors": 0,
+        "aborted_calls": 0,
+        "fresh_input_tokens": 24262,
+        "cache_read_tokens": 64768,
+        "cache_write_tokens": 0,
+        "output_tokens": 1761,
+        "reasoning_tokens": 293,
+        "total_tokens": 90791,
+        "estimated_cost_usd": 0.0726108
+      }
+    },
+    {
+      "id": "job27",
+      "task": "stockroom",
+      "framework": "pytest",
+      "rep": 3,
+      "outcome": {
+        "status": "scored",
+        "oracles": 5,
+        "recovery": 0,
+        "strict_ty": "pass",
+        "audit": "not_applicable",
+        "cases": 12,
+        "usable": true
+      },
+      "checks": [
+        {
+          "attempt": 1,
+          "status": "pass",
+          "type_exit_code": 0,
+          "runtime_exit_code": 0,
+          "matches_submission": false
+        },
+        {
+          "attempt": 2,
+          "status": "pass",
+          "type_exit_code": 0,
+          "runtime_exit_code": 0,
+          "matches_submission": true
+        }
+      ],
+      "usage": {
+        "elapsed_seconds": 57.479,
+        "assistant_calls": 6,
+        "tool_calls": 5,
+        "provider_errors": 0,
+        "aborted_calls": 0,
+        "fresh_input_tokens": 23813,
+        "cache_read_tokens": 112384,
+        "cache_write_tokens": 0,
+        "output_tokens": 2368,
+        "reasoning_tokens": 345,
+        "total_tokens": 138565,
+        "estimated_cost_usd": 0.0825444
+      }
+    },
+    {
+      "id": "job28",
+      "task": "lanes",
+      "framework": "pytest",
+      "rep": 3,
+      "outcome": {
+        "status": "scored",
+        "oracles": 4,
+        "recovery": 0,
+        "strict_ty": "pass",
+        "audit": "not_applicable",
+        "cases": 8,
+        "usable": true
+      },
+      "checks": [
+        {
+          "attempt": 1,
+          "status": "pass",
+          "type_exit_code": 0,
+          "runtime_exit_code": 0,
+          "matches_submission": false
+        },
+        {
+          "attempt": 2,
+          "status": "pass",
+          "type_exit_code": 0,
+          "runtime_exit_code": 0,
+          "matches_submission": true
+        }
+      ],
+      "usage": {
+        "elapsed_seconds": 94.727,
+        "assistant_calls": 6,
+        "tool_calls": 5,
+        "provider_errors": 0,
+        "aborted_calls": 0,
+        "fresh_input_tokens": 25643,
+        "cache_read_tokens": 116992,
+        "cache_write_tokens": 0,
+        "output_tokens": 3605,
+        "reasoning_tokens": 1069,
+        "total_tokens": 146240,
+        "estimated_cost_usd": 0.0990352
+      }
+    },
+    {
+      "id": "job29",
+      "task": "lanes",
+      "framework": "snektest",
+      "rep": 3,
+      "outcome": {
+        "status": "scored",
+        "oracles": 5,
+        "recovery": 0,
+        "strict_ty": "pass",
+        "audit": "not_applicable",
+        "cases": 9,
+        "usable": true
+      },
+      "checks": [
+        {
+          "attempt": 1,
+          "status": "pass",
+          "type_exit_code": 0,
+          "runtime_exit_code": 0,
+          "matches_submission": false
+        },
+        {
+          "attempt": 2,
+          "status": "pass",
+          "type_exit_code": 0,
+          "runtime_exit_code": 0,
+          "matches_submission": true
+        }
+      ],
+      "usage": {
+        "elapsed_seconds": 91.678,
+        "assistant_calls": 6,
+        "tool_calls": 5,
+        "provider_errors": 0,
+        "aborted_calls": 0,
+        "fresh_input_tokens": 23513,
+        "cache_read_tokens": 120832,
+        "cache_write_tokens": 0,
+        "output_tokens": 3927,
+        "reasoning_tokens": 1207,
+        "total_tokens": 148272,
+        "estimated_cost_usd": 0.0983792
+      }
+    },
+    {
+      "id": "job30",
+      "task": "pool",
+      "framework": "pytest",
+      "rep": 3,
+      "outcome": {
+        "status": "scored",
+        "oracles": 1,
+        "recovery": 0,
+        "strict_ty": "pass",
+        "audit": "pass",
+        "cases": 3,
+        "usable": true
+      },
+      "checks": [
+        {
+          "attempt": 1,
+          "status": "pass",
+          "type_exit_code": 0,
+          "runtime_exit_code": 0,
+          "matches_submission": true
+        }
+      ],
+      "usage": {
+        "elapsed_seconds": 48.83,
+        "assistant_calls": 4,
+        "tool_calls": 3,
+        "provider_errors": 0,
+        "aborted_calls": 0,
+        "fresh_input_tokens": 2250,
+        "cache_read_tokens": 86272,
+        "cache_write_tokens": 0,
+        "output_tokens": 1730,
+        "reasoning_tokens": 930,
+        "total_tokens": 90252,
+        "estimated_cost_usd": 0.030427200000000005
+      }
+    },
+    {
+      "id": "job31",
+      "task": "pool",
+      "framework": "snektest",
+      "rep": 3,
+      "outcome": {
+        "status": "scored",
+        "oracles": 1,
+        "recovery": 0,
+        "strict_ty": "pass",
+        "audit": "pass",
+        "cases": 3,
+        "usable": true
+      },
+      "checks": [
+        {
+          "attempt": 1,
+          "status": "pass",
+          "type_exit_code": 0,
+          "runtime_exit_code": 0,
+          "matches_submission": false
+        },
+        {
+          "attempt": 2,
+          "status": "pass",
+          "type_exit_code": 0,
+          "runtime_exit_code": 0,
+          "matches_submission": true
+        }
+      ],
+      "usage": {
+        "elapsed_seconds": 60.474,
+        "assistant_calls": 6,
+        "tool_calls": 5,
+        "provider_errors": 0,
+        "aborted_calls": 0,
+        "fresh_input_tokens": 20889,
+        "cache_read_tokens": 116992,
+        "cache_write_tokens": 0,
+        "output_tokens": 2513,
+        "reasoning_tokens": 1225,
+        "total_tokens": 140394,
+        "estimated_cost_usd": 0.07860719999999999
+      }
+    },
+    {
+      "id": "job32",
+      "task": "repo",
+      "framework": "pytest",
+      "rep": 3,
+      "outcome": {
+        "status": "scored",
+        "oracles": 4,
+        "recovery": 2,
+        "strict_ty": "pass",
+        "audit": "pass",
+        "cases": 7,
+        "usable": true
+      },
+      "checks": [
+        {
+          "attempt": 1,
+          "status": "pass",
+          "type_exit_code": 0,
+          "runtime_exit_code": 0,
+          "matches_submission": true
+        }
+      ],
+      "usage": {
+        "elapsed_seconds": 30.322,
+        "assistant_calls": 4,
+        "tool_calls": 3,
+        "provider_errors": 0,
+        "aborted_calls": 0,
+        "fresh_input_tokens": 2974,
+        "cache_read_tokens": 84736,
+        "cache_write_tokens": 0,
+        "output_tokens": 1038,
+        "reasoning_tokens": 116,
+        "total_tokens": 88748,
+        "estimated_cost_usd": 0.0248016
+      }
+    },
+    {
+      "id": "job33",
+      "task": "repo",
+      "framework": "snektest",
+      "rep": 3,
+      "outcome": {
+        "status": "scored",
+        "oracles": 5,
+        "recovery": 2,
+        "strict_ty": "pass",
+        "audit": "pass",
+        "cases": 6,
+        "usable": true
+      },
+      "checks": [
+        {
+          "attempt": 1,
+          "status": "pass",
+          "type_exit_code": 0,
+          "runtime_exit_code": 0,
+          "matches_submission": true
+        }
+      ],
+      "usage": {
+        "elapsed_seconds": 28.619,
+        "assistant_calls": 4,
+        "tool_calls": 3,
+        "provider_errors": 0,
+        "aborted_calls": 0,
+        "fresh_input_tokens": 25683,
+        "cache_read_tokens": 62208,
+        "cache_write_tokens": 0,
+        "output_tokens": 1075,
+        "reasoning_tokens": 159,
+        "total_tokens": 88966,
+        "estimated_cost_usd": 0.0683368
+      }
+    },
+    {
+      "id": "job34",
+      "task": "auth",
+      "framework": "pytest",
+      "rep": 3,
+      "outcome": {
+        "status": "scored",
+        "oracles": 1,
+        "recovery": 0,
+        "strict_ty": "pass",
+        "audit": "pass",
+        "cases": 36,
+        "usable": true
+      },
+      "checks": [
+        {
+          "attempt": 1,
+          "status": "pass",
+          "type_exit_code": 0,
+          "runtime_exit_code": 0,
+          "matches_submission": true
+        }
+      ],
+      "usage": {
+        "elapsed_seconds": 20.734,
+        "assistant_calls": 4,
+        "tool_calls": 3,
+        "provider_errors": 0,
+        "aborted_calls": 0,
+        "fresh_input_tokens": 23630,
+        "cache_read_tokens": 62720,
+        "cache_write_tokens": 0,
+        "output_tokens": 698,
+        "reasoning_tokens": 47,
+        "total_tokens": 87048,
+        "estimated_cost_usd": 0.06051199999999999
+      }
+    },
+    {
+      "id": "job35",
+      "task": "auth",
+      "framework": "snektest",
+      "rep": 3,
+      "outcome": {
+        "status": "scored",
+        "oracles": 1,
+        "recovery": 0,
+        "strict_ty": "pass",
+        "audit": "pass",
+        "cases": 36,
+        "usable": true
+      },
+      "checks": [
+        {
+          "attempt": 1,
+          "status": "pass",
+          "type_exit_code": 0,
+          "runtime_exit_code": 0,
+          "matches_submission": true
+        }
+      ],
+      "usage": {
+        "elapsed_seconds": 22.704,
+        "assistant_calls": 4,
+        "tool_calls": 3,
+        "provider_errors": 0,
+        "aborted_calls": 0,
+        "fresh_input_tokens": 23603,
+        "cache_read_tokens": 63744,
+        "cache_write_tokens": 0,
+        "output_tokens": 788,
+        "reasoning_tokens": 105,
+        "total_tokens": 88135,
+        "estimated_cost_usd": 0.0614604
+      }
+    }
+  ]
+}

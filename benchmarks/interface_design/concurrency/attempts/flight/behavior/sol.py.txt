@@ -1,0 +1,119 @@
+import asyncio
+from collections.abc import AsyncGenerator, Awaitable, Callable
+from contextlib import asynccontextmanager
+
+from probe import assert_blocked
+from snektest import assert_eq, assert_false, test
+from subject import Cache
+
+
+@asynccontextmanager
+async def start_leader(
+    cache: Cache, key: str, compute: Callable[[], Awaitable[str]]
+) -> AsyncGenerator[asyncio.Task[str]]:
+    task = asyncio.create_task(cache.get(key, compute))
+    try:
+        yield task
+    finally:
+        if not task.done():
+            task.cancel()
+        await asyncio.wait_for(asyncio.gather(task, return_exceptions=True), 1.0)
+
+
+@test()
+async def test_same_key_shares_value_while_another_key_progresses() -> None:
+    cache = Cache()
+    started = asyncio.Event()
+    release = asyncio.Event()
+    primary_calls = 0
+    secondary_calls = 0
+    fallback_calls = 0
+
+    async def primary() -> str:
+        nonlocal primary_calls
+        primary_calls += 1
+        started.set()
+        await asyncio.wait_for(release.wait(), 2.0)
+        return "primary value"
+
+    async def secondary() -> str:
+        nonlocal secondary_calls
+        secondary_calls += 1
+        return "secondary value"
+
+    async def fallback() -> str:
+        nonlocal fallback_calls
+        fallback_calls += 1
+        return "unexpected recomputation"
+
+    async with start_leader(cache, "primary", primary) as leader:
+        await asyncio.wait_for(started.wait(), 1.0)
+        cache.attempted.clear()
+        async with assert_blocked(
+            cache.get("primary", fallback), until=cache.attempted
+        ) as follower:
+            cache.attempted.clear()
+            assert_eq(
+                await asyncio.wait_for(cache.get("secondary", secondary), 1.0),
+                "secondary value",
+            )
+            await follower.still_blocked(until=cache.attempted)
+            assert_false(leader.done())
+            release.set()
+            assert_eq(await follower.completes(), "primary value")
+            assert_eq(await asyncio.wait_for(leader, 1.0), "primary value")
+
+    assert_eq(
+        await asyncio.wait_for(cache.get("primary", fallback), 1.0), "primary value"
+    )
+    assert_eq(
+        await asyncio.wait_for(cache.get("secondary", fallback), 1.0), "secondary value"
+    )
+    assert_eq((primary_calls, secondary_calls, fallback_calls), (1, 1, 0))
+
+
+@test()
+async def test_cancelled_follower_does_not_prevent_a_new_follower_joining() -> None:
+    cache = Cache()
+    started = asyncio.Event()
+    release = asyncio.Event()
+    leader_calls = 0
+    fallback_calls = 0
+
+    async def compute() -> str:
+        nonlocal leader_calls
+        leader_calls += 1
+        started.set()
+        await asyncio.wait_for(release.wait(), 2.0)
+        return "shared value after cancellation"
+
+    async def fallback() -> str:
+        nonlocal fallback_calls
+        fallback_calls += 1
+        return "unexpected recomputation"
+
+    async with start_leader(cache, "shared", compute) as leader:
+        await asyncio.wait_for(started.wait(), 1.0)
+        cache.attempted.clear()
+        async with assert_blocked(
+            cache.get("shared", fallback), until=cache.attempted
+        ) as abandoned:
+            await abandoned.cancel()
+        assert_false(leader.done())
+
+        cache.attempted.clear()
+        async with assert_blocked(
+            cache.get("shared", fallback), until=cache.attempted
+        ) as replacement:
+            assert_false(leader.done())
+            release.set()
+            assert_eq(await replacement.completes(), "shared value after cancellation")
+            assert_eq(
+                await asyncio.wait_for(leader, 1.0), "shared value after cancellation"
+            )
+
+    assert_eq(
+        await asyncio.wait_for(cache.get("shared", fallback), 1.0),
+        "shared value after cancellation",
+    )
+    assert_eq((leader_calls, fallback_calls), (1, 0))

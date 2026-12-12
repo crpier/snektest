@@ -1,0 +1,13 @@
+{
+  "job": [
+    "queue",
+    "terra",
+    "mixed"
+  ],
+  "checks": [
+    {
+      "source": "from snektest import assert_eq, assert_is_none, assert_raises, test\n\nfrom subject import Queue\n\n\n@test()\nasync def test_queue_order_retry_and_snapshot() -> None:\n    queue = Queue()\n    assert_is_none(await queue.take())\n    first = await queue.put(b\"\\x00\\xffdocument\")\n    second = await queue.put(b\"second\")\n    assert_eq(first.number, 1)\n    assert_eq(first.body, b\"\\x00\\xffdocument\")\n    assert first.retry is False\n    assert_eq(second.number, 2)\n    assert_eq(second.body, b\"second\")\n    assert second.retry is False\n\n    taken = await queue.take()\n    assert taken is not None\n    assert_eq(taken.number, 1)\n    assert_eq(taken.body, b\"\\x00\\xffdocument\")\n    assert taken.retry is False\n    await queue.retry(taken)\n    snapshot = queue.pending()\n    assert_eq(snapshot, [{\"number\": 2, \"retry\": False}, {\"number\": 1, \"retry\": True}])\n    snapshot[0][\"number\"] = 99\n    snapshot.clear()\n    assert_eq(queue.pending(), [{\"number\": 2, \"retry\": False}, {\"number\": 1, \"retry\": True}])\n\n    next_receipt = await queue.take()\n    assert next_receipt is not None\n    assert_eq(next_receipt.number, 2)\n    assert_eq(next_receipt.body, b\"second\")\n    assert next_receipt.retry is False\n    retried = await queue.take()\n    assert retried is not None\n    assert_eq(retried.number, 1)\n    assert_eq(retried.body, b\"\\x00\\xffdocument\")\n    assert retried.retry is True\n    assert_is_none(await queue.take())\n    assert_eq(queue.pending(), [])\n\n\n@test()\nasync def test_empty_document_does_not_consume_number() -> None:\n    queue = Queue()\n    with assert_raises(ValueError) as caught:\n        await queue.put(b\"\")\n    assert_eq(str(caught.exception), \"empty document\")\n    assert_eq(queue.pending(), [])\n    receipt = await queue.put(b\"valid\")\n    assert_eq(receipt.number, 1)\n    assert_eq(receipt.body, b\"valid\")\n    assert receipt.retry is False\n    with assert_raises(ValueError) as caught_again:\n        await queue.put(b\"\")\n    assert_eq(str(caught_again.exception), \"empty document\")\n    next_receipt = await queue.put(b\"next\")\n    assert_eq(next_receipt.number, 2)\n",
+      "exit": "0 0"
+    }
+  ]
+}

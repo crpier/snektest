@@ -1,0 +1,85 @@
+from collections.abc import Generator
+
+import pytest
+from subject import Conflict, Stockroom
+
+
+@pytest.fixture
+def room() -> Generator[Stockroom]:
+    initial = {"a": 7, "b": 3, "c": 0}
+    try:
+        yield Stockroom(initial)
+    finally:
+        initial.clear()
+
+
+def balances(room: Stockroom) -> tuple[int, int, int]:
+    return room.count("a"), room.count("b"), room.count("c")
+
+
+def test_moves_return_updated_destination_count(room: Stockroom) -> None:
+    assert balances(room) == (7, 3, 0)
+    assert room.move("first", "a", "b", 2) == 5
+    assert balances(room) == (5, 5, 0)
+    assert room.move("second", "a", "b", 2) == 7
+    assert balances(room) == (3, 7, 0)
+    assert room.move("drain", "a", "c", 3) == 3
+    assert balances(room) == (0, 7, 3)
+
+
+def test_replay_returns_original_receipt_after_balances_change(room: Stockroom) -> None:
+    assert room.move("original", "a", "b", 4) == 7
+    assert room.move("later", "b", "c", 2) == 2
+    assert balances(room) == (3, 5, 2)
+
+    for _ in range(2):
+        assert room.move("original", "a", "b", 4) == 7
+        assert balances(room) == (3, 5, 2)
+
+
+@pytest.mark.parametrize(
+    "source,target,units",
+    [
+        pytest.param("c", "b", 2, id="changed-source"),
+        pytest.param("a", "c", 2, id="changed-target"),
+        pytest.param("a", "b", 3, id="changed-units"),
+        pytest.param("a", "b", 0, id="changed-to-invalid-units"),
+    ],
+)
+def test_successful_key_rejects_changed_request(
+    room: Stockroom, source: str, target: str, units: int
+) -> None:
+    assert room.move("bound", "a", "b", 2) == 5
+    with pytest.raises(Conflict) as caught:
+        room.move("bound", source, target, units)
+    assert type(caught.value) is Conflict
+    assert str(caught.value) == "bound"
+    assert balances(room) == (5, 5, 0)
+    assert room.move("bound", "a", "b", 2) == 5
+    assert balances(room) == (5, 5, 0)
+
+
+@pytest.mark.parametrize(
+    "source,target,units,message",
+    [
+        pytest.param("a", "a", 2, "invalid transfer", id="same-bin"),
+        pytest.param("a", "b", 0, "invalid transfer", id="zero-units"),
+        pytest.param("a", "b", -1, "invalid transfer", id="negative-units"),
+        pytest.param("a", "b", 8, "insufficient stock", id="one-unit-short"),
+        pytest.param("c", "a", 1, "insufficient stock", id="empty-source"),
+    ],
+)
+def test_invalid_move_preserves_stock_and_leaves_key_free(
+    room: Stockroom, source: str, target: str, units: int, message: str
+) -> None:
+    for _ in range(2):
+        with pytest.raises(ValueError) as caught:
+            room.move("retry", source, target, units)
+        assert type(caught.value) is ValueError
+        assert str(caught.value) == message
+        assert balances(room) == (7, 3, 0)
+
+    assert room.move("retry", "b", "c", 3) == 3
+    assert balances(room) == (7, 0, 3)
+    assert room.move("retry", "b", "c", 3) == 3
+    assert balances(room) == (7, 0, 3)

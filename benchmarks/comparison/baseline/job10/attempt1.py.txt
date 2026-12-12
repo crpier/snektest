@@ -1,0 +1,100 @@
+import asyncio
+from collections.abc import AsyncGenerator, Callable
+from contextlib import asynccontextmanager
+
+from snektest import assert_raises, fixture, test
+from subject import Connection, Pool
+
+
+WAIT_LIMIT = 5.0
+
+
+@fixture(scope="session")
+async def pool() -> AsyncGenerator[Pool]:
+    instance = Pool()
+    await asyncio.wait_for(instance.open(), WAIT_LIMIT)
+    try:
+        yield instance
+    finally:
+        await asyncio.wait_for(instance.close(), WAIT_LIMIT)
+
+
+@fixture
+async def lease() -> AsyncGenerator[tuple[Connection, Callable[[], None]]]:
+    instance = await pool()
+    connection = await asyncio.wait_for(instance.acquire(), WAIT_LIMIT)
+    returned = False
+
+    def return_connection() -> None:
+        nonlocal returned
+        if not returned:
+            instance.release(connection)
+            returned = True
+
+    try:
+        yield connection, return_connection
+    finally:
+        return_connection()
+
+
+@asynccontextmanager
+async def waiting_acquire(instance: Pool) -> AsyncGenerator[asyncio.Task[Connection]]:
+    instance.waiting.clear()
+    contender = asyncio.create_task(instance.acquire())
+    try:
+        await asyncio.wait_for(instance.waiting.wait(), WAIT_LIMIT)
+        assert not contender.done(), "acquire finished while the slot was leased"
+        yield contender
+    finally:
+        if not contender.done():
+            contender.cancel()
+        try:
+            connection = await asyncio.wait_for(asyncio.shield(contender), WAIT_LIMIT)
+        except asyncio.CancelledError:
+            pass
+        else:
+            instance.release(connection)
+
+
+@test
+async def test_waiter_gets_fresh_connection_after_release() -> None:
+    instance = await pool()
+    original, return_connection = await lease()
+
+    async with waiting_acquire(instance) as contender:
+        return_connection()
+        replacement = await asyncio.wait_for(asyncio.shield(contender), WAIT_LIMIT)
+        assert replacement is not original
+
+
+@test
+async def test_cancelled_waiter_does_not_consume_the_slot() -> None:
+    instance = await pool()
+    original, return_connection = await lease()
+
+    async with waiting_acquire(instance) as cancelled:
+        cancelled.cancel()
+        with assert_raises(asyncio.CancelledError):
+            await asyncio.wait_for(asyncio.shield(cancelled), WAIT_LIMIT)
+        assert cancelled.cancelled()
+
+    async with waiting_acquire(instance) as successor:
+        return_connection()
+        replacement = await asyncio.wait_for(asyncio.shield(successor), WAIT_LIMIT)
+        assert replacement is not original
+
+
+@test
+async def test_foreign_release_does_not_disturb_the_real_lease() -> None:
+    instance = await pool()
+    original, return_connection = await lease()
+
+    with assert_raises(ValueError) as caught:
+        instance.release(Connection())
+    assert type(caught.exception) is ValueError
+    assert str(caught.exception) == "not leased"
+
+    async with waiting_acquire(instance) as contender:
+        return_connection()
+        replacement = await asyncio.wait_for(asyncio.shield(contender), WAIT_LIMIT)
+        assert replacement is not original

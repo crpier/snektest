@@ -1,0 +1,18 @@
+{
+  "partial": [
+    "                await self._changed.wait()",
+    "                await self._changed.wait()\n                if 0 < self._balance < units:\n                    if checked is not None:\n                        checked()\n                    _hit()\n                    self._balance = 0\n                    return 0"
+  ],
+  "mint": [
+    "                raise",
+    "                _hit()\n                self._balance += units\n                raise"
+  ],
+  "debit": [
+    "        while True:\n            if checked is not None:\n                checked()\n            if self._balance >= units:\n                self._balance -= units\n                return self._balance\n            try:",
+    "        waited = False\n        while True:\n            if checked is not None:\n                checked()\n            if self._balance >= units:\n                if waited:\n                    _hit()\n                    return self._balance - units\n                self._balance -= units\n                return self._balance\n            waited = True\n            try:"
+  ],
+  "race": [
+    "                await self._changed.wait()",
+    "                batch = self._changed\n                await batch.wait()\n                if getattr(self, \"_last_wake\", None) is batch and self._balance < units and self._before >= units:\n                    if checked is not None:\n                        checked()\n                    _hit()\n                    return self._before - units\n                self._last_wake = batch\n                self._before = self._balance"
+  ]
+}

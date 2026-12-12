@@ -1,0 +1,111 @@
+import asyncio
+from collections.abc import Awaitable, Callable
+from contextlib import AsyncExitStack
+
+from probe import test_task
+from snektest import test
+from subject import RWLock
+
+
+type LockOperation = Callable[[], Awaitable[None]]
+
+
+async def _bounded(operation: LockOperation) -> None:
+    async with asyncio.timeout(1.0):
+        await operation()
+
+
+async def _acquire(
+    acquire: LockOperation, release: LockOperation, holder: AsyncExitStack
+) -> None:
+    await _bounded(acquire)
+    holder.push_async_callback(_bounded, release)
+
+
+@test()
+async def test_writer_waits_for_both_readers() -> None:
+    lock = RWLock()
+    async with (
+        AsyncExitStack() as first_reader,
+        AsyncExitStack() as last_reader,
+        AsyncExitStack() as writer,
+    ):
+        await _acquire(lock.read, lock.release_read, first_reader)
+        lock.read_checked.clear()
+        await _acquire(lock.read, lock.release_read, last_reader)
+        async with asyncio.timeout(1.0):
+            await lock.read_checked.wait()
+
+        lock.write_checked.clear()
+        async with test_task(_acquire(lock.write, lock.release_write, writer)) as job:
+            await job.wait_for(lock.write_checked)
+            job.assert_pending()
+
+            lock.write_checked.clear()
+            await first_reader.aclose()
+            await job.wait_for(lock.write_checked)
+            job.assert_pending()
+
+            lock.write_checked.clear()
+            await last_reader.aclose()
+            await job.wait_for(lock.write_checked)
+            await job.result()
+
+
+@test()
+async def test_reader_waits_for_writer_release() -> None:
+    lock = RWLock()
+    async with AsyncExitStack() as writer, AsyncExitStack() as reader:
+        await _acquire(lock.write, lock.release_write, writer)
+        lock.read_checked.clear()
+        async with test_task(_acquire(lock.read, lock.release_read, reader)) as job:
+            await job.wait_for(lock.read_checked)
+            job.assert_pending()
+
+            lock.read_checked.clear()
+            await writer.aclose()
+            await job.wait_for(lock.read_checked)
+            await job.result()
+
+
+@test()
+async def test_writer_waits_for_other_writer_release() -> None:
+    lock = RWLock()
+    async with AsyncExitStack() as writer, AsyncExitStack() as contender:
+        await _acquire(lock.write, lock.release_write, writer)
+        lock.write_checked.clear()
+        async with test_task(_acquire(lock.write, lock.release_write, contender)) as job:
+            await job.wait_for(lock.write_checked)
+            job.assert_pending()
+
+            lock.write_checked.clear()
+            await writer.aclose()
+            await job.wait_for(lock.write_checked)
+            await job.result()
+
+
+@test()
+async def test_cancelled_writer_leaves_reader_and_later_writer_unaffected() -> None:
+    lock = RWLock()
+    async with AsyncExitStack() as reader, AsyncExitStack() as abandoned_writer:
+        await _acquire(lock.read, lock.release_read, reader)
+        lock.write_checked.clear()
+        async with test_task(
+            _acquire(lock.write, lock.release_write, abandoned_writer)
+        ) as abandoned:
+            await abandoned.wait_for(lock.write_checked)
+            abandoned.assert_pending()
+            await abandoned.cancel()
+
+        async with AsyncExitStack() as later_writer:
+            lock.write_checked.clear()
+            async with test_task(
+                _acquire(lock.write, lock.release_write, later_writer)
+            ) as job:
+                await job.wait_for(lock.write_checked)
+                job.assert_pending()
+
+                lock.write_checked.clear()
+                await reader.aclose()
+                await job.wait_for(lock.write_checked)
+                await job.result()

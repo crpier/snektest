@@ -1,0 +1,8 @@
+from direct import cases
+
+
+@cases
+def test_three(n: int, s: str, flag: bool) -> None: ...
+
+
+test_three.case("one", 1, "hi", True)

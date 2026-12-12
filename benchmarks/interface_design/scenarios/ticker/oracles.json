@@ -1,0 +1,14 @@
+{
+  "spare": [
+    "                raise",
+    "                _hit()\n                self._credit = 1\n                raise"
+  ],
+  "stale": [
+    "                await self._ready.wait()",
+    "                await self._ready.wait()\n                if self._credit:\n                    _hit()\n                    self._credit -= 1\n                    return self._tick - 1"
+  ],
+  "bank": [
+    "        self._tick += 1\n        self._credit = 1",
+    "        self._tick += 1\n        if self._credit:\n            _hit()\n        self._credit += 1"
+  ]
+}

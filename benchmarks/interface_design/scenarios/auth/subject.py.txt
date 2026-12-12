@@ -1,0 +1,12 @@
+from typing import Literal
+
+type Role = Literal["admin", "editor", "viewer"]
+type Action = Literal["read", "write", "delete"]
+
+
+def authorize(role: Role, action: Action, *, owner: bool, suspended: bool) -> bool:
+    if suspended:
+        return False
+    if role == "admin" or action == "read":
+        return True
+    return role == "editor" and (owner or action == "write")

@@ -1,0 +1,5 @@
+from plan import each, using
+
+
+@using(each(one=1)).and_(each(text="hi")).and_(each(on=True)).test
+def test_three(n: int, s: str, flag: bool) -> None: ...

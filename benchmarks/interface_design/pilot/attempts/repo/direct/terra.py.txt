@@ -1,0 +1,70 @@
+from collections.abc import Generator
+
+from direct import cases, fixture, test
+from snektest import assert_eq, assert_is_none, assert_raises, assert_true
+
+from subject import Duplicate, Store
+
+
+@fixture(scope="session")
+def shared_store() -> Generator[Store]:
+    store = Store()
+    try:
+        yield store
+    finally:
+        store.close()
+
+
+@fixture
+def transaction() -> Generator[Store]:
+    store = shared_store()
+    store.begin()
+    try:
+        yield store
+    finally:
+        store.rollback()
+
+
+def create_user(store: Store, email: str) -> int:
+    return store.create(email)
+
+
+@cases
+def test_round_trip(email: str, lookup: str) -> None:
+    store = transaction()
+    assert_is_none(store.find(lookup))
+    user_id = create_user(store, email)
+    assert_true(user_id > 0)
+    assert_eq(store.find(lookup), user_id)
+
+
+test_round_trip.case("alice", "  Alice@Example.COM  ", "alice@example.com")
+test_round_trip.case("bob", "BOB@example.org", "  bob@EXAMPLE.ORG ")
+test_round_trip.case("carol", " carol@Example.net ", " CAROL@example.NET ")
+
+
+@test
+def test_duplicate_preserves_original_and_transaction() -> None:
+    store = transaction()
+    original = create_user(store, " First@Example.com ")
+    with assert_raises(Duplicate) as caught:
+        create_user(store, "first@EXAMPLE.COM")
+    assert_eq(type(caught.exception), Duplicate)
+    assert_eq(str(caught.exception), "email taken")
+    assert_eq(store.find("first@example.com"), original)
+    other = create_user(store, "second@example.com")
+    assert_eq(store.find("second@example.com"), other)
+    assert_eq(store.find("FIRST@example.com"), original)
+
+
+@test
+def test_delete_only_requested_user() -> None:
+    store = transaction()
+    assert_is_none(store.find("missing@example.com"))
+    first = create_user(store, "first@example.com")
+    second = create_user(store, "second@example.com")
+    store.delete(first)
+    assert_is_none(store.find("first@example.com"))
+    assert_eq(store.find("second@example.com"), second)
+    store.delete(first)
+    assert_eq(store.find("second@example.com"), second)

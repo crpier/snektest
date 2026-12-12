@@ -1,0 +1,65 @@
+"""Endpoint observations of immutable public values, without implicit copying."""
+
+lazy from collections.abc import Callable
+lazy from types import TracebackType
+
+lazy from snektest import assert_eq
+
+__all__ = ["assert_conserved", "assert_unchanged"]
+
+type _Value = str | bytes | int | float | None | tuple[_Value, ...]
+
+
+def _snapshot(value: _Value) -> None:
+    if type(value) is tuple:
+        for member in value:
+            _snapshot(member)
+    elif value is not None and type(value) not in (str, bytes, int, float, bool):
+        raise TypeError("observe immutable scalar values or tuples, not live objects")
+
+
+class _Comparison[T]:
+    def __init__(self, observe: Callable[[], T], validate: Callable[[T], None]) -> None:
+        self._observe = observe
+        self._validate = validate
+        self._used = False
+
+    def _sample(self) -> T:
+        value = self._observe()
+        self._validate(value)
+        return value
+
+    def __enter__(self) -> None:
+        if self._used:
+            raise RuntimeError("observation scopes are single-use")
+        self._used = True
+        self._before = self._sample()
+
+    def __exit__(
+        self, kind: type[BaseException] | None,
+        error: BaseException | None, tb: TracebackType | None,
+    ) -> None:
+        if kind is None:
+            assert_eq(self._sample(), self._before)
+
+    async def __aenter__(self) -> None:
+        self.__enter__()
+
+    async def __aexit__(
+        self, kind: type[BaseException] | None,
+        error: BaseException | None, tb: TracebackType | None,
+    ) -> None:
+        self.__exit__(kind, error, tb)
+
+
+def assert_unchanged[T: _Value](observe: Callable[[], T]) -> _Comparison[T]:
+    return _Comparison(observe, _snapshot)
+
+
+def _total(value: int) -> None:
+    if type(value) is not int:
+        raise TypeError("observe a plain integer total")
+
+
+def assert_conserved(observe: Callable[[], int]) -> _Comparison[int]:
+    return _Comparison(observe, _total)

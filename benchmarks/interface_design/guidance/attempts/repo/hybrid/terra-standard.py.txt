@@ -1,0 +1,73 @@
+from collections.abc import Generator
+
+from hybrid import assert_eq, assert_is_none, assert_raises, assert_true, cases, fixture, test
+from subject import Duplicate, Store
+
+
+@fixture(scope="session")
+def shared_store() -> Generator[Store]:
+    store = Store()
+    try:
+        yield store
+    finally:
+        store.close()
+
+
+@fixture
+def store() -> Generator[Store]:
+    instance = shared_store()
+    instance.begin()
+    try:
+        yield instance
+    finally:
+        instance.rollback()
+
+
+def create_user(instance: Store, email: str) -> int:
+    user_id = instance.create(email)
+    assert_true(user_id > 0)
+    return user_id
+
+
+@cases
+def test_normalized_round_trip(address: str, lookup: str) -> None:
+    instance = store()
+    assert_is_none(instance.find(address))
+    user_id = create_user(instance, address)
+    assert_eq(instance.find(lookup), user_id)
+    assert_eq(instance.find(address), user_id)
+
+
+test_normalized_round_trip.case("alice", "  Alice@Example.COM  ", "alice@example.com")
+test_normalized_round_trip.case("bob", "bob@example.org", "  BOB@EXAMPLE.ORG\t")
+test_normalized_round_trip.case("carol", "\tCarol+tag@Example.net\n", " CAROL+TAG@example.NET ")
+
+
+@test
+def test_duplicate_preserves_original_and_transaction() -> None:
+    instance = store()
+    assert_is_none(instance.find("person@example.com"))
+    original = create_user(instance, " Person@Example.com ")
+    with assert_raises(Duplicate) as caught:
+        instance.create("PERSON@example.COM")
+    assert_eq(type(caught.exception), Duplicate)
+    assert_eq(str(caught.exception), "email taken")
+    assert_eq(instance.find("person@example.com"), original)
+    other = create_user(instance, "other@example.com")
+    assert_eq(instance.find("other@example.com"), other)
+    assert_eq(instance.find("person@example.com"), original)
+
+
+@test
+def test_delete_only_requested_user() -> None:
+    instance = store()
+    assert_is_none(instance.find("first@example.com"))
+    assert_is_none(instance.find("second@example.com"))
+    assert_is_none(instance.find("missing@example.com"))
+    first = create_user(instance, "first@example.com")
+    second = create_user(instance, "second@example.com")
+    instance.delete(first)
+    assert_is_none(instance.find("first@example.com"))
+    assert_eq(instance.find("second@example.com"), second)
+    instance.delete(first)
+    assert_eq(instance.find("second@example.com"), second)

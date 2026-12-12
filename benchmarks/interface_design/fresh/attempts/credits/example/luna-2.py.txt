@@ -1,0 +1,86 @@
+import asyncio
+
+from snektest import assert_eq, assert_false, assert_raises, test
+
+from subject import Credits
+
+
+@test()
+async def test_amounts_must_be_positive() -> None:
+    account = Credits()
+
+    with assert_raises(ValueError):
+        account.add(0)
+    with assert_raises(ValueError):
+        account.add(-2)
+    with assert_raises(ValueError):
+        await account.spend(0)
+    with assert_raises(ValueError):
+        await account.spend(-1)
+
+    account.add(5)
+    assert_eq(await account.spend(3), 2)
+    assert_eq(await account.spend(2), 0)
+
+
+@test()
+async def test_concurrent_spends_recheck_after_credit_and_are_atomic() -> None:
+    account = Credits()
+    account.add(3)
+    checks = [0, 0]
+    started = [asyncio.Event(), asyncio.Event()]
+    rechecked = [asyncio.Event(), asyncio.Event()]
+
+    def checked(index: int) -> None:
+        checks[index] += 1
+        if checks[index] == 1:
+            started[index].set()
+        else:
+            rechecked[index].set()
+
+    async with asyncio.timeout(2):
+        tasks = [
+            asyncio.create_task(account.spend(4, checked=lambda: checked(0))),
+            asyncio.create_task(account.spend(4, checked=lambda: checked(1))),
+        ]
+        try:
+            await started[0].wait()
+            await started[1].wait()
+            assert_false(tasks[0].done())
+            assert_false(tasks[1].done())
+
+            rechecked[0].clear()
+            rechecked[1].clear()
+            account.add(5)
+            await rechecked[0].wait()
+            await rechecked[1].wait()
+
+            results = await asyncio.gather(*tasks)
+            assert_eq(sorted(results), [0, 4])
+        finally:
+            for task in tasks:
+                if not task.done():
+                    task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+
+
+@test()
+async def test_cancelled_waiter_has_no_effect_on_balance() -> None:
+    account = Credits()
+    checked = asyncio.Event()
+
+    async with asyncio.timeout(2):
+        waiter = asyncio.create_task(account.spend(7, checked=checked.set))
+        try:
+            await checked.wait()
+            assert_false(waiter.done())
+            waiter.cancel()
+            with assert_raises(asyncio.CancelledError):
+                await waiter
+        finally:
+            if not waiter.done():
+                waiter.cancel()
+                await asyncio.gather(waiter, return_exceptions=True)
+
+        account.add(6)
+        assert_eq(await account.spend(6), 0)

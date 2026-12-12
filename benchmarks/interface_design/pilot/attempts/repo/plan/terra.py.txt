@@ -1,0 +1,74 @@
+from collections.abc import Generator
+
+from plan import fixture, load, rows, using
+from snektest import assert_eq, assert_is_none, assert_raises, assert_true
+
+from subject import Duplicate, Store
+
+
+@fixture(scope="session")
+def shared_store() -> Generator[Store]:
+    store = Store()
+    try:
+        yield store
+    finally:
+        store.close()
+
+
+@fixture
+def transaction() -> Generator[Store]:
+    store = load(shared_store())
+    store.begin()
+    try:
+        yield store
+    finally:
+        store.rollback()
+
+
+def create_user(store: Store, email: str) -> int:
+    user_id = store.create(email)
+    assert_true(user_id > 0)
+    return user_id
+
+
+@using(transaction()).and_(
+    rows(
+        alice=("  Alice@Example.COM  ", "alice@example.com", " ALICE@example.com "),
+        bob=("Bob@Example.org", "bob@example.org", "  BOB@EXAMPLE.ORG"),
+        carol=("\tCarol+tag@Example.net\n", "carol+tag@example.net", " CAROL+TAG@EXAMPLE.NET "),
+    )
+).test
+def test_round_trip(store: Store, addresses: tuple[str, str, str]) -> None:
+    inserted, canonical, lookup = addresses
+    assert_is_none(store.find(canonical))
+    user_id = create_user(store, inserted)
+    assert_eq(store.find(canonical), user_id)
+    assert_eq(store.find(lookup), user_id)
+
+
+@using(transaction()).test
+def test_duplicate_preserves_original_and_transaction(store: Store) -> None:
+    assert_is_none(store.find("person@example.com"))
+    original = create_user(store, " Person@Example.com ")
+    with assert_raises(Duplicate) as caught:
+        store.create("PERSON@example.COM")
+    assert_eq(type(caught.exception), Duplicate)
+    assert_eq(str(caught.exception), "email taken")
+    assert_eq(store.find("person@example.com"), original)
+    other = create_user(store, "other@example.com")
+    assert_eq(store.find("other@example.com"), other)
+    assert_eq(store.find("PERSON@example.com"), original)
+
+
+@using(transaction()).test
+def test_delete_only_requested_user(store: Store) -> None:
+    assert_is_none(store.find("first@example.com"))
+    assert_is_none(store.find("second@example.com"))
+    first = create_user(store, "first@example.com")
+    second = create_user(store, "second@example.com")
+    store.delete(first)
+    assert_is_none(store.find("FIRST@example.com"))
+    assert_eq(store.find("second@example.com"), second)
+    store.delete(first)
+    assert_eq(store.find("second@example.com"), second)
+    assert_is_none(store.find("missing@example.com"))

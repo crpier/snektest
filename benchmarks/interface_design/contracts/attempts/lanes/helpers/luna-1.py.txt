@@ -1,0 +1,73 @@
+import asyncio
+
+from probe import assert_conserved, assert_unchanged
+from snektest import assert_eq, assert_false, assert_raises, assert_true, test
+from subject import Lanes
+
+
+@test()
+async def test_reservations_are_atomic_isolated_and_released_once() -> None:
+    lanes = Lanes({"cpu": 3, "io": 2})
+    with assert_conserved(lambda: lanes.available("cpu") + lanes.occupied("cpu")):
+        cpu_ticket = await lanes.reserve("cpu", 2)
+    assert_eq(lanes.available("cpu"), 1)
+    assert_eq(lanes.occupied("cpu"), 2)
+    assert_eq(lanes.available("io"), 2)
+    assert_eq(lanes.occupied("io"), 0)
+
+    io_ticket = await lanes.reserve("io", 1)
+    assert_eq(lanes.available("io"), 1)
+    assert_eq(lanes.occupied("io"), 1)
+
+    with assert_unchanged(lambda: (lanes.available("cpu"), lanes.occupied("cpu"))):
+        with assert_raises(KeyError):
+            lanes.release(999)
+
+    lanes.release(cpu_ticket)
+    assert_eq(lanes.available("cpu"), 3)
+    assert_eq(lanes.occupied("cpu"), 0)
+    assert_eq(lanes.available("io"), 1)
+    lanes.release(io_ticket)
+    assert_eq(lanes.available("io"), 2)
+    assert_eq(lanes.occupied("io"), 0)
+    with assert_raises(KeyError):
+        lanes.release(io_ticket)
+    assert_eq(lanes.available("io"), 2)
+
+
+@test()
+async def test_queued_cancellation_preserves_capacity_and_release_makes_progress() -> None:
+    lanes = Lanes({"render": 2, "audio": 1})
+    held = await lanes.reserve("render", 2)
+    checked = asyncio.Event()
+
+    def observe_check() -> None:
+        checked.set()
+
+    async with asyncio.timeout(1):
+        async with asyncio.TaskGroup() as group:
+            waiter = group.create_task(
+                lanes.reserve("render", 1, checked=observe_check)
+            )
+            await checked.wait()
+            assert_false(waiter.done())
+            with assert_unchanged(
+                lambda: (lanes.available("render"), lanes.occupied("render"))
+            ):
+                waiter.cancel()
+                try:
+                    await waiter
+                except asyncio.CancelledError:
+                    pass
+                else:
+                    assert_true(False)
+
+            assert_eq(lanes.available("render"), 0)
+            assert_eq(lanes.occupied("render"), 2)
+            assert_eq(lanes.available("audio"), 1)
+            lanes.release(held)
+            next_ticket = await lanes.reserve("render", 2)
+            assert_eq(lanes.available("render"), 0)
+            assert_eq(lanes.occupied("render"), 2)
+            lanes.release(next_ticket)
+            assert_eq(lanes.available("render"), 2)

@@ -1,0 +1,104 @@
+[
+  {
+    "task": "fee",
+    "layout": "below",
+    "selectors": 36,
+    "line_targets": 38,
+    "lines": 69,
+    "median_span": 13.0,
+    "max_span": 21,
+    "target": [
+      40,
+      40
+    ],
+    "ty_errors": [
+      40,
+      40
+    ]
+  },
+  {
+    "task": "fee",
+    "layout": "table",
+    "selectors": 36,
+    "line_targets": 36,
+    "lines": 64,
+    "median_span": 12.0,
+    "max_span": 18,
+    "target": [
+      32,
+      32
+    ],
+    "ty_errors": [
+      25,
+      32
+    ]
+  },
+  {
+    "task": "fee",
+    "layout": "record",
+    "selectors": 36,
+    "line_targets": 118,
+    "lines": 151,
+    "median_span": 24.5,
+    "max_span": 45,
+    "target": [
+      80,
+      80
+    ],
+    "ty_errors": [
+      80,
+      80
+    ]
+  },
+  {
+    "task": "access",
+    "layout": "below",
+    "selectors": 36,
+    "line_targets": 64,
+    "lines": 97,
+    "median_span": 17.5,
+    "max_span": 35,
+    "target": [
+      53,
+      53
+    ],
+    "ty_errors": [
+      53,
+      53
+    ]
+  },
+  {
+    "task": "access",
+    "layout": "table",
+    "selectors": 36,
+    "line_targets": 36,
+    "lines": 66,
+    "median_span": 12.5,
+    "max_span": 18,
+    "target": [
+      35,
+      35
+    ],
+    "ty_errors": [
+      27,
+      35
+    ]
+  },
+  {
+    "task": "access",
+    "layout": "record",
+    "selectors": 36,
+    "line_targets": 144,
+    "lines": 177,
+    "median_span": 30.0,
+    "max_span": 52,
+    "target": [
+      99,
+      102
+    ],
+    "ty_errors": [
+      101,
+      101
+    ]
+  }
+]

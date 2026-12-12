@@ -1,0 +1,90 @@
+from collections.abc import Generator
+
+from snektest import assert_raises, cases, fixture, test
+from subject import Duplicate, Store
+
+
+@fixture(scope="session")
+def shared_store() -> Generator[Store]:
+    store = Store()
+    try:
+        yield store
+    finally:
+        store.close()
+
+
+@fixture
+def transaction() -> Generator[Store]:
+    store = shared_store()
+    store.begin()
+    try:
+        yield store
+    finally:
+        store.rollback()
+
+
+def create_user(store: Store, email: str, *, canonical: str) -> int:
+    assert store.find(canonical) is None
+    user_id = store.create(email)
+    assert store.find(canonical) == user_id
+    return user_id
+
+
+@cases
+def test_normalized_round_trip(insert: str, canonical: str, lookup: str) -> None:
+    store = transaction()
+    user_id = create_user(store, insert, canonical=canonical)
+    assert store.find(lookup) == user_id
+
+
+test_normalized_round_trip.case(
+    "alice", "  Alice@Example.COM ", "alice@example.com", "\tALICE@example.com\n"
+)
+test_normalized_round_trip.case(
+    "tagged", "\tBob+News@Example.ORG\n", "bob+news@example.org", " bOB+nEWS@EXAMPLE.org  "
+)
+test_normalized_round_trip.case(
+    "subdomain", "\nCarol.Smith@Mail.Example.NET\t", "carol.smith@mail.example.net",
+    "  CAROL.SMITH@mail.example.NET\t",
+)
+
+
+@cases
+def test_duplicate_preserves_user_and_transaction(duplicate: str) -> None:
+    store = transaction()
+    email = "alice@example.com"
+    original_id = create_user(store, email, canonical=email)
+
+    with assert_raises(Duplicate) as caught:
+        store.create(duplicate)
+
+    assert type(caught.exception) is Duplicate
+    assert str(caught.exception) == "email taken"
+    assert store.find(email) == original_id
+
+    other_email = "other@example.com"
+    other_id = create_user(store, other_email, canonical=other_email)
+    assert other_id != original_id
+    assert store.find(email) == original_id
+
+
+test_duplicate_preserves_user_and_transaction.case("exact", "alice@example.com")
+test_duplicate_preserves_user_and_transaction.case("normalized", "  ALICE@Example.Com\t")
+
+
+@test
+def test_delete_removes_only_the_requested_user() -> None:
+    store = transaction()
+    first = "alice@example.com"
+    target = "bob+news@example.org"
+    last = "carol.smith@mail.example.net"
+    first_id = create_user(store, first, canonical=first)
+    target_id = create_user(store, target, canonical=target)
+    last_id = create_user(store, last, canonical=last)
+
+    store.delete(target_id)
+
+    assert store.find(target) is None
+    assert store.find(first) == first_id
+    assert store.find(last) == last_id
+    assert store.find("nobody@example.com") is None

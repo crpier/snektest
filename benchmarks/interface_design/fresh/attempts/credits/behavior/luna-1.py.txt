@@ -1,0 +1,53 @@
+import asyncio
+
+from snektest import assert_eq, assert_true, test
+from snektest.assertions import assert_raises
+from probe import assert_blocked
+from subject import Credits
+
+
+@test()
+async def test_amounts_must_be_positive() -> None:
+    credits = Credits()
+    with assert_raises(ValueError):
+        credits.add(0)
+    with assert_raises(ValueError):
+        credits.add(-1)
+    with assert_raises(ValueError):
+        await credits.spend(0)
+    with assert_raises(ValueError):
+        await credits.spend(-1)
+
+
+@test()
+async def test_waiters_retry_after_credit_and_spend_atomically() -> None:
+    credits = Credits()
+    first_checked = asyncio.Event()
+    second_checked = asyncio.Event()
+    async with assert_blocked(
+        credits.spend(4, checked=first_checked.set), until=first_checked
+    ) as first:
+        async with assert_blocked(
+            credits.spend(5, checked=second_checked.set), until=second_checked
+        ) as second:
+            first_checked.clear()
+            second_checked.clear()
+            credits.add(3)
+            await first.still_blocked(until=first_checked)
+            await second.still_blocked(until=second_checked)
+            credits.add(6)
+            results = await asyncio.gather(first.completes(), second.completes())
+    assert_true(all(balance >= 0 for balance in results))
+    assert_true(all(balance <= 9 for balance in results))
+
+
+@test()
+async def test_cancelling_waiter_has_no_effect() -> None:
+    credits = Credits()
+    checked = asyncio.Event()
+    async with assert_blocked(
+        credits.spend(5, checked=checked.set), until=checked
+    ) as job:
+        await job.cancel()
+    credits.add(2)
+    assert_eq(await credits.spend(2), 0)

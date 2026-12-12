@@ -1,0 +1,98 @@
+from collections.abc import Generator
+
+from snektest import (
+    Param,
+    assert_eq,
+    assert_raises,
+    fixture,
+    load_fixture,
+    test,
+)
+
+from subject import Duplicate, Store
+
+
+@fixture(scope="session")
+def shared_store() -> Generator[Store]:
+    store = Store()
+    try:
+        yield store
+    finally:
+        store.close()
+
+
+@fixture
+def transaction() -> Generator[Store]:
+    store = load_fixture(shared_store())
+    store.begin()
+    try:
+        yield store
+    finally:
+        store.rollback()
+
+
+def create_user(store: Store, email: str) -> int:
+    return store.create(email)
+
+
+@test(
+    [
+        Param(value=("alice@example.com", "alice@example.com"), name="alice"),
+        Param(value=("bob@example.org", "bob@example.org"), name="bob"),
+        Param(value=("carol@example.net", "carol@example.net"), name="carol"),
+    ]
+)
+def test_create_and_find_round_trip(row: tuple[str, str]) -> None:
+    email, expected = row
+    store = load_fixture(transaction())
+    user_id = create_user(store, email)
+    assert_eq(store.find(email), user_id)
+    assert_eq(store.find(expected), user_id)
+
+
+@test(
+    [
+        Param(
+            value=("  Alice@Example.COM  ", "alice@example.com"),
+            name="mixed-case-and-spaces",
+        ),
+        Param(
+            value=("  BOB@EXAMPLE.ORG ", "bob@example.org"),
+            name="uppercase-and-spaces",
+        ),
+    ]
+)
+def test_insert_and_lookup_normalize_addresses(row: tuple[str, str]) -> None:
+    inserted, normalized = row
+    store = load_fixture(transaction())
+    user_id = create_user(store, inserted)
+    assert_eq(store.find(normalized), user_id)
+    assert_eq(store.find(inserted), user_id)
+
+
+@test()
+def test_duplicate_is_exact_and_preserves_original() -> None:
+    store = load_fixture(transaction())
+    original_id = create_user(store, "Person@example.com")
+    with assert_raises(Duplicate) as caught:
+        create_user(store, " person@EXAMPLE.COM ")
+    assert_eq(type(caught.exception), Duplicate)
+    assert_eq(str(caught.exception), "email taken")
+    assert_eq(store.find("PERSON@example.com"), original_id)
+    assert_eq(create_user(store, "other@example.com") > original_id, True)
+
+
+@test()
+def test_delete_removes_only_selected_user() -> None:
+    store = load_fixture(transaction())
+    first_id = create_user(store, "first@example.com")
+    second_id = create_user(store, "second@example.com")
+    store.delete(first_id)
+    assert_eq(store.find("first@example.com"), None)
+    assert_eq(store.find("second@example.com"), second_id)
+
+
+@test()
+def test_missing_user_returns_none() -> None:
+    store = load_fixture(transaction())
+    assert_eq(store.find("missing@example.com"), None)

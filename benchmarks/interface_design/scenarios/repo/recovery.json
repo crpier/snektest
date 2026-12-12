@@ -1,0 +1,10 @@
+{
+  "drop_next": [
+    "            raise Duplicate(\"email taken\") from exc\n        return int(cur.lastrowid or 0)",
+    "            self._rejected = True\n            raise Duplicate(\"email taken\") from exc\n        if getattr(self, \"_rejected\", False):\n            self._rejected = False\n            _hit()\n            self._db.execute(\"DELETE FROM users WHERE rowid=?\", (cur.lastrowid,))\n        return int(cur.lastrowid or 0)"
+  ],
+  "lose_existing": [
+    "            raise Duplicate(\"email taken\") from exc\n        return int(cur.lastrowid or 0)",
+    "            self._rejected = True\n            raise Duplicate(\"email taken\") from exc\n        if getattr(self, \"_rejected\", False):\n            self._rejected = False\n            _hit()\n            self._db.execute(\"DELETE FROM users WHERE rowid<>?\", (cur.lastrowid,))\n        return int(cur.lastrowid or 0)"
+  ]
+}

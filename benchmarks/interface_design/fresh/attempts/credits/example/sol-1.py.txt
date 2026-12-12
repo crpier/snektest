@@ -1,0 +1,123 @@
+import asyncio
+
+from snektest import assert_eq, assert_false, assert_raises, test
+from subject import Credits
+
+
+@test()
+async def test_positive_amounts_and_remaining_balance() -> None:
+    credits = Credits()
+    async with asyncio.timeout(2):
+        credits.add(7)
+        credits.add(2)
+        for invalid in (0, -3):
+            with assert_raises(ValueError):
+                credits.add(invalid)
+            with assert_raises(ValueError):
+                await credits.spend(invalid)
+        assert_eq(await credits.spend(4), 5)
+        assert_eq(await credits.spend(5), 0)
+
+
+@test()
+async def test_every_add_wakes_both_jobs_and_smaller_job_can_overtake() -> None:
+    credits = Credits()
+    large_checked = asyncio.Event()
+    small_checked = asyncio.Event()
+
+    async with asyncio.timeout(2), asyncio.TaskGroup() as group:
+        large = group.create_task(credits.spend(4, checked=large_checked.set))
+        await large_checked.wait()
+        assert_false(large.done())
+        small = group.create_task(credits.spend(3, checked=small_checked.set))
+        await small_checked.wait()
+        assert_false(small.done())
+
+        large_checked.clear()
+        small_checked.clear()
+        credits.add(1)
+        await large_checked.wait()
+        await small_checked.wait()
+        assert_false(large.done())
+        assert_false(small.done())
+
+        large_checked.clear()
+        small_checked.clear()
+        credits.add(2)
+        await large_checked.wait()
+        await small_checked.wait()
+        assert_eq(await small, 0)
+        assert_false(large.done())
+
+        credits.add(5)
+        assert_eq(await large, 1)
+        assert_eq(await credits.spend(1), 0)
+
+
+@test()
+async def test_competing_jobs_cannot_both_spend_the_same_credit() -> None:
+    credits = Credits()
+    checkpoints = (asyncio.Event(), asyncio.Event())
+
+    async with asyncio.timeout(2), asyncio.TaskGroup() as group:
+        jobs = [
+            group.create_task(credits.spend(3, checked=checkpoint.set))
+            for checkpoint in checkpoints
+        ]
+        for checkpoint in checkpoints:
+            await checkpoint.wait()
+            checkpoint.clear()
+        assert_eq(sum(job.done() for job in jobs), 0)
+
+        credits.add(4)
+        for checkpoint in checkpoints:
+            await checkpoint.wait()
+        finished = [job for job in jobs if job.done()]
+        assert_eq(len(finished), 1)
+        assert_eq(await finished[0], 1)
+
+        credits.add(2)
+        assert_eq(sorted([await job for job in jobs]), [0, 1])
+
+
+@test()
+async def test_cancelling_a_waiter_preserves_credit_and_other_waiters() -> None:
+    credits = Credits()
+    credits.add(2)
+    cancelled_checked = asyncio.Event()
+    survivor_checked = asyncio.Event()
+
+    async with asyncio.timeout(2), asyncio.TaskGroup() as group:
+        cancelled = group.create_task(credits.spend(5, checked=cancelled_checked.set))
+        survivor = group.create_task(credits.spend(5, checked=survivor_checked.set))
+        await cancelled_checked.wait()
+        await survivor_checked.wait()
+        assert_false(cancelled.done())
+        assert_false(survivor.done())
+
+        cancelled.cancel()
+        with assert_raises(asyncio.CancelledError):
+            await cancelled
+
+        credits.add(3)
+        assert_eq(await survivor, 0)
+        assert_eq(cancelled.cancelled(), True)
+
+
+@test()
+async def test_callback_runs_in_spending_task_before_checking_balance() -> None:
+    credits = Credits()
+    observations: list[bool] = []
+
+    async def spend() -> int:
+        owner = asyncio.current_task()
+
+        def supply_credit() -> None:
+            observations.append(asyncio.current_task() is owner)
+            credits.add(3)
+
+        return await credits.spend(2, checked=supply_credit)
+
+    async with asyncio.timeout(2), asyncio.TaskGroup() as group:
+        assert_eq(await group.create_task(spend()), 1)
+        assert_eq(observations, [True])

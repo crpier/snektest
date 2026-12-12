@@ -1,0 +1,106 @@
+from collections.abc import Generator
+
+import pytest
+
+from subject import Conflict, Stockroom
+
+
+@pytest.fixture
+def room() -> Generator[Stockroom]:
+    initial = {"a": 9, "b": 3, "c": 0}
+    try:
+        yield Stockroom(initial)
+    finally:
+        initial.clear()
+
+
+def counts(room: Stockroom) -> tuple[int, int, int]:
+    return room.count("a"), room.count("b"), room.count("c")
+
+
+def test_transfer_updates_only_the_two_bins_and_returns_destination_total(
+    room: Stockroom,
+) -> None:
+    assert counts(room) == (9, 3, 0)
+    assert room.move("partial", "a", "b", 4) == 7
+    assert counts(room) == (5, 7, 0)
+    assert room.move("drain", "a", "c", 5) == 5
+    assert counts(room) == (0, 7, 5)
+
+
+def test_distinct_keys_apply_identical_requests_independently(room: Stockroom) -> None:
+    assert room.move("first", "a", "b", 2) == 5
+    assert room.move("second", "a", "b", 2) == 7
+    assert counts(room) == (5, 7, 0)
+    assert room.move("first", "a", "b", 2) == 5
+    assert room.move("second", "a", "b", 2) == 7
+    assert counts(room) == (5, 7, 0)
+
+
+def test_replay_does_not_require_stock_and_returns_historical_receipt(
+    room: Stockroom,
+) -> None:
+    assert room.move("original", "a", "b", 9) == 12
+    assert room.move("later", "b", "c", 5) == 5
+    assert counts(room) == (0, 7, 5)
+    assert room.move("original", "a", "b", 9) == 12
+    assert counts(room) == (0, 7, 5)
+
+
+@pytest.mark.parametrize(
+    "source,target,units",
+    [
+        pytest.param("c", "b", 2, id="source"),
+        pytest.param("a", "c", 2, id="target"),
+        pytest.param("a", "b", 3, id="units"),
+        pytest.param("a", "a", 2, id="same-bin"),
+        pytest.param("a", "b", 0, id="zero-units"),
+    ],
+)
+def test_successful_key_rejects_changed_requests_without_changing_original_receipt(
+    room: Stockroom, source: str, target: str, units: int
+) -> None:
+    assert room.move("prime", "a", "c", 3) == 3
+    assert room.move("reserved", "a", "b", 2) == 5
+    with pytest.raises(Conflict) as caught:
+        room.move("reserved", source, target, units)
+    assert type(caught.value) is Conflict
+    assert str(caught.value) == "reserved"
+    assert counts(room) == (4, 5, 3)
+    assert room.move("reserved", "a", "b", 2) == 5
+    assert counts(room) == (4, 5, 3)
+
+
+@pytest.mark.parametrize(
+    "source,target,units,message",
+    [
+        pytest.param("a", "a", 2, "invalid transfer", id="same-bin"),
+        pytest.param("a", "b", 0, "invalid transfer", id="zero"),
+        pytest.param("a", "b", -2, "invalid transfer", id="negative"),
+        pytest.param("a", "b", 10, "insufficient stock", id="overdraw"),
+        pytest.param("c", "b", 1, "insufficient stock", id="empty-source"),
+    ],
+)
+def test_invalid_move_preserves_stock_and_leaves_key_available(
+    room: Stockroom, source: str, target: str, units: int, message: str
+) -> None:
+    with pytest.raises(ValueError) as caught:
+        room.move("retry", source, target, units)
+    assert type(caught.value) is ValueError
+    assert str(caught.value) == message
+    assert counts(room) == (9, 3, 0)
+    assert room.move("retry", "b", "a", 2) == 11
+    assert counts(room) == (11, 1, 0)
+
+
+def test_identical_request_can_succeed_after_replenishment(room: Stockroom) -> None:
+    with pytest.raises(ValueError) as caught:
+        room.move("retry", "c", "b", 2)
+    assert type(caught.value) is ValueError
+    assert str(caught.value) == "insufficient stock"
+    assert counts(room) == (9, 3, 0)
+    assert room.move("replenish", "a", "c", 2) == 2
+    assert room.move("retry", "c", "b", 2) == 5
+    assert counts(room) == (7, 5, 0)
+    assert room.move("retry", "c", "b", 2) == 5
+    assert counts(room) == (7, 5, 0)

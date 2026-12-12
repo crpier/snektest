@@ -1,0 +1,28 @@
+import pytest
+
+from subject import Action, Role, authorize
+
+
+_CASES: list[pytest.ParameterSet] = [
+    pytest.param(role, action, owner, suspended, expected, id=f"{role}-{action}-owner-{owner}-suspended-{suspended}")
+    for role, permissions in (
+        ("admin", {"read": (True, False), "write": (True, False), "delete": (True, False)}),
+        ("editor", {"read": (True, False), "write": (True, False), "delete": (True, True)}),
+        ("viewer", {"read": (True, False), "write": (False, False), "delete": (False, False)}),
+    )
+    for action, (permitted, owner_required) in permissions.items()
+    for owner in (False, True)
+    for suspended in (False, True)
+    for expected in (permitted and (owner or not owner_required) and not suspended,)
+]
+
+
+@pytest.mark.parametrize(("role", "action", "owner", "suspended", "expected"), _CASES)
+def test_authorize(
+    role: Role,
+    action: Action,
+    owner: bool,
+    suspended: bool,
+    expected: bool,
+) -> None:
+    assert authorize(role, action, owner=owner, suspended=suspended) is expected

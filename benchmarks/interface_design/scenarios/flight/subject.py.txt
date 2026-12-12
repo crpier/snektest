@@ -1,0 +1,33 @@
+import asyncio
+from collections.abc import Awaitable, Callable
+
+
+class Cache:
+    """Successful values are cached. The first caller owns the computation."""
+
+    def __init__(self) -> None:
+        self.attempted = asyncio.Event()
+        self._pending: dict[str, asyncio.Future[str]] = {}
+        self._values: dict[str, str] = {}
+
+    async def get(self, key: str, compute: Callable[[], Awaitable[str]]) -> str:
+        self.attempted.set()
+        if key in self._values:
+            return self._values[key]
+        if key in self._pending:
+            try:
+                result = await asyncio.shield(self._pending[key])
+            except asyncio.CancelledError:
+                raise
+            return result
+        future = asyncio.get_running_loop().create_future()
+        self._pending[key] = future
+        try:
+            value = await compute()
+            self._values[key] = value
+            future.set_result(value)
+            return value
+        finally:
+            self._pending.pop(key, None)
+            if not future.done():
+                future.cancel()

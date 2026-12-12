@@ -1,0 +1,208 @@
+import asyncio
+from collections.abc import AsyncGenerator
+
+from snektest import assert_raises, cases, fixture, test
+from subject import Lanes
+
+
+_WAIT = 3.0
+
+
+class Contender:
+    def __init__(self, lanes: Lanes, lane: str, units: int) -> None:
+        self.checks: asyncio.Queue[None] = asyncio.Queue()
+        self.task = asyncio.create_task(
+            lanes.reserve(lane, units, checked=self.checked)
+        )
+
+    def checked(self) -> None:
+        self.checks.put_nowait(None)
+
+    async def next_check(self) -> None:
+        await asyncio.wait_for(self.checks.get(), timeout=_WAIT)
+
+    async def ticket(self) -> int:
+        done, _ = await asyncio.wait((self.task,), timeout=_WAIT)
+        assert self.task in done, "reservation did not finish"
+        return self.task.result()
+
+
+class Schedule:
+    def __init__(self) -> None:
+        self.lanes = Lanes({"red": 6, "blue": 2})
+        self.tasks: list[asyncio.Task[int]] = []
+
+    def start(self, lane: str, units: int) -> Contender:
+        contender = Contender(self.lanes, lane, units)
+        self.tasks.append(contender.task)
+        return contender
+
+    async def reserve(self, lane: str, units: int) -> int:
+        return await self.start(lane, units).ticket()
+
+    def expect(self, lane: str, available: int, occupied: int) -> None:
+        assert self.lanes.available(lane) == available
+        assert self.lanes.occupied(lane) == occupied
+
+    async def close(self) -> None:
+        if self.tasks:
+            for task in self.tasks:
+                if not task.done():
+                    task.cancel()
+            done, pending = await asyncio.wait(self.tasks, timeout=_WAIT)
+            await asyncio.gather(*done, return_exceptions=True)
+            assert not pending, "reservation tasks did not stop"
+
+
+@fixture
+async def schedule() -> AsyncGenerator[Schedule]:
+    value = Schedule()
+    try:
+        yield value
+    finally:
+        await value.close()
+
+
+@cases
+async def test_reservation_accounting(lane: str, capacity: int, units: int) -> None:
+    run = await schedule()
+    run.expect(lane, capacity, 0)
+    contender = run.start(lane, units)
+    await contender.next_check()
+    ticket = await contender.ticket()
+    assert isinstance(ticket, int)
+    run.expect(lane, capacity - units, units)
+    run.lanes.release(ticket)
+    run.expect(lane, capacity, 0)
+
+
+test_reservation_accounting.case("red-one", "red", 6, 1)
+test_reservation_accounting.case("red-interior", "red", 6, 4)
+test_reservation_accounting.case("red-full", "red", 6, 6)
+test_reservation_accounting.case("blue-full", "blue", 2, 2)
+
+
+@test
+async def test_tickets_survive_out_of_order_releases() -> None:
+    run = await schedule()
+    large = await run.reserve("red", 4)
+    blue = await run.reserve("blue", 2)
+    small = await run.reserve("red", 1)
+    assert len({large, blue, small}) == 3
+    run.expect("red", 1, 5)
+    run.expect("blue", 0, 2)
+
+    with assert_raises(KeyError):
+        run.lanes.release(max(large, blue, small) + 1)
+    run.expect("red", 1, 5)
+    run.expect("blue", 0, 2)
+
+    run.lanes.release(blue)
+    run.expect("red", 1, 5)
+    run.expect("blue", 2, 0)
+    run.lanes.release(large)
+    run.expect("red", 5, 1)
+    replacement = await run.reserve("red", 5)
+    assert replacement not in {large, blue, small}
+    with assert_raises(KeyError):
+        run.lanes.release(large)
+    run.expect("red", 0, 6)
+    run.expect("blue", 2, 0)
+
+    run.lanes.release(small)
+    run.expect("red", 1, 5)
+    run.lanes.release(replacement)
+    run.expect("red", 6, 0)
+
+
+@test
+async def test_release_wakes_all_and_contenders_cannot_overbook() -> None:
+    run = await schedule()
+    one = await run.reserve("red", 1)
+    two = await run.reserve("red", 2)
+    three = await run.reserve("red", 3)
+    left = run.start("red", 3)
+    right = run.start("red", 3)
+    await left.next_check()
+    await right.next_check()
+    assert not left.task.done() and not right.task.done()
+
+    run.lanes.release(one)
+    await left.next_check()
+    await right.next_check()
+    assert not left.task.done() and not right.task.done()
+    run.expect("red", 1, 5)
+
+    run.lanes.release(two)
+    await left.next_check()
+    await right.next_check()
+    assert left.task.done() != right.task.done()
+    winner, waiter = (left, right) if left.task.done() else (right, left)
+    winning_ticket = await winner.ticket()
+    run.expect("red", 0, 6)
+
+    run.lanes.release(winning_ticket)
+    await waiter.next_check()
+    other = await waiter.ticket()
+    assert other != winning_ticket
+    run.expect("red", 0, 6)
+    run.lanes.release(three)
+    run.expect("red", 3, 3)
+    run.lanes.release(other)
+    run.expect("red", 6, 0)
+
+
+@test
+async def test_coalesced_releases_and_independent_lane_progress() -> None:
+    run = await schedule()
+    red_a = await run.reserve("red", 2)
+    red_b = await run.reserve("red", 3)
+    blue = await run.reserve("blue", 2)
+    red_waiter = run.start("red", 6)
+    blue_waiter = run.start("blue", 1)
+    await red_waiter.next_check()
+    await blue_waiter.next_check()
+    run.expect("red", 1, 5)
+    run.expect("blue", 0, 2)
+
+    run.lanes.release(blue)
+    next_blue = await blue_waiter.ticket()
+    assert not red_waiter.task.done()
+    run.expect("red", 1, 5)
+    run.expect("blue", 1, 1)
+
+    run.lanes.release(red_a)
+    run.lanes.release(red_b)
+    next_red = await red_waiter.ticket()
+    run.expect("red", 0, 6)
+    run.expect("blue", 1, 1)
+    run.lanes.release(next_red)
+    run.lanes.release(next_blue)
+    run.expect("red", 6, 0)
+    run.expect("blue", 2, 0)
+
+
+@test
+async def test_cancelling_a_queued_reservation_preserves_the_survivor() -> None:
+    run = await schedule()
+    held = await run.reserve("red", 4)
+    cancelled = run.start("red", 3)
+    survivor = run.start("red", 6)
+    await cancelled.next_check()
+    await survivor.next_check()
+    assert not cancelled.task.done() and not survivor.task.done()
+    run.expect("red", 2, 4)
+
+    cancelled.task.cancel()
+    with assert_raises(asyncio.CancelledError):
+        await cancelled.ticket()
+    assert not survivor.task.done()
+    run.expect("red", 2, 4)
+
+    run.lanes.release(held)
+    await survivor.next_check()
+    ticket = await survivor.ticket()
+    run.expect("red", 0, 6)
+    run.lanes.release(ticket)
+    run.expect("red", 6, 0)
+    run.expect("blue", 2, 0)

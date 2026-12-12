@@ -1,0 +1,60 @@
+import asyncio
+
+from snektest import assert_eq, assert_false, assert_true, test
+
+from probe import test_task
+from subject import Limiter
+
+
+@test()
+async def test_single_credit_and_idle_advances_do_not_accumulate() -> None:
+    limiter = Limiter()
+    assert_eq(await limiter.acquire(), 0)
+
+    limiter.advance()
+    limiter.advance()
+    assert_eq(await limiter.acquire(), 2)
+
+    limiter.attempted.clear()
+    async with test_task(limiter.acquire()) as waiting:
+        await waiting.wait_for(limiter.attempted)
+        waiting.assert_pending()
+        limiter.advance()
+        assert_eq(await waiting.result(), 3)
+
+    limiter.attempted.clear()
+    async with test_task(limiter.acquire()) as waiting:
+        await waiting.wait_for(limiter.attempted)
+        waiting.assert_pending()
+        limiter.advance()
+        assert_eq(await waiting.result(), 4)
+
+
+@test()
+async def test_cancelled_waiter_does_not_consume_or_mint_credit() -> None:
+    limiter = Limiter()
+    assert_eq(await limiter.acquire(), 0)
+
+    limiter.attempted.clear()
+    async with test_task(limiter.acquire()) as cancelled:
+        await cancelled.wait_for(limiter.attempted)
+        cancelled.assert_pending()
+        await cancelled.cancel()
+
+    limiter.attempted.clear()
+    async with test_task(limiter.acquire()) as next_waiter:
+        await next_waiter.wait_for(limiter.attempted)
+        next_waiter.assert_pending()
+
+        limiter.advance()
+        assert_eq(await next_waiter.result(), 1)
+
+    limiter.attempted.clear()
+    async with test_task(limiter.acquire()) as blocked_again:
+        await blocked_again.wait_for(limiter.attempted)
+        blocked_again.assert_pending()
+        assert_true(limiter.attempted.is_set())
+        blocked_again.assert_pending()
+        limiter.advance()
+        assert_eq(await blocked_again.result(), 2)
+    assert_false(False)

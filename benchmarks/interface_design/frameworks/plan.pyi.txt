@@ -1,0 +1,71 @@
+from collections.abc import AsyncGenerator, Awaitable, Callable, Coroutine, Generator
+from typing import Generic, Literal, Protocol, TypeVar, overload
+
+__all__ = [
+    "AsyncSource",
+    "Plan",
+    "Source",
+    "SyncSource",
+    "each",
+    "fixture",
+    "load",
+    "rows",
+    "test",
+    "using",
+]
+
+_T_co = TypeVar("_T_co", covariant=True)
+
+class Source(Generic[_T_co]): ...  # noqa: UP046 - explicit covariance for opaque sources
+class SyncSource(Source[_T_co]): ...
+class AsyncSource(Source[_T_co]): ...
+
+class _FunctionFixture(Protocol):
+    @overload
+    def __call__[**P, T](
+        self, func: Callable[P, Generator[T]], /
+    ) -> Callable[P, SyncSource[T]]: ...
+    @overload
+    def __call__[**P, T](
+        self, func: Callable[P, AsyncGenerator[T]], /
+    ) -> Callable[P, AsyncSource[T]]: ...
+
+class _SessionFixture(Protocol):
+    @overload
+    def __call__[T](
+        self, func: Callable[[], Generator[T]], /
+    ) -> Callable[[], SyncSource[T]]: ...
+    @overload
+    def __call__[T](
+        self, func: Callable[[], AsyncGenerator[T]], /
+    ) -> Callable[[], AsyncSource[T]]: ...
+
+@overload
+def fixture[**P, T](
+    func: Callable[P, Generator[T]], /
+) -> Callable[P, SyncSource[T]]: ...
+@overload
+def fixture[**P, T](
+    func: Callable[P, AsyncGenerator[T]], /
+) -> Callable[P, AsyncSource[T]]: ...
+@overload
+def fixture(*, scope: Literal["session"]) -> _SessionFixture: ...
+@overload
+def fixture(*, scope: Literal["function"] = "function") -> _FunctionFixture: ...
+@overload
+def load[T](src: SyncSource[T], /) -> T: ...
+@overload
+def load[T](src: AsyncSource[T], /) -> Awaitable[T]: ...
+def each[T](**choices: T) -> Source[T]: ...
+def rows[T](**choices: T) -> Source[T]: ...
+
+class Plan[*Ts]:
+    def and_[T](self, src: Source[T], /) -> Plan[*Ts, T]: ...
+    def test(
+        self, func: Callable[[*Ts], Awaitable[None] | None], /
+    ) -> Callable[..., Awaitable[None]]: ...
+
+def using[T](src: Source[T], /) -> Plan[T]: ...
+def test[R: Coroutine[None, None, None] | None](
+    func: Callable[[], R], /
+) -> Callable[[], R]: ...

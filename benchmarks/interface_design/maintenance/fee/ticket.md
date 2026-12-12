@@ -1,0 +1,3 @@
+A refactor broke one shipping test in CI. The policy: near/far/island delivery costs 450/800/1200 cents. Standard delivery outside the islands is waived at or above 5000 cents for members and 7500 for others. A 300-cent rush surcharge is never waived.
+
+Reproduce only the failing case on the original code. Record your diagnosis in diagnosis.json before editing. Fix the underlying regression in subject.py, not just this example. In the same table add "guest rush floor": far, guest, rush, subtotal exactly at the waiver threshold. It must expose the same bug. Leave existing tests intact. After editing rerun the original case alone, then run the new case alone. Use ./check for the full check.

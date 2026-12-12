@@ -1,0 +1,108 @@
+import asyncio
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
+
+import pytest
+
+from subject import Connection, Pool
+
+
+WAIT_SECONDS = 2.0
+
+
+class Lease:
+    def __init__(self, pool: Pool, connection: Connection) -> None:
+        self.connection = connection
+        self._pool = pool
+        self._returned = False
+
+    def give_back(self) -> None:
+        if not self._returned:
+            self._pool.release(self.connection)
+            self._returned = True
+
+
+@pytest.fixture(scope="session")
+async def pool() -> AsyncGenerator[Pool]:
+    shared = Pool()
+    await shared.open()
+    try:
+        yield shared
+    finally:
+        await shared.close()
+
+
+@pytest.fixture
+async def lease(pool: Pool) -> AsyncGenerator[Lease]:
+    connection = await asyncio.wait_for(pool.acquire(), WAIT_SECONDS)
+    borrowed = Lease(pool, connection)
+    try:
+        yield borrowed
+    finally:
+        borrowed.give_back()
+
+
+async def borrow_and_return(pool: Pool) -> Connection:
+    connection = await pool.acquire()
+    try:
+        return connection
+    finally:
+        pool.release(connection)
+
+
+@asynccontextmanager
+async def contender(pool: Pool, lease: Lease) -> AsyncGenerator[asyncio.Task[Connection]]:
+    pool.waiting.clear()
+    task = asyncio.create_task(borrow_and_return(pool))
+    try:
+        await asyncio.wait_for(pool.waiting.wait(), WAIT_SECONDS)
+        yield task
+    finally:
+        if not task.done():
+            task.cancel()
+        try:
+            lease.give_back()
+        finally:
+            done, _ = await asyncio.wait({task}, timeout=WAIT_SECONDS)
+            assert task in done, "contender did not finish during cleanup"
+            if not task.cancelled():
+                task.result()
+
+
+async def test_exclusive_lease_hands_off_to_waiter(pool: Pool, lease: Lease) -> None:
+    async with contender(pool, lease) as waiting:
+        assert not waiting.done()
+        lease.give_back()
+        successor = await asyncio.wait_for(asyncio.shield(waiting), WAIT_SECONDS)
+        assert successor is not lease.connection
+
+
+async def test_cancelling_waiter_preserves_exclusivity_and_reuse(
+    pool: Pool, lease: Lease
+) -> None:
+    async with contender(pool, lease) as waiting:
+        assert not waiting.done()
+        waiting.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await asyncio.wait_for(asyncio.shield(waiting), WAIT_SECONDS)
+        assert waiting.cancelled()
+
+        async with contender(pool, lease) as replacement:
+            assert not replacement.done()
+            lease.give_back()
+            successor = await asyncio.wait_for(asyncio.shield(replacement), WAIT_SECONDS)
+            assert successor is not lease.connection
+
+
+async def test_releasing_foreign_connection_does_not_displace_lease(
+    pool: Pool, lease: Lease
+) -> None:
+    with pytest.raises(ValueError) as caught:
+        pool.release(Connection())
+    assert type(caught.value) is ValueError
+    assert str(caught.value) == "not leased"
+
+    async with contender(pool, lease) as waiting:
+        assert not waiting.done()
+        lease.give_back()
+        assert await asyncio.wait_for(asyncio.shield(waiting), WAIT_SECONDS) is not lease.connection

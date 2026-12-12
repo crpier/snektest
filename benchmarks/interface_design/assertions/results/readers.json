@@ -1,0 +1,215 @@
+[
+  {
+    "arm": "native",
+    "model": "openai/gpt-6.2-sol",
+    "correct": [
+      "charge",
+      "state",
+      "wire",
+      "route",
+      "claim",
+      "net",
+      "balance"
+    ]
+  },
+  {
+    "arm": "native",
+    "model": "openai/gpt-6-luna",
+    "correct": [
+      "charge",
+      "state",
+      "wire",
+      "route",
+      "claim",
+      "net",
+      "balance"
+    ]
+  },
+  {
+    "arm": "native",
+    "model": "openai/gpt-6.1-terra",
+    "correct": [
+      "charge",
+      "state",
+      "wire",
+      "route",
+      "claim",
+      "net",
+      "balance"
+    ]
+  },
+  {
+    "arm": "helpers",
+    "model": "openai/gpt-6.2-sol",
+    "correct": [
+      "charge",
+      "state",
+      "wire",
+      "route",
+      "claim",
+      "quota",
+      "net"
+    ]
+  },
+  {
+    "arm": "helpers",
+    "model": "openai/gpt-6-luna",
+    "correct": [
+      "charge",
+      "state",
+      "wire",
+      "route",
+      "claim",
+      "quota",
+      "net"
+    ]
+  },
+  {
+    "arm": "helpers",
+    "model": "openai/gpt-6.1-terra",
+    "correct": [
+      "charge",
+      "state",
+      "wire",
+      "route",
+      "claim",
+      "quota",
+      "net"
+    ]
+  },
+  {
+    "arm": "mixed",
+    "model": "openai/gpt-6.2-sol",
+    "correct": [
+      "charge",
+      "state",
+      "wire",
+      "route",
+      "claim",
+      "quota",
+      "net"
+    ]
+  },
+  {
+    "arm": "mixed",
+    "model": "openai/gpt-6-luna",
+    "correct": [
+      "charge",
+      "state",
+      "wire",
+      "route",
+      "claim",
+      "quota",
+      "net"
+    ]
+  },
+  {
+    "arm": "mixed",
+    "model": "openai/gpt-6.1-terra",
+    "correct": [
+      "charge",
+      "state",
+      "wire",
+      "route",
+      "claim",
+      "quota",
+      "net"
+    ]
+  },
+  {
+    "arm": "fluent",
+    "model": "openai/gpt-6.2-sol",
+    "correct": [
+      "charge",
+      "state",
+      "wire",
+      "route",
+      "claim",
+      "quota",
+      "net"
+    ]
+  },
+  {
+    "arm": "fluent",
+    "model": "openai/gpt-6-luna",
+    "correct": [
+      "charge",
+      "state",
+      "wire",
+      "route",
+      "claim",
+      "quota",
+      "net"
+    ]
+  },
+  {
+    "arm": "fluent",
+    "model": "openai/gpt-6.1-terra",
+    "correct": [
+      "charge",
+      "state",
+      "wire",
+      "route",
+      "claim",
+      "quota",
+      "net"
+    ]
+  },
+  {
+    "arm": "plain",
+    "model": "openai/gpt-6.2-sol",
+    "correct": []
+  },
+  {
+    "arm": "plain",
+    "model": "openai/gpt-6-luna",
+    "correct": []
+  },
+  {
+    "arm": "plain",
+    "model": "openai/gpt-6.1-terra",
+    "correct": []
+  },
+  {
+    "arm": "pytest",
+    "model": "openai/gpt-6.2-sol",
+    "correct": [
+      "charge",
+      "state",
+      "wire",
+      "route",
+      "claim",
+      "quota",
+      "net",
+      "balance"
+    ]
+  },
+  {
+    "arm": "pytest",
+    "model": "openai/gpt-6-luna",
+    "correct": [
+      "charge",
+      "state",
+      "wire",
+      "route",
+      "claim",
+      "quota",
+      "net",
+      "balance"
+    ]
+  },
+  {
+    "arm": "pytest",
+    "model": "openai/gpt-6.1-terra",
+    "correct": [
+      "charge",
+      "state",
+      "wire",
+      "route",
+      "claim",
+      "quota",
+      "net",
+      "balance"
+    ]
+  }
+]

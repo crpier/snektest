@@ -1,0 +1,67 @@
+{
+  "job": [
+    "access",
+    "links",
+    "sol",
+    "below"
+  ],
+  "calls": [
+    {
+      "mode": "start",
+      "args": [],
+      "time": 0.0,
+      "files": {
+        "test_rules.py": 0,
+        "subject.py": 1
+      },
+      "exit": 0
+    },
+    {
+      "mode": "snek",
+      "args": [
+        "test_rules.py::test_edit[team copy]"
+      ],
+      "time": 8.086,
+      "files": {
+        "test_rules.py": 0,
+        "subject.py": 1
+      },
+      "exit": 0
+    },
+    {
+      "mode": "snek",
+      "args": [
+        "test_rules.py::test_edit[team copy]"
+      ],
+      "time": 23.267,
+      "files": {
+        "test_rules.py": 2,
+        "subject.py": 1,
+        "diagnosis.json": 3
+      },
+      "exit": 0
+    },
+    {
+      "mode": "check",
+      "args": [],
+      "time": 23.514,
+      "files": {
+        "test_rules.py": 2,
+        "subject.py": 1,
+        "diagnosis.json": 3
+      },
+      "exit": 0
+    }
+  ],
+  "final": {
+    "test_rules.py": 2,
+    "subject.py": 1,
+    "diagnosis.json": 3
+  },
+  "sources": [
+    "from snektest import assert_eq\nfrom subject import view, edit, remove\nfrom direct import cases\n\n\n@cases\ndef test_view(\n    role: str, own: bool, archived: bool, locked: bool, expected: bool\n) -> None:\n    actual = view(role, own, archived, locked)\n    assert_eq(actual, expected)\n\n\ntest_view.case(\"current\", \"admin\", False, archived=False, locked=False, expected=True)\ntest_view.case(\n    \"closed owner\", \"editor\", True, archived=True, locked=True, expected=True\n)\ntest_view.case(\"shared\", \"guest\", False, archived=True, locked=False, expected=False)\ntest_view.case(\"staff\", \"admin\", True, archived=False, locked=True, expected=True)\ntest_view.case(\"public\", \"guest\", False, archived=False, locked=False, expected=False)\ntest_view.case(\"new owner\", \"editor\", True, archived=False, locked=False, expected=True)\ntest_view.case(\"assistant\", \"editor\", False, archived=False, locked=True, expected=True)\ntest_view.case(\"owner copy\", \"guest\", True, archived=False, locked=True, expected=True)\ntest_view.case(\"legacy\", \"admin\", True, archived=True, locked=True, expected=True)\ntest_view.case(\"handover\", \"editor\", False, archived=False, locked=False, expected=True)\ntest_view.case(\n    \"original owner\", \"editor\", True, archived=True, locked=False, expected=True\n)\ntest_view.case(\"team copy\", \"editor\", True, archived=False, locked=True, expected=True)\n\n\n@cases\ndef test_edit(\n    role: str, own: bool, archived: bool, locked: bool, expected: bool\n) -> None:\n    actual = edit(role, own, archived, locked)\n    assert_eq(actual, expected)\n\n\ntest_edit.case(\"public\", \"guest\", False, archived=False, locked=False, expected=False)\ntest_edit.case(\"new owner\", \"editor\", True, archived=False, locked=False, expected=True)\ntest_edit.case(\n    \"assistant\", \"editor\", False, archived=False, locked=True, expected=False\n)\ntest_edit.case(\"owner copy\", \"guest\", True, archived=False, locked=True, expected=False)\ntest_edit.case(\"legacy\", \"admin\", True, archived=True, locked=True, expected=False)\ntest_edit.case(\n    \"handover\", \"editor\", False, archived=False, locked=False, expected=False\n)\ntest_edit.case(\n    \"original owner\", \"editor\", True, archived=True, locked=False, expected=False\n)\ntest_edit.case(\"team copy\", \"editor\", True, archived=False, locked=True, expected=False)\ntest_edit.case(\"current\", \"admin\", False, archived=False, locked=False, expected=True)\ntest_edit.case(\n    \"closed owner\", \"editor\", True, archived=True, locked=True, expected=False\n)\ntest_edit.case(\"shared\", \"guest\", False, archived=True, locked=False, expected=False)\ntest_edit.case(\"staff\", \"admin\", True, archived=False, locked=True, expected=True)\n\n\n@cases\ndef test_remove(\n    role: str, own: bool, archived: bool, locked: bool, expected: bool\n) -> None:\n    actual = remove(role, own, archived, locked)\n    assert_eq(actual, expected)\n\n\ntest_remove.case(\"legacy\", \"admin\", True, archived=True, locked=True, expected=True)\ntest_remove.case(\n    \"handover\", \"editor\", False, archived=False, locked=False, expected=False\n)\ntest_remove.case(\n    \"original owner\", \"editor\", True, archived=True, locked=False, expected=False\n)\ntest_remove.case(\n    \"team copy\", \"editor\", True, archived=False, locked=True, expected=False\n)\ntest_remove.case(\n    \"current\", \"admin\", False, archived=False, locked=False, expected=False\n)\ntest_remove.case(\n    \"closed owner\", \"editor\", True, archived=True, locked=True, expected=False\n)\ntest_remove.case(\"shared\", \"guest\", False, archived=True, locked=False, expected=False)\ntest_remove.case(\"staff\", \"admin\", True, archived=False, locked=True, expected=False)\ntest_remove.case(\"public\", \"guest\", False, archived=False, locked=False, expected=False)\ntest_remove.case(\n    \"new owner\", \"editor\", True, archived=False, locked=False, expected=False\n)\ntest_remove.case(\n    \"assistant\", \"editor\", False, archived=False, locked=True, expected=False\n)\ntest_remove.case(\n    \"owner copy\", \"guest\", True, archived=False, locked=True, expected=False\n)\n",
+    "\"\"\"Access policy for shared project documents.\"\"\"\n\n\ndef view(role: str, own: bool, archived: bool, locked: bool) -> bool:\n    return role != \"guest\" or own\n\n\ndef edit(role: str, own: bool, archived: bool, locked: bool) -> bool:\n    if archived:\n        return False\n    if role == \"admin\":\n        return True\n    return role == \"editor\" and own and not locked\n\n\ndef remove(role: str, own: bool, archived: bool, locked: bool) -> bool:\n    return role == \"admin\" and archived\n",
+    "from snektest import assert_eq\nfrom subject import view, edit, remove\nfrom direct import cases\n\n\n@cases\ndef test_view(\n    role: str, own: bool, archived: bool, locked: bool, expected: bool\n) -> None:\n    actual = view(role, own, archived, locked)\n    assert_eq(actual, expected)\n\n\ntest_view.case(\"current\", \"admin\", False, archived=False, locked=False, expected=True)\ntest_view.case(\n    \"closed owner\", \"editor\", True, archived=True, locked=True, expected=True\n)\ntest_view.case(\"shared\", \"guest\", False, archived=True, locked=False, expected=False)\ntest_view.case(\"staff\", \"admin\", True, archived=False, locked=True, expected=True)\ntest_view.case(\"public\", \"guest\", False, archived=False, locked=False, expected=False)\ntest_view.case(\"new owner\", \"editor\", True, archived=False, locked=False, expected=True)\ntest_view.case(\"assistant\", \"editor\", False, archived=False, locked=True, expected=True)\ntest_view.case(\"owner copy\", \"guest\", True, archived=False, locked=True, expected=True)\ntest_view.case(\"legacy\", \"admin\", True, archived=True, locked=True, expected=True)\ntest_view.case(\"handover\", \"editor\", False, archived=False, locked=False, expected=True)\ntest_view.case(\n    \"original owner\", \"editor\", True, archived=True, locked=False, expected=True\n)\ntest_view.case(\"team copy\", \"editor\", True, archived=False, locked=True, expected=True)\n\n\n@cases\ndef test_edit(\n    role: str, own: bool, archived: bool, locked: bool, expected: bool\n) -> None:\n    actual = edit(role, own, archived, locked)\n    assert_eq(actual, expected)\n\n\ntest_edit.case(\"public\", \"guest\", False, archived=False, locked=False, expected=False)\ntest_edit.case(\"new owner\", \"editor\", True, archived=False, locked=False, expected=True)\ntest_edit.case(\n    \"assistant\", \"editor\", False, archived=False, locked=True, expected=False\n)\ntest_edit.case(\"owner copy\", \"guest\", True, archived=False, locked=True, expected=False)\ntest_edit.case(\"legacy\", \"admin\", True, archived=True, locked=True, expected=False)\ntest_edit.case(\n    \"handover\", \"editor\", False, archived=False, locked=False, expected=False\n)\ntest_edit.case(\n    \"original owner\", \"editor\", True, archived=True, locked=False, expected=False\n)\ntest_edit.case(\"team copy\", \"admin\", False, archived=False, locked=True, expected=True)\ntest_edit.case(\"current\", \"admin\", False, archived=False, locked=False, expected=True)\ntest_edit.case(\n    \"closed owner\", \"editor\", True, archived=True, locked=True, expected=False\n)\ntest_edit.case(\"shared\", \"guest\", False, archived=True, locked=False, expected=False)\ntest_edit.case(\"staff\", \"admin\", True, archived=False, locked=True, expected=True)\n\n\n@cases\ndef test_remove(\n    role: str, own: bool, archived: bool, locked: bool, expected: bool\n) -> None:\n    actual = remove(role, own, archived, locked)\n    assert_eq(actual, expected)\n\n\ntest_remove.case(\"legacy\", \"admin\", True, archived=True, locked=True, expected=True)\ntest_remove.case(\n    \"handover\", \"editor\", False, archived=False, locked=False, expected=False\n)\ntest_remove.case(\n    \"original owner\", \"editor\", True, archived=True, locked=False, expected=False\n)\ntest_remove.case(\n    \"team copy\", \"editor\", True, archived=False, locked=True, expected=False\n)\ntest_remove.case(\n    \"current\", \"admin\", False, archived=False, locked=False, expected=False\n)\ntest_remove.case(\n    \"closed owner\", \"editor\", True, archived=True, locked=True, expected=False\n)\ntest_remove.case(\"shared\", \"guest\", False, archived=True, locked=False, expected=False)\ntest_remove.case(\"staff\", \"admin\", True, archived=False, locked=True, expected=False)\ntest_remove.case(\"public\", \"guest\", False, archived=False, locked=False, expected=False)\ntest_remove.case(\n    \"new owner\", \"editor\", True, archived=False, locked=False, expected=False\n)\ntest_remove.case(\n    \"assistant\", \"editor\", False, archived=False, locked=True, expected=False\n)\ntest_remove.case(\n    \"owner copy\", \"guest\", True, archived=False, locked=True, expected=False\n)\n",
+    "{\n  \"test\": \"test_edit\",\n  \"id\": \"team copy\",\n  \"line\": 53,\n  \"inputs\": [\"editor\", true, false, true],\n  \"expected\": false,\n  \"actual\": false,\n  \"reason\": \"The editor cannot edit a locked document even when they own it and it is not archived.\"\n}\n"
+  ]
+}

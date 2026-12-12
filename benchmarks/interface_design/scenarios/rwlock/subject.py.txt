@@ -1,0 +1,43 @@
+import asyncio
+
+
+class RWLock:
+    """Reader/writer exclusion, without fairness or task affinity."""
+
+    def __init__(self) -> None:
+        self.read_checked = asyncio.Event()
+        self.write_checked = asyncio.Event()
+        self._changed = asyncio.Condition()
+        self._readers = 0
+        self._writer = False
+
+    async def read(self) -> None:
+        async with self._changed:
+            while True:
+                self.read_checked.set()
+                if not self._writer:
+                    self._readers += 1
+                    return
+                await self._changed.wait()
+
+    async def release_read(self) -> None:
+        async with self._changed:
+            self._readers -= 1
+            self._changed.notify_all()
+
+    async def write(self) -> None:
+        async with self._changed:
+            while True:
+                self.write_checked.set()
+                if self._readers == 0 and not self._writer:
+                    self._writer = True
+                    return
+                try:
+                    await self._changed.wait()
+                except asyncio.CancelledError:
+                    raise
+
+    async def release_write(self) -> None:
+        async with self._changed:
+            self._writer = False
+            self._changed.notify_all()

@@ -1,0 +1,82 @@
+"""Staged CLI. Resolves literal row locations, then uses the real Snektest CLI."""
+
+import ast
+import json
+import re
+import shlex
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+TEST = "test_rules.py"
+LINKS = Path(".links").exists()
+
+
+def rows():
+    for node in ast.parse(Path(TEST).read_text()).body:
+        if isinstance(node, ast.FunctionDef):
+            for dec in node.decorator_list:
+                if isinstance(dec, ast.Call) and isinstance(dec.func, ast.Name) and dec.func.id == "cases":
+                    for arg in dec.args:
+                        if isinstance(arg, ast.Call):
+                            yield node.name, arg
+        elif isinstance(node, ast.Expr) and isinstance(node.value, ast.Call):
+            fn = node.value.func
+            if isinstance(fn, ast.Attribute) and fn.attr == "case" and isinstance(fn.value, ast.Name):
+                yield fn.value.id, node.value
+
+
+def locations():
+    result = {}
+    for test, call in rows():
+        if not call.args or not isinstance(call.args[0], ast.Constant):
+            continue
+        selector = f"{TEST}::{test}[{call.args[0].value}]"
+        result[selector] = list(range(call.lineno, call.end_lineno + 1))
+    return result
+
+
+def launch(mode, args):
+    if mode == "start":
+        print(Path("TICKET.md").read_text())
+        return 0
+    check = mode == "check"
+    if check:
+        ty = Path(sys.executable).with_name("ty")
+        typed = subprocess.run([ty, "check", "--python", sys.executable, TEST, "subject.py"]).returncode
+        args = [TEST]
+    else:
+        typed = 0
+    if len(args) != 1:
+        print("Pass one selector, quoted when needed.")
+        return 2
+    arg = args[0]
+    if arg == "--collect-only":
+        args = [arg, TEST]
+    elif LINKS and (match := re.fullmatch(r"test_rules\.py:(\d+)", arg)):
+        found = [s for s, lines in locations().items() if int(match[1]) in lines]
+        if len(found) != 1:
+            print("Point to one literal case, not the test body.")
+            return 2
+        args = found
+    proc = subprocess.run([sys.executable, "-m", "snektest", *args], capture_output=True, text=True, timeout=12)
+    print(proc.stdout, end="")
+    print(proc.stderr, file=sys.stderr, end="")
+    if LINKS and proc.returncode == 1:
+        for selector, lines in locations().items():
+            if f"{selector} ... FAIL" in proc.stdout:
+                print(f"Case: {TEST}:{lines[0]}")
+                print(f"Rerun: ./snek {shlex.quote(selector)}")
+    return typed or proc.returncode
+
+
+if __name__ == "__main__":
+    mode, *args = sys.argv[1:]
+    log = Path(".calls.jsonl")
+    snapshot = {"mode": mode, "args": args, "time": time.monotonic(),
+                "files": {p: Path(p).read_text() for p in (TEST, "subject.py", "diagnosis.json") if Path(p).exists()}}
+    result = launch(mode, args)
+    with log.open("a") as out:
+        print(json.dumps({**snapshot, "exit": result}), file=out)
+    raise SystemExit(result)

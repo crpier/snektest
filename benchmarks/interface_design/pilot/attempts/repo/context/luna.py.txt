@@ -1,0 +1,63 @@
+from collections.abc import Generator
+
+from context import Case, Session, cases, fixture, test
+from snektest import assert_eq, assert_is_none, assert_is_not_none, assert_raises
+from subject import Duplicate, Store
+
+
+@fixture
+def store(ctx: Session) -> Generator[Store]:
+    value = Store()
+    try:
+        yield value
+    finally:
+        value.close()
+
+
+@fixture
+def transaction(ctx: Case, database: Store) -> Generator[Store]:
+    database.begin()
+    try:
+        yield database
+    finally:
+        database.rollback()
+
+
+def create_user(database: Store, email: str) -> int:
+    return database.create(email)
+
+
+@cases
+def test_round_trip(ctx: Case, email: str) -> None:
+    database = transaction(ctx, store(ctx))
+    user_id = create_user(database, email)
+    assert_eq(database.find(email), user_id)
+
+
+test_round_trip.case("basic", "alice@example.com")
+test_round_trip.case("mixed_case", "BoB@Example.COM")
+test_round_trip.case("whitespace", "  carol@example.org  ")
+
+
+@test
+def test_duplicate_preserves_original(ctx: Case) -> None:
+    database = transaction(ctx, store(ctx))
+    user_id = create_user(database, "owner@example.com")
+    with assert_raises(Duplicate) as caught:
+        database.create(" OWNER@EXAMPLE.COM ")
+    assert_eq(str(caught.exception), "email taken")
+    assert_eq(database.find("owner@example.com"), user_id)
+    created_after_duplicate = database.create("other@example.com")
+    assert_eq(database.find("other@example.com"), created_after_duplicate)
+
+
+@test
+def test_delete_only_requested_user(ctx: Case) -> None:
+    database = transaction(ctx, store(ctx))
+    first_id = create_user(database, "first@example.com")
+    second_id = create_user(database, "second@example.com")
+    database.delete(first_id)
+    assert_is_none(database.find("first@example.com"))
+    assert_eq(database.find("second@example.com"), second_id)
+    assert_is_none(database.find("missing@example.com"))
+    assert_is_not_none(database.find("second@example.com"))

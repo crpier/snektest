@@ -1,0 +1,37 @@
+import asyncio
+from snektest import assert_eq, assert_false, assert_raises, test
+from subject import Limiter
+
+
+@test()
+async def test_admission() -> None:
+    obj = Limiter()
+    async with asyncio.timeout(1), asyncio.TaskGroup() as tasks:
+        assert_eq(await obj.acquire(), 0)
+        obj.attempted.clear()
+        abandoned = tasks.create_task(obj.acquire())
+        await obj.attempted.wait()
+        abandoned.cancel()
+        with assert_raises(asyncio.CancelledError):
+            await abandoned
+        obj.attempted.clear()
+        successor = tasks.create_task(obj.acquire())
+        await obj.attempted.wait()
+        assert_false(successor.done())
+        obj.advance()
+        assert_eq(await successor, 1)
+        obj.attempted.clear()
+        later = tasks.create_task(obj.acquire())
+        await obj.attempted.wait()
+        assert_false(later.done())
+        obj.advance()
+        assert_eq(await later, 2)
+        obj.advance()
+        obj.advance()
+        assert_eq(await obj.acquire(), 4)
+        obj.attempted.clear()
+        last = tasks.create_task(obj.acquire())
+        await obj.attempted.wait()
+        assert_false(last.done())
+        obj.advance()
+        assert_eq(await last, 5)

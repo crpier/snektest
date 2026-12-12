@@ -1,0 +1,21 @@
+"""Storefront shipping fees, in cents."""
+
+
+def standard(zone: str) -> int:
+    return {"near": 450, "far": 800, "island": 1200}[zone]
+
+
+def shipping(zone: str, cents: int, member: bool, rush: bool) -> int:
+    limit = 5000 if member else 7500
+    base = standard(zone)
+    if zone != "island" and cents > limit:
+        base = 0
+    return base + (300 if rush else 0)
+
+
+def pickup(zone: str, cents: int, member: bool, rush: bool) -> int:
+    return 150 if rush and not member else 0
+
+
+def returns(zone: str, cents: int, member: bool, rush: bool) -> int:
+    return 0 if member else standard(zone)

@@ -1,0 +1,98 @@
+import asyncio
+
+from probe import test_task
+from snektest import assert_eq, assert_true, test
+from subject import Cache
+
+
+@test()
+async def test_same_key_calls_share_leader_and_cache_success() -> None:
+    cache = Cache()
+    started = asyncio.Event()
+    release = asyncio.Event()
+    calls = 0
+
+    async def compute() -> str:
+        nonlocal calls
+        calls += 1
+        started.set()
+        await asyncio.wait_for(release.wait(), timeout=1.0)
+        return "shared value"
+
+    async def unused_compute() -> str:
+        return "incorrect follower value"
+
+    async with test_task(cache.get("item", compute)) as leader:
+        await leader.wait_for(started)
+        cache.attempted.clear()
+        try:
+            async with test_task(cache.get("item", unused_compute)) as follower:
+                await follower.wait_for(cache.attempted)
+                follower.assert_pending()
+                release.set()
+                assert_eq(await leader.result(), "shared value")
+                assert_eq(await follower.result(), "shared value")
+        finally:
+            release.set()
+
+    assert_eq(calls, 1)
+    assert_eq(await cache.get("item", unused_compute), "shared value")
+    assert_eq(calls, 1)
+
+
+@test()
+async def test_cancelled_follower_does_not_cancel_leader_or_block_new_follower() -> None:
+    cache = Cache()
+    leader_started = asyncio.Event()
+    release_leader = asyncio.Event()
+    leader_calls = 0
+
+    async def compute_leader() -> str:
+        nonlocal leader_calls
+        leader_calls += 1
+        leader_started.set()
+        await asyncio.wait_for(release_leader.wait(), timeout=1.0)
+        return "leader result"
+
+    async def compute_follower() -> str:
+        return "must not run"
+
+    async with test_task(cache.get("key", compute_leader)) as leader:
+        await leader.wait_for(leader_started)
+        cache.attempted.clear()
+        async with test_task(cache.get("key", compute_follower)) as abandoned:
+            await abandoned.wait_for(cache.attempted)
+            abandoned.assert_pending()
+            await abandoned.cancel()
+
+        leader.assert_pending()
+        cache.attempted.clear()
+        try:
+            async with test_task(cache.get("key", compute_follower)) as follower:
+                await follower.wait_for(cache.attempted)
+                follower.assert_pending()
+
+                second_started = asyncio.Event()
+                second_release = asyncio.Event()
+
+                async def compute_other_key() -> str:
+                    second_started.set()
+                    await asyncio.wait_for(second_release.wait(), timeout=1.0)
+                    return "independent"
+
+                async with test_task(cache.get("other", compute_other_key)) as other:
+                    await other.wait_for(second_started)
+                    other.assert_pending()
+                    second_release.set()
+                    assert_eq(await other.result(), "independent")
+
+                release_leader.set()
+                assert_eq(await leader.result(), "leader result")
+                assert_eq(await follower.result(), "leader result")
+        finally:
+            release_leader.set()
+
+    assert_eq(leader_calls, 1)
+    assert_true(cache.attempted.is_set())
+    assert_eq(await cache.get("key", compute_follower), "leader result")
+    assert_eq(leader_calls, 1)
