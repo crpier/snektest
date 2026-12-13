@@ -10,9 +10,11 @@ lazy from pathlib import Path
 lazy from statistics import median
 lazy from typing import Any, TypedDict
 
+lazy from benchmarks.comparison.guidance_manifest import fingerprint, validate_guidance
 lazy from benchmarks.comparison.report_data import (
     ARMS,
     AUDITED,
+    GUIDANCE_REQUESTS,
     SESSION_METRICS,
     TASKS,
     USAGE_KEYS,
@@ -104,7 +106,13 @@ def digest(data: bytes | None) -> str | None:
     return None if data is None else sha256(data).hexdigest()
 
 
-def read_outcome(run: Path, job: Job, work: Path, source: bytes | None) -> Outcome:
+def read_outcome(
+    run: Path,
+    job: Job,
+    work: Path,
+    source: bytes | None,
+    guidance_sha256: str | None,
+) -> Outcome:
     try:
         raw = load_json(run / "scores" / f"{job.id}.json")
     except FileNotFoundError:
@@ -117,8 +125,9 @@ def read_outcome(run: Path, job: Job, work: Path, source: bytes | None) -> Outco
         msg = f"{job.id}: score identity or schema does not match the manifest"
         raise ValueError(msg)
     status = raw.get("status")
-    if status == "scorer_error":
-        return Outcome(status)
+    guidance_matches = raw.get("guidance_sha256") == guidance_sha256
+    if not guidance_matches or status == "scorer_error":
+        return Outcome("scorer_error" if guidance_matches else "stale_score")
     if status not in ("scored", "runtime_invalid", "missing_submission"):
         msg = f"{job.id}: unknown scorer status"
         raise ValueError(msg)
@@ -205,12 +214,14 @@ def session_metrics(raw: object) -> dict[str, int | float]:
     }
 
 
-def read_result(run: Path, job: Job, raw_usage: object) -> Result:
+def read_result(
+    run: Path, job: Job, raw_usage: object, guidance_sha256: str | None
+) -> Result:
     work = run / "work" / job.id
     source = optional_bytes(work / "test_solution.py")
     return Result(
         job,
-        read_outcome(run, job, work, source),
+        read_outcome(run, job, work, source, guidance_sha256),
         read_attempts(work, source),
         session_metrics(raw_usage),
     )
@@ -373,8 +384,30 @@ def usage_summary(rows: list[Result], pairs: list[Pair]) -> dict[str, Any]:
     return result
 
 
+def observed_requests(raw: object, guidance_sha256: str) -> dict[str, int] | None:
+    if not isinstance(raw, dict) or raw.get("matched_sessions") != 1:
+        return None
+    observation = raw.get("guidance_requests")
+    if (
+        not isinstance(observation, dict)
+        or observation.get("sha256") != guidance_sha256
+    ):
+        return None
+    counts = observation.get("counts")
+    if not isinstance(counts, dict) or set(counts) != set(GUIDANCE_REQUESTS):
+        return None
+    result: dict[str, int] = {}
+    for key, count in counts.items():
+        if not isinstance(key, str) or type(count) is not int or count < 0:
+            return None
+        result[key] = count
+    return result
+
+
 def comparison(run: Path) -> dict[str, Any]:
     jobs = read_jobs(run)
+    guidance = validate_guidance(run)
+    guidance_sha256 = None if guidance is None else fingerprint(guidance)
     try:
         usage = load_json(run / "usage.json")
     except FileNotFoundError:
@@ -384,7 +417,9 @@ def comparison(run: Path) -> dict[str, Any]:
             msg = "usage.json must be keyed by job ID"
             raise TypeError(msg)
     rows = [
-        read_result(run, job, usage.get(job.id) if usage is not None else None)
+        read_result(
+            run, job, usage.get(job.id) if usage is not None else None, guidance_sha256
+        )
         for job in jobs
     ]
     slots: dict[tuple[str, int], dict[str, Result]] = defaultdict(dict)
@@ -409,7 +444,7 @@ def comparison(run: Path) -> dict[str, Any]:
                 },
             }
         )
-    return {
+    report: dict[str, Any] = {
         "schema_version": 1,
         "complete": not incomplete,
         "overall": scope_summary(len(slots), pairs),
@@ -437,6 +472,25 @@ def comparison(run: Path) -> dict[str, Any]:
             for r in rows
         ],
     }
+    if guidance is not None and guidance_sha256 is not None:
+        report["guidance"] = {
+            "schema_version": guidance["schema_version"],
+            "mode": guidance["mode"],
+            "classic": guidance["classic"],
+            "candidates": guidance["candidates"],
+            "sha256": guidance_sha256,
+        }
+        for row in report["jobs"]:
+            record = guidance["jobs"][row["id"]]
+            row["guidance"] = {
+                "skill_available": record["skill_available"],
+                "skill_source": record["skill_source"],
+                "sha256": fingerprint(record),
+                "observed_tool_requests": observed_requests(
+                    usage.get(row["id"]) if usage is not None else None, guidance_sha256
+                ),
+            }
+    return report
 
 
 def print_scope(name: str, scope: dict[str, Any]) -> None:
@@ -480,6 +534,19 @@ def number(value: float | None) -> str:
 
 
 def print_report(data: dict[str, Any]) -> None:
+    if guidance := data.get("guidance"):
+        print(f"Guidance: {guidance['mode']} (SHA-256 {guidance['sha256']})")
+        for arm, packages in guidance["candidates"].items():
+            versions = ", ".join(
+                f"{name} {version}" for name, version in packages.items()
+            )
+            skills = [
+                row["guidance"]["skill_source"]
+                for row in data["jobs"]
+                if row["framework"] == arm
+            ]
+            source = next((skill for skill in skills if skill), "none")
+            print(f"  {arm}: {versions}; staged skill: {source}")
     if not data["complete"]:
         print(
             "PARTIAL: score totals and W/L/T use complete pairs only; no full-run comparison."

@@ -10,7 +10,7 @@ This turns documentation drift into a test failure instead of an audit
 finding, and enforces the "never hand-write sample output" rule in AGENTS.md.
 """
 
-from snektest import Param, assert_in, assert_ne, fail, test
+from snektest import assert_in, assert_ne, cases, fail, test
 from snektest.assertions import assert_eq
 from testutils.doc_verify import (
     check_block_diagnostics,
@@ -38,10 +38,7 @@ def test_doc_blocks_typecheck() -> None:
         fail("\n\n".join(problems))
 
 
-@test(
-    [Param(value=block, name=block.slug) for block in _RUNNABLE],
-    mark="slow",
-)
+@cases(mark="slow")
 def test_doc_block_runs(block: CodeBlock) -> None:
     """Each runnable block executes as documented; output blocks match."""
     proc = run_block(block)
@@ -72,3 +69,7 @@ def test_doc_block_runs(block: CodeBlock) -> None:
                 f"--- captured ---\n{captured}"
             ),
         )
+
+
+for block in _RUNNABLE:
+    test_doc_block_runs.case(block.slug, block)

@@ -3,25 +3,25 @@
 import json
 import subprocess
 import sys
+from itertools import product
 
 from snektest import (
-    Param,
     assert_eq,
     assert_false,
     assert_in,
     assert_not_in,
-    load_fixture,
+    cases,
     test,
 )
 from testutils.fixtures import tmp_dir_fixture
 from testutils.helpers import create_test_file
 
 
-@test([Param(None, name="local"), Param("1", name="worker")], mark="slow")
+@cases(mark="slow")
 def test_missing_import_leads_with_user_context_without_framework_traceback(
     workers: str | None,
 ) -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     path = create_test_file(
         directory,
         "import missing_dependency_for_collection_102\n",
@@ -48,16 +48,20 @@ def test_missing_import_leads_with_user_context_without_framework_traceback(
     assert_not_in("asyncio\\runners.py", output)
 
 
-@test(
-    [Param(None, name="local"), Param("1", name="worker")],
-    [Param("", name="run"), Param("--collect-only", name="collect-only")],
-    mark="slow",
+test_missing_import_leads_with_user_context_without_framework_traceback.case(
+    "local", None
 )
+test_missing_import_leads_with_user_context_without_framework_traceback.case(
+    "worker", "1"
+)
+
+
+@cases(mark="slow")
 def test_full_traceback_retains_collection_framework_frames(
     workers: str | None,
     action: str,
 ) -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     path = create_test_file(
         directory,
         "raise RuntimeError('broken collection configuration')\n",
@@ -88,11 +92,20 @@ def test_full_traceback_retains_collection_framework_frames(
     assert_in("collect_tests_from_filters", output)
 
 
-@test([Param(None, name="local"), Param("1", name="worker")], mark="slow")
+for (workers_id, workers), (action_id, action) in product(
+    (("local", None), ("worker", "1")),
+    (("run", ""), ("collect-only", "--collect-only")),
+):
+    test_full_traceback_retains_collection_framework_frames.case(
+        f"{workers_id}-{action_id}", workers, action
+    )
+
+
+@cases(mark="slow")
 def test_syntax_error_retains_filename_source_line_and_caret(
     workers: str | None,
 ) -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     path = create_test_file(
         directory,
         "from snektest import test\n\ndef invalid()\n    pass\n",
@@ -116,11 +129,15 @@ def test_syntax_error_retains_filename_source_line_and_caret(
     assert_not_in("collect_tests_from_filters", output)
 
 
-@test([Param(None, name="local"), Param("1", name="worker")], mark="slow")
+test_syntax_error_retains_filename_source_line_and_caret.case("local", None)
+test_syntax_error_retains_filename_source_line_and_caret.case("worker", "1")
+
+
+@cases(mark="slow")
 def test_collection_diagnostic_preserves_meaningful_exception_causes(
     workers: str | None,
 ) -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     path = create_test_file(
         directory,
         "try:\n    raise KeyError('database setting missing')\n"
@@ -143,11 +160,15 @@ def test_collection_diagnostic_preserves_meaningful_exception_causes(
     assert_not_in("collect_tests_from_filters", output)
 
 
-@test([Param(None, name="local"), Param("1", name="worker")], mark="slow")
+test_collection_diagnostic_preserves_meaningful_exception_causes.case("local", None)
+test_collection_diagnostic_preserves_meaningful_exception_causes.case("worker", "1")
+
+
+@cases(mark="slow")
 def test_collection_exception_groups_keep_nested_types_messages_and_notes(
     workers: str | None,
 ) -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     path = create_test_file(
         directory,
         "leaf = TypeError('port must be integer')\n"
@@ -175,16 +196,20 @@ def test_collection_exception_groups_keep_nested_types_messages_and_notes(
     assert_not_in("collect_tests_from_filters", output)
 
 
-@test(
-    [Param(None, name="local"), Param("1", name="worker")],
-    [Param("", name="concise"), Param("--full-traceback", name="full")],
-    mark="slow",
+test_collection_exception_groups_keep_nested_types_messages_and_notes.case(
+    "local", None
 )
+test_collection_exception_groups_keep_nested_types_messages_and_notes.case(
+    "worker", "1"
+)
+
+
+@cases(mark="slow")
 def test_broken_exception_formatter_keeps_original_type_and_collection_exit(
     workers: str | None,
     full_flag: str,
 ) -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     path = create_test_file(
         directory,
         "class BrokenConfigurationError(Exception):\n"
@@ -210,16 +235,20 @@ def test_broken_exception_formatter_keeps_original_type_and_collection_exit(
     assert_not_in("Unexpected error", output)
 
 
-@test(
-    [Param(None, name="local"), Param("1", name="worker")],
-    [Param("", name="concise"), Param("--full-traceback", name="full")],
-    mark="slow",
-)
+for (workers_id, workers), (full_flag_id, full_flag) in product(
+    (("local", None), ("worker", "1")), (("concise", ""), ("full", "--full-traceback"))
+):
+    test_broken_exception_formatter_keeps_original_type_and_collection_exit.case(
+        f"{workers_id}-{full_flag_id}", workers, full_flag
+    )
+
+
+@cases(mark="slow")
 def test_oversized_collection_diagnostics_are_bounded_and_explicitly_truncated(
     workers: str | None,
     full_flag: str,
 ) -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     path = create_test_file(
         directory,
         "raise ExceptionGroup('too many configuration errors', [\n"
@@ -247,11 +276,19 @@ def test_oversized_collection_diagnostics_are_bounded_and_explicitly_truncated(
     )
 
 
-@test([Param(None, name="local"), Param("1", name="worker")], mark="slow")
+for (workers_id, workers), (full_flag_id, full_flag) in product(
+    (("local", None), ("worker", "1")), (("concise", ""), ("full", "--full-traceback"))
+):
+    test_oversized_collection_diagnostics_are_bounded_and_explicitly_truncated.case(
+        f"{workers_id}-{full_flag_id}", workers, full_flag
+    )
+
+
+@cases(mark="slow")
 def test_collection_heading_identifies_selected_file_when_a_helper_import_fails(
     workers: str | None,
 ) -> None:
-    directory = load_fixture(tmp_dir_fixture()) / "collection_context"
+    directory = tmp_dir_fixture() / "collection_context"
     directory.mkdir(exist_ok=True)
     _ = (directory / "__init__.py").write_text("")
     _ = (directory / "settings.py").write_text(
@@ -277,26 +314,27 @@ def test_collection_heading_identifies_selected_file_when_a_helper_import_fails(
     assert_in("RuntimeError: invalid dependency", output)
 
 
-@test(
-    [
-        Param(
-            ("from snektest import Param\nParam(value='sqlite')\n", "named-scalar"),
-            name="missing-name",
-        ),
-        Param(
-            ("from snektest import Param\nParam(1, 2, name='pair')\n", "tuple-value"),
-            name="multiple-values",
-        ),
-    ],
-    mark="slow",
+test_collection_heading_identifies_selected_file_when_a_helper_import_fails.case(
+    "local", None
 )
-def test_bad_parameter_construction_shows_corrective_canonical_spelling(
-    invalid: tuple[str, str],
+test_collection_heading_identifies_selected_file_when_a_helper_import_fails.case(
+    "worker", "1"
+)
+
+
+@cases(mark="slow")
+def test_case_registration_binding_errors_explain_the_signature(
+    arguments: str,
+    reason: str,
 ) -> None:
-    source, case = invalid
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     path = create_test_file(
-        directory, source, name=f"test_invalid_param_{case.replace('-', '_')}"
+        directory,
+        "from snektest import cases\n"
+        "@cases\n"
+        "def test_backend(backend: str) -> None:\n    pass\n"
+        f"test_backend.case('sqlite', {arguments})\n",
+        name="test_invalid_registration",
     )
     completed = subprocess.run(
         [sys.executable, "-m", "snektest", str(path)],
@@ -307,18 +345,27 @@ def test_bad_parameter_construction_shows_corrective_canonical_spelling(
     )
     output = completed.stdout + completed.stderr
     assert_eq(completed.returncode, 2, msg=output)
-    assert_in("TypeError", output)
-    assert_in("Param(value=..., name=...)", output)
-    if case == "tuple-value":
-        assert_in("tuple", output)
+    assert_in(path.name, output)
+    assert_in("BadRequestError", output)
+    assert_in("test_backend.case('sqlite',", output)
+    assert_in("test signature", output)
+    assert_in(reason, output)
     assert_not_in("collect_tests_from_filters", output)
 
 
-@test([Param(None, name="local"), Param("1", name="worker")], mark="slow")
+test_case_registration_binding_errors_explain_the_signature.case(
+    "missing-argument", "", "missing a required argument: 'backend'"
+)
+test_case_registration_binding_errors_explain_the_signature.case(
+    "extra-positional-argument", "'sqlite', 'mariadb'", "too many positional arguments"
+)
+
+
+@cases(mark="slow")
 def test_application_collection_error_is_not_mistaken_for_framework_wrapper(
     workers: str | None,
 ) -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     path = create_test_file(
         directory,
         "from snektest import CollectionError\n"
@@ -340,11 +387,19 @@ def test_application_collection_error_is_not_mistaken_for_framework_wrapper(
     assert_in("CollectionError: application refused collection", output)
 
 
-@test([Param(None, name="local"), Param("1", name="worker")], mark="slow")
+test_application_collection_error_is_not_mistaken_for_framework_wrapper.case(
+    "local", None
+)
+test_application_collection_error_is_not_mistaken_for_framework_wrapper.case(
+    "worker", "1"
+)
+
+
+@cases(mark="slow")
 def test_full_traceback_does_not_change_collection_json_or_execute_any_body(
     workers: str | None,
 ) -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     marker = directory / "collection-body-ran"
     marker.unlink(missing_ok=True)
     valid = create_test_file(
@@ -401,9 +456,17 @@ def test_full_traceback_does_not_change_collection_json_or_execute_any_body(
     assert_false(marker.exists())
 
 
+test_full_traceback_does_not_change_collection_json_or_execute_any_body.case(
+    "local", None
+)
+test_full_traceback_does_not_change_collection_json_or_execute_any_body.case(
+    "worker", "1"
+)
+
+
 @test(mark="slow")
 def test_long_causal_chain_cannot_hide_the_actionable_final_error() -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     path = create_test_file(
         directory,
         "cause = None\n"
@@ -428,32 +491,12 @@ def test_long_causal_chain_cannot_hide_the_actionable_final_error() -> None:
     assert_eq(len(output) < 65_536, True)
 
 
-@test(
-    [
-        Param(
-            (
-                "from snektest import test\n@test\ndef invalid():\n    pass\n",
-                "BadRequestError",
-                "@test()",
-            ),
-            name="bare-decorator",
-        ),
-        Param(
-            (
-                "from pydantic import BaseModel\nclass Unsupported: pass\nclass BrokenModel(BaseModel):\n    value: Unsupported\n",
-                "PydanticSchemaGenerationError",
-                "BrokenModel",
-            ),
-            name="application-model",
-        ),
-    ],
-    mark="slow",
-)
+@cases(mark="slow")
 def test_authoring_errors_keep_actionable_user_context(
     invalid: tuple[str, str, str],
 ) -> None:
     source, error_type, context = invalid
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     path = create_test_file(
         directory, source, name=f"test_authoring_{error_type.lower()}"
     )
@@ -473,11 +516,29 @@ def test_authoring_errors_keep_actionable_user_context(
     assert_not_in("_generate_schema.py", output)
 
 
-@test([Param("", name="concise"), Param("--full-traceback", name="full")], mark="slow")
+test_authoring_errors_keep_actionable_user_context.case(
+    "plain-test-missing-input",
+    (
+        "from snektest import test\n@test\ndef invalid(required: int) -> None:\n    pass\n",
+        "BadRequestError",
+        "use @cases to pass arguments",
+    ),
+)
+test_authoring_errors_keep_actionable_user_context.case(
+    "application-model",
+    (
+        "from pydantic import BaseModel\nclass Unsupported: pass\nclass BrokenModel(BaseModel):\n    value: Unsupported\n",
+        "PydanticSchemaGenerationError",
+        "BrokenModel",
+    ),
+)
+
+
+@cases(mark="slow")
 def test_suppressed_context_is_not_reintroduced_by_collection_reporting(
     full_flag: str,
 ) -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     path = create_test_file(
         directory,
         "try:\n    raise ValueError('hidden earlier failure')\n"
@@ -496,3 +557,9 @@ def test_suppressed_context_is_not_reintroduced_by_collection_reporting(
     assert_eq(completed.returncode, 2, msg=output)
     assert_in("RuntimeError: public configuration error", output)
     assert_not_in("ValueError: hidden earlier failure", output)
+
+
+test_suppressed_context_is_not_reintroduced_by_collection_reporting.case("concise", "")
+test_suppressed_context_is_not_reintroduced_by_collection_reporting.case(
+    "full", "--full-traceback"
+)

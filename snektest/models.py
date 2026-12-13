@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-lazy from collections.abc import Callable
+lazy from collections.abc import Callable, Mapping
 lazy from dataclasses import dataclass, field
 lazy from itertools import product
 lazy from math import prod
@@ -17,8 +17,10 @@ lazy from snektest.annotations import Coroutine
 DEFAULT_CLEANUP_TIMEOUT_SECONDS = 60.0
 """Maximum async cleanup time when no shorter run timeout is configured."""
 
-_MAX_PARAMETER_CASES = 10_000
-"""Largest Cartesian product accepted for one parameterized test."""
+MAX_PARAMETER_CASES = 10_000
+"""Largest number of cases accepted for one parameterized test."""
+
+CASE_ID_DELIMITERS = (", ", "[", "]")
 
 
 class SnektestError(Exception):
@@ -136,10 +138,41 @@ class AssertionFailure(AssertionError, SnektestError):  # noqa: N818
         self.operator = operator
 
 
-class FilterItem:
-    """Represents a single test filter item"""
+def _validate_filter(
+    raw_input: str,
+    path: Path,
+    function_name: str | None,
+    *,
+    exact: bool,
+) -> None:
+    if not path.exists():
+        msg = f"Invalid test filter - provided path does not exist in '{raw_input}'"
+        raise ArgsError(msg)
 
-    def __init__(self, raw_input: str) -> None:
+    is_file = path.is_file()
+    if exact and (function_name is None or not is_file):
+        msg = f"Invalid exact test filter - expected a file and test name in '{raw_input}'"
+        raise ArgsError(msg)
+
+    if is_file and path.suffix != ".py":
+        msg = f"Invalid test filter - file is not a Python script in '{raw_input}'"
+        raise ArgsError(msg)
+
+    if is_file and not path.name.startswith("test_"):
+        msg = f"Invalid test filter - file does not start with 'test_' in '{raw_input}'"
+        raise ArgsError(msg)
+
+    if function_name is not None and not function_name.isidentifier():
+        msg = (
+            f"Invalid test filter - invalid identifier {function_name} in '{raw_input}'"
+        )
+        raise ArgsError(msg)
+
+
+class FilterItem:
+    """A test filter; exact replay must identify one file and invocation."""
+
+    def __init__(self, raw_input: str, *, exact: bool = False) -> None:
         if "::" not in raw_input:
             path = Path(raw_input)
             function_name = None
@@ -165,25 +198,12 @@ class FilterItem:
                 function_name = rest
                 params = None
 
-        if not path.exists():
-            msg = f"Invalid test filter - provided path does not exist in '{raw_input}'"
-            raise ArgsError(msg)
-
-        if path.is_file() and path.suffix != ".py":
-            msg = f"Invalid test filter - file is not a Python script in '{raw_input}'"
-            raise ArgsError(msg)
-
-        if path.is_file() and not path.name.startswith("test_"):
-            msg = f"Invalid test filter - file does not start with 'test_' in '{raw_input}'"
-            raise ArgsError(msg)
-
-        if function_name is not None and not function_name.isidentifier():
-            msg = f"Invalid test filter - invalid identifier {function_name} in '{raw_input}'"
-            raise ArgsError(msg)
+        _validate_filter(raw_input, path, function_name, exact=exact)
 
         self.file_path = path
         self.function_name = function_name
         self.params = params
+        self.exact = exact
 
     @override
     def __str__(self) -> str:
@@ -206,6 +226,7 @@ class TestName:
     func_name: str
     params_part: str
     resolved_file_path: Path | None = None
+    registration_line: int | None = field(default=None, compare=False)
 
     @override
     def __str__(self) -> str:
@@ -300,10 +321,13 @@ class TestCase:
     mutex: str | None = None
     ordinal: int = 0
     param_values: tuple[object, ...] = ()
+    param_kwargs: Mapping[str, object] | None = None
 
     def call(self) -> Coroutine[None] | None:
-        """Run the underlying test function with its collected parameter values."""
-        return self.function(*self.param_values)
+        """Run the underlying test function with its collected arguments."""
+        if self.param_kwargs is None:
+            return self.function(*self.param_values)
+        return self.function(*self.param_values, **self.param_kwargs)
 
 
 @dataclass
@@ -323,10 +347,10 @@ class Param[T]:
             return {"": ()}
 
         case_count = prod(len(axis) for axis in params)
-        if case_count > _MAX_PARAMETER_CASES:
+        if case_count > MAX_PARAMETER_CASES:
             msg = (
                 f"Parameterized test expands to {case_count} cases; "
-                f"maximum is {_MAX_PARAMETER_CASES}"
+                f"maximum is {MAX_PARAMETER_CASES}"
             )
             raise BadRequestError(msg)
 
@@ -341,7 +365,7 @@ class Param[T]:
                 if not param.name:
                     msg = "Parameterized case names must not be empty"
                     raise BadRequestError(msg)
-                if any(token in param.name for token in (", ", "[", "]")):
+                if any(token in param.name for token in CASE_ID_DELIMITERS):
                     msg = (
                         f"Parameterized case name `{param.name}` is ambiguous; "
                         "names must not contain `, `, `[` or `]`"
@@ -556,6 +580,19 @@ class TestResult:
     retained_directories: tuple[RetainedDirectory, ...] = ()
 
     @property
+    def selector(self) -> str:
+        """Return the selector for this completed occurrence."""
+        return str(self.name)
+
+    @property
+    def exception(self) -> ExceptionDiagnostic | None:
+        """Return the outcome's exception snapshot, not any fixture teardown failure."""
+        outcome = self.result
+        if isinstance(outcome, (FailedResult, ErrorResult, ExpectedFailureResult)):
+            return outcome.exception
+        return None
+
+    @property
     def is_actionable_failure(self) -> bool:
         """Return whether fail-fast should stop after this completed result."""
         return self.status in {"failed", "error", "unexpected_pass"} or bool(
@@ -619,6 +656,9 @@ class RunResult:
     stopped_early: bool = False
     total_duration: float = 0.0
     retained_directories: tuple[RetainedDirectory, ...] = ()
+    _failed_run_fixture_setup_output: str | None = field(
+        default=None, init=False, repr=False, compare=False
+    )
 
     def __post_init__(self) -> None:
         if self.selected_tests == 0 and self.total_tests > 0:
@@ -683,6 +723,15 @@ class RunResult:
                 selected_tests is not None and len(test_results) < selected_tests
             ),
             total_duration=total_duration,
+        )
+
+    @property
+    def rerun_selectors(self) -> tuple[str, ...]:
+        """Return one selector per actionable completed occurrence, in result order."""
+        return tuple(
+            result.selector
+            for result in self.test_results
+            if result.is_actionable_failure
         )
 
     @property

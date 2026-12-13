@@ -6,11 +6,9 @@ import subprocess
 import sys
 from json import loads
 from pathlib import Path
-from tempfile import mkdtemp
 from textwrap import dedent
 
-from snektest import Param, assert_eq, load_fixture, test
-from testutils.fixtures import tmp_dir_fixture
+from snektest import assert_eq, cases, temporary_directory
 
 
 def _run(command: list[str], *, cwd: Path) -> subprocess.CompletedProcess[str]:
@@ -27,15 +25,10 @@ def _run(command: list[str], *, cwd: Path) -> subprocess.CompletedProcess[str]:
     )
 
 
-@test(
-    [Param(value="wheel", name="wheel"), Param(value="sdist", name="sdist")],
-    [Param(value="", name="base"), Param(value="[schema]", name="schema-extra")],
-    mark="slow",
-)
+@cases(mark="slow")
 async def test_graphql_installed_extra_boundary(archive_kind: str, extra: str) -> None:
     """Only the schema extra enables GraphQL; both archives work outside the checkout."""
-    root = load_fixture(tmp_dir_fixture())
-    directory = Path(await asyncio.to_thread(lambda: mkdtemp(dir=root)))
+    directory = temporary_directory()
     distribution = directory / "dist"
     built = await asyncio.to_thread(
         _run,
@@ -109,7 +102,7 @@ async def test_graphql_installed_extra_boundary(archive_kind: str, extra: str) -
                     yield f"http://127.0.0.1:{{server.sockets[0].getsockname()[1]}}/graphql"
 
             @settings(max_examples=1, deadline=None, database=None)
-            @test_graphql({str(schema)!r}, url=endpoint(), mark="slow")
+            @test_graphql({str(schema)!r}, url=endpoint, mark="slow")
             async def test_contract() -> None:
                 raise RuntimeError("body must not execute")
         """),
@@ -123,3 +116,10 @@ async def test_graphql_installed_extra_boundary(archive_kind: str, extra: str) -
 
     assert_eq(result.returncode, 0, msg=result.stdout + result.stderr)
     assert_eq(loads(result.stdout)["passed"], 1)
+
+
+for _archive in ("wheel", "sdist"):
+    test_graphql_installed_extra_boundary.case(f"{_archive}-base", _archive, "")
+    test_graphql_installed_extra_boundary.case(
+        f"{_archive}-schema-extra", _archive, "[schema]"
+    )

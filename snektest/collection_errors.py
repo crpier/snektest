@@ -121,6 +121,28 @@ def _render_syntax(exception: SyntaxError, report: _Report) -> None:
     report.line("    " + " " * width + "^" * span)
 
 
+def _render_import_hint(exception: BaseException, report: _Report) -> None:
+    if type(exception) is ModuleNotFoundError and exception.name is not None:
+        report.line(
+            "Hint: check the import name. If it belongs to your project or a dependency, "
+            "make sure that package is installed in the same Python environment as Snektest."
+        )
+    elif type(exception) is ImportError:
+        # Use the import's metadata rather than matching its diagnostic text.
+        module, name = exception.name, exception.name_from
+        if type(module) is not str or module != "snektest" or type(name) is not str:
+            return
+        match name:
+            case "Param":
+                report.line(
+                    'Hint: use @cases and register each invocation with .case("id", ...).'
+                )
+            case "load_fixture" | "Fixture" | "AsyncFixture":
+                report.line(
+                    "Hint: call fixtures directly (e.g. db() or await client()); use the yielded value or pass the fixture function for deferred acquisition."
+                )
+
+
 def _render_exception(  # noqa: C901 -- bounded exception-graph traversal stays local
     exception: BaseException, report: _Report, *, depth: int = 0
 ) -> None:
@@ -135,18 +157,7 @@ def _render_exception(  # noqa: C901 -- bounded exception-graph traversal stays 
     report.seen.add(id(exception))
     message = safe_collection_message(exception)
     report.line(f"{type(exception).__name__}: {message}")
-    if type(exception) is ModuleNotFoundError and exception.name is not None:
-        report.line(
-            "Hint: check the import name. If it belongs to your project or a dependency, "
-            "make sure that package is installed in the same Python environment as Snektest."
-        )
-    if isinstance(exception, TypeError) and message.startswith("Param.__init__()"):
-        report.line(
-            "Hint: Snektest uses Param(value=..., name=...) with one value and an explicit stable name."
-        )
-        report.line(
-            'For related inputs, use a tuple value, e.g. Param(value=(1, 2), name="pair"), and accept one tuple argument.'
-        )
+    _render_import_hint(exception, report)
     notes = getattr(exception, "__notes__", ())
     if type(notes) in {list, tuple}:
         for note in notes[:_MAX_NOTES]:

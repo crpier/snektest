@@ -5,14 +5,14 @@ import sys
 from pathlib import Path
 from textwrap import dedent
 
-from snektest import Param, assert_eq, assert_in, load_fixture, test
+from snektest import assert_eq, assert_in, cases
 from testutils.fixtures import tmp_dir_fixture
 from testutils.helpers import create_test_file, run_test_subprocess
 
 
-@test([Param(None, name="local"), Param(1, name="worker")], mark="slow")
+@cases(mark="slow")
 def test_hostile_operands_remain_a_json_assertion_failure(workers: int | None) -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     path = create_test_file(
         directory,
         dedent("""
@@ -40,11 +40,15 @@ def test_hostile_operands_remain_a_json_assertion_failure(workers: int | None) -
     assert_in("<HostileDict>", result["tests"][0]["exception"]["message"])
 
 
-@test([Param(None, name="local"), Param(1, name="worker")], mark="slow")
+test_hostile_operands_remain_a_json_assertion_failure.case("local", None)
+test_hostile_operands_remain_a_json_assertion_failure.case("worker", 1)
+
+
+@cases(mark="slow")
 def test_console_and_json_keep_the_same_useful_equality_details(
     workers: int | None,
 ) -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     path = create_test_file(
         directory,
         dedent("""
@@ -98,7 +102,11 @@ def test_console_and_json_keep_the_same_useful_equality_details(
     )
 
 
-@test([Param("normal", name="normal"), Param("all", name="all")], mark="slow")
+test_console_and_json_keep_the_same_useful_equality_details.case("local", None)
+test_console_and_json_keep_the_same_useful_equality_details.case("worker", 1)
+
+
+@cases(mark="slow")
 def test_passing_equality_does_not_load_the_failure_formatter(mode: str) -> None:
     source = (
         "import sys; "
@@ -116,3 +124,7 @@ def test_passing_equality_does_not_load_the_failure_formatter(mode: str) -> None
     )
     assert_eq(completed.returncode, 0, msg=completed.stderr)
     assert_eq(completed.stdout, "False\n")
+
+
+test_passing_equality_does_not_load_the_failure_formatter.case("normal", "normal")
+test_passing_equality_does_not_load_the_failure_formatter.case("all", "all")

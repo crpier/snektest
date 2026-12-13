@@ -8,27 +8,27 @@ lazy from textwrap import dedent
 lazy from typing import Literal
 
 lazy from snektest import (
-    Param,
     assert_eq,
     assert_false,
     assert_in,
+    cases,
     temporary_directory,
     test,
 )
 lazy from testutils.helpers import create_test_file
 
-_FLAGS: list[Param[tuple[str, ...]]] = [
-    Param(value=("--backend",), name="missing"),
-    Param(value=("--backend", "bogus"), name="unknown"),
-    Param(value=("--backend", "Trio"), name="case-sensitive"),
-    Param(value=("--backend", "trio", "--backend", "asyncio"), name="repeated"),
-]
-_CONFIGS: list[Param[str]] = [
-    Param(value='"bogus"', name="unknown"),
-    Param(value="true", name="boolean"),
-    Param(value="3", name="number"),
-    Param(value='["trio"]', name="list"),
-]
+_FLAGS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("missing", ("--backend",)),
+    ("unknown", ("--backend", "bogus")),
+    ("case-sensitive", ("--backend", "Trio")),
+    ("repeated", ("--backend", "trio", "--backend", "asyncio")),
+)
+_CONFIGS: tuple[tuple[str, str], ...] = (
+    ("unknown", '"bogus"'),
+    ("boolean", "true"),
+    ("number", "3"),
+    ("list", '["trio"]'),
+)
 
 
 def _selected(directory: Path) -> tuple[Path, Path]:
@@ -40,7 +40,7 @@ def _selected(directory: Path) -> tuple[Path, Path]:
     return path, imported
 
 
-@test(_FLAGS, mark="slow")
+@cases(mark="slow")
 def test_invalid_backend_flags_do_not_import_tests(flags: tuple[str, ...]) -> None:
     directory = temporary_directory()
     path, imported = _selected(directory)
@@ -58,7 +58,11 @@ def test_invalid_backend_flags_do_not_import_tests(flags: tuple[str, ...]) -> No
     assert_false(imported.exists())
 
 
-@test(_CONFIGS, mark="slow")
+for case_id, flags in _FLAGS:
+    test_invalid_backend_flags_do_not_import_tests.case(case_id, flags)
+
+
+@cases(mark="slow")
 def test_invalid_configured_backend_does_not_import_tests(value: str) -> None:
     directory = temporary_directory()
     path, imported = _selected(directory)
@@ -77,6 +81,10 @@ def test_invalid_configured_backend_does_not_import_tests(value: str) -> None:
     assert_eq(completed.stderr, "")
     assert_in("tool.snektest.backend", json.loads(completed.stdout)["error"]["message"])
     assert_false(imported.exists())
+
+
+for case_id, value in _CONFIGS:
+    test_invalid_configured_backend_does_not_import_tests.case(case_id, value)
 
 
 @test(mark="slow")
@@ -140,13 +148,7 @@ def test_embedding_requires_explicit_matching_backend_and_preserves_host_work() 
     assert_eq(completed.stderr, "")
 
 
-@test(
-    [
-        Param[Literal["asyncio", "trio"]](value="asyncio", name="asyncio"),
-        Param[Literal["asyncio", "trio"]](value="trio", name="trio"),
-    ],
-    mark="slow",
-)
+@cases(mark="slow")
 def test_property_handoffs_copy_each_examples_strategy_context(
     backend: Literal["asyncio", "trio"],
 ) -> None:
@@ -189,3 +191,7 @@ def test_property_handoffs_copy_each_examples_strategy_context(
     assert_eq(completed.returncode, 0, msg=completed.stdout + completed.stderr)
     assert_eq(completed.stderr, "")
     assert_eq(json.loads(completed.stdout)["passed"], 1)
+
+
+test_property_handoffs_copy_each_examples_strategy_context.case("asyncio", "asyncio")
+test_property_handoffs_copy_each_examples_strategy_context.case("trio", "trio")

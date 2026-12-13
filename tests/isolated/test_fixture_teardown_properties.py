@@ -14,7 +14,8 @@ from collections.abc import Generator
 from hypothesis import settings
 from hypothesis import strategies as st
 
-from snektest import Fixture, Scope, assert_eq
+from snektest import Scope, assert_eq
+from snektest.annotations import Fixture
 from snektest.decorators import test_hypothesis
 from snektest.fixtures import FixtureRegistry
 

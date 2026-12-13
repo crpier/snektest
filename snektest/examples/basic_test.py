@@ -1,64 +1,17 @@
-"""Basic tests for `--collect-only`, `--fail-fast`, and `--durations` workflows.
+"""Plain tests and assertion helpers.
 
-Requires Python 3.15 or newer; Python 3.14 is no longer supported.
+Save as test_basic.py and run `snektest test_basic.py`. Use Python assert in
+collected test modules; a trailing message adds context. For helpers, pass
+observed values first and expected values second. Bind narrowing helpers' return
+values to preserve the narrowed type. For precise diagnostics on dataclasses,
+check the relevant fields directly, such as `assert actual.tags == expected.tags`.
 
-The standalone CLI enables context-aware warnings before collection and workers.
-Opt out with `python -X context_aware_warnings=0 -m snektest test_basic.py`, or
-PYTHON_CONTEXT_AWARE_WARNINGS=0. Explicit -X wins over the environment; -E/-I
-ignore the environment. Default startup may relaunch the same interpreter/venv
-and repeat site hooks. Already-enabled/explicitly opted-out startup is unchanged;
-library imports and programmatic runners never restart or change host policy.
+Check rejection, preserved state, and recovery together:
+    snektest --collect-only test_basic.py
+    snektest test_basic.py::test_rejected_reservation_leaves_stock_available
 
-POSIX CLI startup preserves ignored SIGINT/SIGQUIT/SIGHUP, including workers and
-application subprocesses. Shell background jobs commonly ignore SIGINT/SIGQUIT;
-nohup concerns SIGHUP. Application signal tests should set their child's policy
-explicitly before exec, not reset runner-global handlers. Caught handlers do not
-survive exec/spawn. Normal SIGINT exits 2 with interruption JSON if shutdown
-completes; worker coordinator interruption can terminate children without fixture
-teardown. SIGKILL/hard interruption need not clean up or emit final JSON. There
-is no arbitrary process-tree containment or signal-reset flag. See
-docs/cli-startup.md for the tested SIGINT-only background launcher recipe.
-
-Observe live activity without mixing progress into stdout JSON:
-    snektest --json-output --progress-output progress-001.jsonl test_basic.py >results.json
-Then, in another terminal: tail -f progress-001.jsonl
-Use a new sidecar path each run; --progress-interval defaults to 5 seconds
-(finite, minimum 0.05). Collection/file, test/occurrence/attempt, fixture phases,
-and worker incarnation are version-1 metadata events, not captured user output.
-Missing run_finished means incomplete observation. Worker crashes/interruption
-can leave unmatched child spans even with a terminal event; cleanup is not proven.
-Text/snapshots and output are bounded with explicit clipping/truncation markers;
-a companion .lock file serializes writes. No locals, exception messages, or stacks
-are captured. The observer thread is not a hard deadline/deadlock detector;
-an event-loop heartbeat cannot run on a synchronously blocked loop, and the thread
-can also stall on GIL/native/IO work. Keep an outer timeout. SIGKILL/hard interruption
-may prevent final JSON/events or cleanup; arbitrary subprocess trees are not
-contained. See docs/progress.md for full semantics, privacy and platform limits.
-Existing completion reporters and stdout JSON schema remain unchanged.
-
-Pass observed values first and expected values second in comparisons. Byte
-streams stay bytes: assert_eq explains differences by byte offset. Unhandled
-standard subprocess exit and timeout exceptions include a bounded, escaped
-stderr excerpt in console, JSON, and JUnit if captured; it is not redacted.
-JUnit error/failure entries include bounded summaries of nested exceptions,
-including task-group members, without counting each member as a separate case. Bind the
-return values of narrowing helpers; use `_ =` when only checking a value's type.
-For exception text, `match=` is regex search, capture plus assert_eq is exact,
-and `msg=` is only the failure diagnostic. Inspect original causes explicitly.
-Print the usage guide with `snektest --agent-docs`.
-
-Directory discovery applies Git ignore rules to symlink names, not targets.
-Explicit file selection bypasses ignores; unexpected Git filtering failures in a
-worktree are collection errors.
-
-Collection failures identify the selected file and original error with user source,
-syntax carets, causes, and groups. For a missing module, check the import name
-and the Python environment running Snektest. Use `--full-traceback` for bounded
-framework/dependency details. The flag leaves JSON diagnostics and
-collection semantics unchanged; `--json-output` retains captured import output.
-
-Warning message formatting failures use safe fallback text; capture still restores
-standard streams and debugger hooks.
+See `snektest --agent-docs philosophy` for choosing observations and
+`snektest --agent-docs assertions` for assertion behavior and diagnostics.
 """
 
 lazy import re
@@ -76,16 +29,31 @@ lazy from snektest import (
 )
 
 
-@test(mark="fast")
-def test_addition() -> None:
-    """Use rich assertions in a synchronous test."""
-    assert_eq(1 + 1, 2)
+def _reserve(stock: dict[str, int], sku: str, quantity: int) -> None:
+    if not 0 < quantity <= stock[sku]:
+        message = "invalid reservation quantity"
+        raise ValueError(message)
+    stock[sku] -= quantity
+
+
+@test
+def test_rejected_reservation_leaves_stock_available() -> None:
+    initial_stock = 3
+    stock = {"notebook": initial_stock}
+
+    with assert_raises(ValueError, match="invalid reservation quantity"):
+        _reserve(stock, "notebook", 4)
+
+    assert stock["notebook"] == initial_stock  # noqa: S101 -- demonstrate an effect check
+    _reserve(stock, "notebook", initial_stock)
+    assert stock["notebook"] == 0  # noqa: S101 -- demonstrate recovery
 
 
 @test(mark="fast")
-def test_string_membership() -> None:
-    """Use assertion helpers instead of bare assert statements."""
-    assert_in("snek", "snektest")
+def test_granted_permissions() -> None:
+    """Set equality checks for both missing and unexpected permissions."""
+    granted = {"reports:read", "reports:export"} - {"reports:export"}
+    assert granted == {"reports:read"}  # noqa: S101 -- demonstrate set equality
 
 
 @test(mark="fast")

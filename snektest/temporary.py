@@ -8,13 +8,12 @@ lazy from pathlib import Path
 lazy from typing import Literal
 
 lazy from snektest.diagnostics import snapshot_exception
-lazy from snektest.fixtures import current_registry
+lazy from snektest.fixtures import fixture_registry_for_call
 lazy from snektest.models import (
     BadRequestError,
     FixtureError,
     RetainedDirectory,
     TeardownFailure,
-    UnreachableError,
 )
 lazy from snektest.runtime import run_sync
 lazy from snektest.task_cleanup import defer_cancellation
@@ -158,9 +157,5 @@ def temporary_directory(
     if retention not in ("never", "on-failure", "always"):
         msg = "temporary_directory retention must be 'never', 'on-failure', or 'always'"
         raise BadRequestError(msg)
-    try:
-        registry = current_registry()
-    except UnreachableError:
-        msg = "temporary_directory requires an active snektest run"
-        raise FixtureError(msg) from None
+    registry = fixture_registry_for_call("temporary_directory")
     return registry.allocate_temporary_directory(base=base, retention=retention)

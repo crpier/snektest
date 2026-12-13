@@ -4,10 +4,11 @@ import asyncio
 import json
 import subprocess
 import sys
+from itertools import product
 from textwrap import dedent
 from typing import Any, cast
 
-from snektest import Param, assert_eq, assert_in, load_fixture, test
+from snektest import assert_eq, assert_in, cases, test
 from testutils.fixtures import tmp_dir_fixture
 from testutils.helpers import create_test_file
 
@@ -49,7 +50,7 @@ def _assert_allowed_empty_selection(result: subprocess.CompletedProcess[str]) ->
 @test(mark="slow")
 def test_empty_directory_requires_explicit_allow_empty() -> None:
     """Zero selected tests fail unless the command explicitly permits them."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
     empty_dir = tmp_dir / "empty-directory"
     empty_dir.mkdir()
 
@@ -68,7 +69,7 @@ def test_empty_directory_requires_explicit_allow_empty() -> None:
 @test(mark="slow")
 def test_file_without_tests_requires_explicit_allow_empty() -> None:
     """An explicit Python test file cannot silently contribute no tests."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
     test_file = create_test_file(tmp_dir, "VALUE = 1\n", name="test_empty")
 
     _assert_rejected_empty_selection(_run_json_selection(str(test_file)))
@@ -80,7 +81,7 @@ def test_file_without_tests_requires_explicit_allow_empty() -> None:
 @test(mark="slow")
 def test_empty_filter_cannot_hide_beside_valid_filter() -> None:
     """Every requested filter must contribute unless empty selection is allowed."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
     empty_file = create_test_file(tmp_dir, "VALUE = 1\n", name="test_empty_filter")
     valid_file = create_test_file(
         tmp_dir,
@@ -106,7 +107,7 @@ def test_empty_filter_cannot_hide_beside_valid_filter() -> None:
 @test(mark="slow")
 def test_marker_without_matches_requires_explicit_allow_empty() -> None:
     """A marker typo or mismatch is a failed selection by default."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
     test_file = create_test_file(
         tmp_dir,
         dedent("""
@@ -130,7 +131,7 @@ def test_marker_without_matches_requires_explicit_allow_empty() -> None:
 @test(mark="slow")
 def test_human_output_explains_empty_selection() -> None:
     """The normal console reports why no success summary was produced."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
     empty_dir = tmp_dir / "human-empty"
     empty_dir.mkdir()
 
@@ -143,39 +144,37 @@ def test_human_output_explains_empty_selection() -> None:
 
 
 @test(mark="slow")
-def test_bare_test_decorator_is_a_clear_collection_error() -> None:
-    """Common `@test` misuse fails instead of silently removing the function."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+def test_bare_test_decorator_collects_and_executes() -> None:
+    """Bare `@test` is a declaration, including when its inputs have defaults."""
+    tmp_dir = tmp_dir_fixture()
     test_file = create_test_file(
         tmp_dir,
         dedent("""
-            from snektest import test
+            from snektest import assert_eq, test
 
             @test
-            def test_bare() -> None:
-                pass
+            def test_bare(value: int = 42, /) -> None:
+                assert_eq(value, 42)
         """),
         name="test_bare_decorator",
     )
 
-    result = _run_json_selection(str(test_file))
-    error = _json_output(result)["error"]
-
-    assert_eq(result.returncode, 2)
-    assert_eq(error["type"], "InvalidTestDefinitionError")
-    assert_in("Use @test()", error["message"])
+    for worker_args in ((), ("--workers", "1")):
+        result = _run_json_selection(str(test_file), *worker_args)
+        assert_eq(result.returncode, 0, msg=result.stdout + result.stderr)
+        assert_eq(_json_output(result)["passed"], 1)
 
 
 @test(mark="slow")
-def test_empty_parameter_axis_cannot_drop_one_test_from_nonempty_file() -> None:
-    """An empty parameter axis fails even when another test keeps the plan nonempty."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+def test_empty_case_table_cannot_drop_one_test_from_nonempty_file() -> None:
+    """A missing registration fails even when another test keeps the plan nonempty."""
+    tmp_dir = tmp_dir_fixture()
     test_file = create_test_file(
         tmp_dir,
         dedent("""
-            from snektest import test
+            from snektest import cases, test
 
-            @test([])
+            @cases
             def test_dropped(value: int) -> None:
                 _ = value
 
@@ -183,38 +182,36 @@ def test_empty_parameter_axis_cannot_drop_one_test_from_nonempty_file() -> None:
             def test_survivor() -> None:
                 pass
         """),
-        name="test_empty_axis",
+        name="test_empty_case_table",
     )
 
-    result = _run_json_selection(str(test_file))
-    error = _json_output(result)["error"]
+    for worker_args, empty_args in product(
+        ((), ("--workers", "1")), ((), ("--allow-empty",))
+    ):
+        result = _run_json_selection(str(test_file), *worker_args, *empty_args)
+        error = _json_output(result)["error"]
 
-    assert_eq(result.returncode, 2)
-    assert_in("parameter list", error["message"])
-    assert_in("must not be empty", error["message"])
+        assert_eq(result.returncode, 2)
+        assert_eq(error["type"], "InvalidTestDefinitionError")
+        assert_eq(error["cause"]["type"], "BadRequestError")
+        assert_in("test_dropped", error["message"])
+        assert_in("at least one case", error["message"])
 
 
-@test(
-    [
-        Param((), "local"),
-        Param(("--workers", "1"), "worker"),
-        Param(("--collect-only",), "collect"),
-        Param(("--collect-only", "--workers", "1"), "worker-collect"),
-    ],
-    [Param((), "strict"), Param(("--allow-empty",), "allow-empty")],
-    mark="slow",
-)
+@cases(mark="slow")
 async def test_empty_case_brackets_are_invalid(
     mode: tuple[str, ...], empty_policy: tuple[str, ...]
 ) -> None:
     """An explicit empty case is invalid in every CLI mode, before execution."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
     test_file = await asyncio.to_thread(
         create_test_file,
         tmp_dir,
-        "from snektest import Param, test\n"
-        "@test([Param(1, 'one'), Param(2, 'two')])\n"
-        "def test_cases(value: int) -> None:\n    pass\n",
+        "from snektest import cases\n"
+        "@cases\n"
+        "def test_cases(value: int) -> None:\n    pass\n"
+        "test_cases.case('one', 1)\n"
+        "test_cases.case('two', 2)\n",
         name="test_empty_brackets",
     )
 
@@ -225,3 +222,17 @@ async def test_empty_case_brackets_are_invalid(
     assert_eq(result.returncode, 2)
     assert_eq(_json_output(result)["error"]["type"], "ArgsError")
     assert_in("empty parameter case", _json_output(result)["error"]["message"])
+
+
+for (mode_id, mode), (empty_policy_id, empty_policy) in product(
+    (
+        ("local", ()),
+        ("worker", ("--workers", "1")),
+        ("collect", ("--collect-only",)),
+        ("worker-collect", ("--collect-only", "--workers", "1")),
+    ),
+    (("strict", ()), ("allow-empty", ("--allow-empty",))),
+):
+    test_empty_case_brackets_are_invalid.case(
+        f"{mode_id}-{empty_policy_id}", mode, empty_policy
+    )

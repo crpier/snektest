@@ -5,6 +5,8 @@ lazy from statistics import median
 lazy from types import TracebackType
 lazy from typing import Any, Self, cast, overload
 
+lazy from snektest._group_assertions import assert_group_members as assert_group_members  # noqa: PLC0414 -- public re-export
+lazy from snektest._group_assertions import assert_raises_group as assert_raises_group  # noqa: PLC0414 -- public re-export
 lazy from snektest.equality import describe_inequality
 lazy from snektest.memory import (
     BackendName,

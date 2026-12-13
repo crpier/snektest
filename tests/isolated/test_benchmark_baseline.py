@@ -17,7 +17,6 @@ from snektest import (
     assert_isinstance,
     assert_raises,
     fixture,
-    load_fixture,
     test,
 )
 from snektest.benchmark import BenchmarkContext
@@ -690,7 +689,7 @@ async def test_baseline_bad_request_still_tears_down_function_fixture() -> None:
         )
 
         def benchmark_body() -> None:
-            load_fixture(resource())
+            resource()
             for _ in range(2):
                 timing = BenchmarkContext(
                     median_below=1,
@@ -740,7 +739,7 @@ async def test_teardown_failure_is_reported_with_baseline_bad_request() -> None:
         )
 
         def benchmark_body() -> None:
-            load_fixture(broken_resource())
+            broken_resource()
             for _ in range(2):
                 timing = BenchmarkContext(
                     median_below=1,

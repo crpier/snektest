@@ -1,21 +1,26 @@
 """Native task supervision without moving Trio coroutines across task identities.
 
-Asyncio retains its native Task/Future implementation. Trio-managed tasks own a
-cancel scope and carry an explicit context copy. An instrument inventories native
-descendants as well, but never cancels their nursery (which may own host work).
+Asyncio retains owned native tasks until completion and, for unretrieved
+exceptions, until the owner's cleanup boundary.
+Trio-managed tasks own a cancel scope and carry an explicit context copy.
+An instrument inventories native descendants as well, but never cancels their
+nursery (which may own host work).
 """
 
 lazy import asyncio
 lazy from collections.abc import Awaitable, Callable, Coroutine, Generator, Iterable
 lazy from contextlib import contextmanager
 lazy from contextvars import Context, ContextVar, copy_context
+lazy from types import GetSetDescriptorType, TracebackType
 lazy from typing import Any, NoReturn, cast, override
 
 lazy import trio
 
-lazy from snektest.models import RunInfrastructureError
+lazy from snektest.diagnostics import append_diagnostic_notes, snapshot_exception
+lazy from snektest.models import ExceptionDiagnostic, RunInfrastructureError
 lazy from snektest.runtime import current_backend, timeout
-lazy from snektest.task_cleanup import cleanup_budget
+lazy from snektest.task_cleanup import cleanup_budget, task_owner
+lazy from snektest.task_diagnostics import MAX_TASK_NOTES, asyncio_task_name
 
 
 async def _cancellation() -> BaseException:
@@ -228,6 +233,189 @@ class TrioTask[T]:
 type Task[T] = asyncio.Task[T] | TrioTask[T]
 
 
+type _AsyncioFactory = Callable[..., asyncio.Future[Any]]
+
+
+def _unretrieved(task: asyncio.Task[Any]) -> bool:
+    # Use CPython's native descriptor, not a possibly shadowing subclass
+    # attribute. Other Future implementations do not provide this signal.
+    descriptor = vars(asyncio.Future).get("_log_traceback")
+    if not isinstance(descriptor, GetSetDescriptorType):
+        return False
+    try:
+        return descriptor.__get__(task, type(task)) is True
+    except AttributeError, TypeError:
+        return False
+
+
+class _AsyncioOwner:
+    def __init__(self, identity: object) -> None:
+        # Keep the identity alive while its id is an active registry key.
+        self.identity = identity
+        self.tasks: dict[int, asyncio.Task[Any]] = {}
+        self.retired = False
+        self._prunes = 0
+
+    def prune(self, task: asyncio.Task[Any]) -> None:
+        if self.retired:
+            return
+        if not _unretrieved(task):
+            self.tasks.pop(id(task), None)
+        # A failed task can be retrieved well after its done callbacks. Sweep
+        # occasionally, charging the scan to completions since the last scan.
+        self._prunes += 1
+        if self._prunes >= max(32, len(self.tasks)):
+            self._prunes = 0
+            self.tasks = {
+                key: item
+                for key, item in self.tasks.items()
+                if not asyncio.Task.done(item) or _unretrieved(item)
+            }
+
+    def retire(self) -> None:
+        self.retired = True
+        self.tasks.clear()
+
+
+_asyncio_registry: ContextVar[_AsyncioTasks | None] = ContextVar(
+    "snektest_asyncio_task_registry", default=None
+)
+
+
+def register_asyncio_owner(identity: object) -> None:
+    registry = _asyncio_registry.get()
+    if registry is not None and registry.scopes:
+        registry.register(identity)
+
+
+class _AsyncioTasks:
+    def __init__(self, previous: _AsyncioFactory | None) -> None:
+        self.previous = previous
+        self.scopes = 0
+        self.owners: dict[int, _AsyncioOwner] = {}
+        # Releasing a reference needs neither fixture nor embedding context.
+        self._callback_context = Context()
+
+    def register(self, identity: object) -> None:
+        key = id(identity)
+        if key not in self.owners:
+            self.owners[key] = _AsyncioOwner(identity)
+
+    def __call__(
+        self,
+        loop: asyncio.AbstractEventLoop,
+        coroutine: Coroutine[Any, Any, Any],
+        /,
+        **kwargs: Any,
+    ) -> asyncio.Future[Any]:
+        if self.previous is None:
+            task = asyncio.Task(coroutine, loop=loop, **kwargs)
+        else:
+            task = self.previous(loop, coroutine, **kwargs)
+        # Inspect the task's effective context, not the creator's. The caller
+        # or its factory can supply a different context, and eager tasks can
+        # already be done. asyncio.all_tasks() alone only holds weak refs.
+        if not self.scopes or not issubclass(type(task), asyncio.Task):
+            return task
+        task = cast("asyncio.Task[Any]", task)
+        identity = task_owner(asyncio.Task.get_context(task))
+        # A copied context can outlive its owner. Only task_scope registers
+        # identities; a stale task context cannot resurrect an owner.
+        owner = self.owners.get(id(identity)) if identity is not None else None
+        if owner is None:
+            return task
+        if asyncio.Task.done(task) and not _unretrieved(task):
+            return task
+        owner.tasks[id(task)] = task
+
+        def completed(done: asyncio.Task[Any]) -> None:
+            if owner.retired:
+                return
+            if _unretrieved(done):
+                # Let already-queued user callbacks retrieve the exception first.
+                _ = loop.call_soon(owner.prune, done, context=self._callback_context)
+            else:
+                owner.prune(done)
+
+        asyncio.Task.add_done_callback(task, completed, context=self._callback_context)
+        return task
+
+
+def asyncio_completion_candidates(identity: object) -> tuple[asyncio.Task[Any], ...]:
+    registry = _asyncio_registry.get()
+    owner = registry.owners.get(id(identity)) if registry is not None else None
+    if owner is None:
+        return ()
+    return tuple(task for task in owner.tasks.values() if _unretrieved(task))
+
+
+def retire_asyncio_owner(identity: object) -> None:
+    registry = _asyncio_registry.get()
+    if registry is not None and (owner := registry.owners.pop(id(identity), None)):
+        owner.retire()
+
+
+def snapshot_unretrieved_tasks(
+    candidates: tuple[asyncio.Task[Any], ...],
+) -> tuple[ExceptionDiagnostic, ...]:
+    diagnostics: list[ExceptionDiagnostic] = []
+    omitted = 0
+    for task in candidates:
+        if not _unretrieved(task):
+            continue
+        error = asyncio.Task.exception(task)
+        if error is None:
+            continue
+        if len(diagnostics) == MAX_TASK_NOTES:
+            omitted += 1
+            continue
+        name = asyncio_task_name(task)
+        traceback = cast(
+            "TracebackType | None",
+            BaseException.__dict__["__traceback__"].__get__(error),
+        )
+        diagnostic = snapshot_exception(type(error), error, traceback)
+        diagnostics.append(
+            append_diagnostic_notes(
+                diagnostic, (f"Unretrieved exception in asyncio task {name}",)
+            )
+        )
+    if omitted:
+        diagnostics[-1] = append_diagnostic_notes(
+            diagnostics[-1],
+            (f"Additional unretrieved task exceptions omitted ({omitted})",),
+        )
+    return tuple(diagnostics)
+
+
+@contextmanager
+def _asyncio_task_registry() -> Generator[None]:
+    loop = asyncio.get_running_loop()
+    previous = loop.get_task_factory()
+    # Nested scopes on this loop share retention instead of wrapping twice.
+    if isinstance(previous, _AsyncioTasks) and previous.scopes:
+        registry = previous
+    else:
+        registry = _AsyncioTasks(previous)
+        loop.set_task_factory(registry)
+    registry.scopes += 1
+    token = _asyncio_registry.set(registry)
+    try:
+        yield
+    finally:
+        _asyncio_registry.reset(token)
+        registry.scopes -= 1
+        if not registry.scopes:
+            try:
+                # Do not undo a factory replacement made by the host.
+                if loop.get_task_factory() is registry:
+                    loop.set_task_factory(registry.previous)
+            finally:
+                for owner in registry.owners.values():
+                    owner.retire()
+                registry.owners.clear()
+
+
 class _TrioTasks:
     def __init__(self) -> None:
         self.tasks: dict[trio.lowlevel.Task, TrioTask[Any]] = {}
@@ -255,7 +443,11 @@ _trio_tasks: ContextVar[_TrioTasks | None] = ContextVar(
 
 @contextmanager
 def task_registry() -> Generator[None]:
-    if current_backend() == "asyncio" or _trio_tasks.get() is not None:
+    if current_backend() == "asyncio":
+        with _asyncio_task_registry():
+            yield
+        return
+    if _trio_tasks.get() is not None:
         yield
         return
     state = _TrioTasks()

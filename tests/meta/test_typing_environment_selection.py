@@ -6,16 +6,16 @@ import sys
 from pathlib import Path
 from textwrap import dedent
 
-from snektest import Param, assert_eq, load_fixture, test
+from snektest import assert_eq, cases
 from testutils.fixtures import tmp_dir_fixture
 from testutils.helpers import create_test_file, run_test_subprocess
 
 
-@test([Param(None, name="local"), Param(1, name="worker")], mark="slow")
+@cases(mark="slow")
 def test_native_config_can_select_python_environment_and_extra_import_roots(
     workers: int | None,
 ) -> None:
-    directory = load_fixture(tmp_dir_fixture()) / f"selection-{workers}"
+    directory = tmp_dir_fixture() / f"selection-{workers}"
     directory.mkdir()
     environment = directory / "target-python"
     created = subprocess.run(
@@ -81,3 +81,11 @@ def test_native_config_can_select_python_environment_and_extra_import_roots(
     assert_eq(result["passed"], 1)
     unconfigured = run_test_subprocess(path, timeout=30)
     assert_eq((unconfigured["errors"], unconfigured["passed"]), (1, 0))
+
+
+test_native_config_can_select_python_environment_and_extra_import_roots.case(
+    "local", None
+)
+test_native_config_can_select_python_environment_and_extra_import_roots.case(
+    "worker", 1
+)

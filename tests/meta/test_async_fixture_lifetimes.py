@@ -3,22 +3,19 @@
 import json
 import subprocess
 import sys
+from itertools import product
 from textwrap import dedent
 
-from snektest import Param, assert_eq, load_fixture, test
+from snektest import assert_eq, cases, test
 from testutils.fixtures import tmp_dir_fixture
 from testutils.helpers import create_test_file, run_test_subprocess
 
 
-@test(
-    [Param(value=scope, name=scope) for scope in ("function", "session", "run")],
-    [Param(value=(), name="local"), Param(value=("--workers", "1"), name="worker")],
-    mark="slow",
-)
+@cases(mark="slow")
 def test_async_fixture_owns_its_task_group_across_yield(
     scope: str, arguments: tuple[str, ...]
 ) -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     path = create_test_file(
         directory,
         dedent(f"""
@@ -26,7 +23,7 @@ def test_async_fixture_owns_its_task_group_across_yield(
         import anyio
         from collections.abc import AsyncGenerator
         from contextvars import ContextVar
-        from snektest import assert_eq, assert_is, fixture, load_fixture, test
+        from snektest import assert_eq, assert_is, fixture, test
 
         label: ContextVar[str] = ContextVar("label", default="test")
         setups = 0
@@ -52,12 +49,12 @@ def test_async_fixture_owns_its_task_group_across_yield(
 
         @test(mark="fast")
         async def test_first() -> None:
-            assert_eq(await load_fixture(resource()), 1)
+            assert_eq(await resource(), 1)
             assert_eq(label.get(), "test")
 
         @test(mark="fast")
         async def test_second() -> None:
-            assert_eq(await load_fixture(resource()), {2 if scope == "function" else 1})
+            assert_eq(await resource(), {2 if scope == "function" else 1})
             assert_eq(label.get(), "test")
         """),
         name=f"test_{scope}_task_affinity",
@@ -77,21 +74,25 @@ def test_async_fixture_owns_its_task_group_across_yield(
         assert_eq(result[f"{scope}_teardown_output"], "closed\n")
 
 
-@test(
-    [Param(value=scope, name=scope) for scope in ("function", "session", "run")],
-    [Param(value=(), name="local"), Param(value=("--workers", "1"), name="worker")],
-    mark="slow",
-)
+for scope, (arguments_id, arguments) in product(
+    ("function", "session", "run"), (("local", ()), ("worker", ("--workers", "1")))
+):
+    test_async_fixture_owns_its_task_group_across_yield.case(
+        f"{scope}-{arguments_id}", scope, arguments
+    )
+
+
+@cases(mark="slow")
 def test_async_fixture_teardown_warnings_are_not_lost_with_its_setup_context(
     scope: str, arguments: tuple[str, ...]
 ) -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     path = create_test_file(
         directory,
         dedent(f"""
         import warnings
         from collections.abc import AsyncGenerator
-        from snektest import fixture, load_fixture, test
+        from snektest import fixture, test
 
         @fixture(scope={scope!r})
         async def resource() -> AsyncGenerator[None]:
@@ -100,7 +101,7 @@ def test_async_fixture_teardown_warnings_are_not_lost_with_its_setup_context(
 
         @test(mark="fast")
         async def test_resource() -> None:
-            await load_fixture(resource())
+            await resource()
         """),
         name=f"test_{scope}_warning_affinity",
     )
@@ -115,20 +116,25 @@ def test_async_fixture_teardown_warnings_are_not_lost_with_its_setup_context(
     assert_eq(warnings[0].endswith("UserWarning: async teardown warning"), True)
 
 
-@test(
-    [Param(value=(), name="local"), Param(value=("--workers", "1"), name="worker")],
-    mark="slow",
-)
+for scope, (arguments_id, arguments) in product(
+    ("function", "session", "run"), (("local", ()), ("worker", ("--workers", "1")))
+):
+    test_async_fixture_teardown_warnings_are_not_lost_with_its_setup_context.case(
+        f"{scope}-{arguments_id}", scope, arguments
+    )
+
+
+@cases(mark="slow")
 def test_unstarted_function_load_cannot_escape_its_test_cleanup(
     arguments: tuple[str, ...],
 ) -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     path = create_test_file(
         directory,
         dedent("""
         import asyncio
         from collections.abc import AsyncGenerator
-        from snektest import assert_true, fixture, load_fixture, test
+        from snektest import assert_true, fixture, test
 
         children: list[asyncio.Task[bool]] = []
         loads: list[asyncio.Future[None]] = []
@@ -141,7 +147,7 @@ def test_unstarted_function_load_cannot_escape_its_test_cleanup(
 
         @test(mark="fast")
         async def test_abandons() -> None:
-            loads.append(asyncio.ensure_future(load_fixture(resource())))
+            loads.append(asyncio.ensure_future(resource()))
 
         @test(mark="fast")
         async def test_following() -> None:
@@ -160,20 +166,23 @@ def test_unstarted_function_load_cannot_escape_its_test_cleanup(
     assert_eq(result["stderr"], "")
 
 
-@test(
-    [Param(value=(), name="local"), Param(value=("--workers", "1"), name="worker")],
-    mark="slow",
+test_unstarted_function_load_cannot_escape_its_test_cleanup.case("local", ())
+test_unstarted_function_load_cannot_escape_its_test_cleanup.case(
+    "worker", ("--workers", "1")
 )
+
+
+@cases(mark="slow")
 def test_longer_lived_dependency_does_not_share_its_callers_scope_stack(
     arguments: tuple[str, ...],
 ) -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     path = create_test_file(
         directory,
         dedent("""
         import anyio
         from collections.abc import AsyncGenerator
-        from snektest import assert_eq, fixture, load_fixture, test
+        from snektest import assert_eq, fixture, test
 
         events: list[str] = []
 
@@ -191,7 +200,7 @@ def test_longer_lived_dependency_does_not_share_its_callers_scope_stack(
         @fixture
         async def inner() -> AsyncGenerator[list[str]]:
             with anyio.CancelScope():
-                state = await load_fixture(session())
+                state = await session()
                 yield state
                 assert_eq(state, ["outer closed"])
                 state.append("inner closed")
@@ -200,7 +209,7 @@ def test_longer_lived_dependency_does_not_share_its_callers_scope_stack(
         async def outer() -> AsyncGenerator[list[str]]:
             async with anyio.create_task_group() as group:
                 group.start_soon(anyio.sleep_forever)
-                state = await load_fixture(inner())
+                state = await inner()
                 try:
                     yield state
                 finally:
@@ -210,11 +219,11 @@ def test_longer_lived_dependency_does_not_share_its_callers_scope_stack(
 
         @test(mark="fast")
         async def test_resources() -> None:
-            assert_eq(await load_fixture(outer()), [])
+            assert_eq(await outer(), [])
 
         @test(mark="fast")
         async def test_function_teardown() -> None:
-            assert_eq(await load_fixture(session()), ["outer closed", "inner closed"])
+            assert_eq(await session(), ["outer closed", "inner closed"])
         """),
         name="test_dynamic_scope_dependencies",
     )
@@ -224,9 +233,15 @@ def test_longer_lived_dependency_does_not_share_its_callers_scope_stack(
     assert_eq(result["session_teardown_output"], "session closed\n")
 
 
+test_longer_lived_dependency_does_not_share_its_callers_scope_stack.case("local", ())
+test_longer_lived_dependency_does_not_share_its_callers_scope_stack.case(
+    "worker", ("--workers", "1")
+)
+
+
 @test(mark="slow")
 def test_programmatic_host_context_and_tasks_remain_independent() -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     _ = (directory / "fixture_context_state.py").write_text(
         'from contextvars import ContextVar\nlabel: ContextVar[str] = ContextVar("label", default="unset")\n'
     )
@@ -236,7 +251,7 @@ def test_programmatic_host_context_and_tasks_remain_independent() -> None:
         import anyio
         from collections.abc import AsyncGenerator
         from fixture_context_state import label
-        from snektest import assert_eq, fixture, load_fixture, test
+        from snektest import assert_eq, fixture, test
 
         @fixture
         async def resource() -> AsyncGenerator[str]:
@@ -251,7 +266,7 @@ def test_programmatic_host_context_and_tasks_remain_independent() -> None:
 
         @test(mark="fast")
         async def test_context() -> None:
-            assert_eq(await load_fixture(resource()), "fixture")
+            assert_eq(await resource(), "fixture")
             assert_eq(label.get(), "embedding")
         """),
         name="test_embedded_fixture_context",
@@ -293,21 +308,17 @@ def test_programmatic_host_context_and_tasks_remain_independent() -> None:
     assert_eq((completed.returncode, completed.stdout, completed.stderr), (0, "", ""))
 
 
-@test(
-    [Param(value=scope, name=scope) for scope in ("function", "session")],
-    [Param(value=(), name="local"), Param(value=("--workers", "1"), name="worker")],
-    mark="slow",
-)
+@cases(mark="slow")
 def test_fixture_task_group_failure_is_attributed_without_cancelling_test(
     scope: str, arguments: tuple[str, ...]
 ) -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     path = create_test_file(
         directory,
         dedent(f"""
         import anyio
         from collections.abc import AsyncGenerator
-        from snektest import fixture, load_fixture, test
+        from snektest import fixture, test
 
         failed = anyio.Event()
 
@@ -327,7 +338,7 @@ def test_fixture_task_group_failure_is_attributed_without_cancelling_test(
 
         @test(mark="fast")
         async def test_service() -> None:
-            trigger = await load_fixture(resource())
+            trigger = await resource()
             trigger.set()
             await failed.wait()
         """),
@@ -348,21 +359,26 @@ def test_fixture_task_group_failure_is_attributed_without_cancelling_test(
     assert_eq(result["stderr"], "")
 
 
-@test(
-    [Param(value=(), name="local"), Param(value=("--workers", "1"), name="worker")],
-    mark="slow",
-)
+for scope, (arguments_id, arguments) in product(
+    ("function", "session"), (("local", ()), ("worker", ("--workers", "1")))
+):
+    test_fixture_task_group_failure_is_attributed_without_cancelling_test.case(
+        f"{scope}-{arguments_id}", scope, arguments
+    )
+
+
+@cases(mark="slow")
 def test_run_fixture_async_service_remains_live_between_host_commands(
     arguments: tuple[str, ...],
 ) -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     path = create_test_file(
         directory,
         dedent("""
         import anyio
         from anyio.abc import SocketAttribute, SocketStream
         from collections.abc import AsyncGenerator
-        from snektest import assert_eq, fixture, load_fixture, test
+        from snektest import assert_eq, fixture, test
 
         async def echo(stream: SocketStream) -> None:
             async with stream:
@@ -381,7 +397,7 @@ def test_run_fixture_async_service_remains_live_between_host_commands(
 
         @test(mark="medium")
         async def test_round_trip() -> None:
-            host, port = await load_fixture(server())
+            host, port = await server()
             async with await anyio.connect_tcp(host, port) as stream:
                 await stream.send(b"ping")
                 reply = bytearray()
@@ -397,18 +413,21 @@ def test_run_fixture_async_service_remains_live_between_host_commands(
     assert_eq(result["run_teardown_failed"], 0)
 
 
-@test(
-    [Param(value=(), name="local"), Param(value=("--workers", "1"), name="worker")],
-    mark="slow",
+test_run_fixture_async_service_remains_live_between_host_commands.case("local", ())
+test_run_fixture_async_service_remains_live_between_host_commands.case(
+    "worker", ("--workers", "1")
 )
+
+
+@cases(mark="slow")
 def test_run_fixture_setup_warning_remains_visible(arguments: tuple[str, ...]) -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     path = create_test_file(
         directory,
         dedent("""
         import warnings
         from collections.abc import AsyncGenerator
-        from snektest import assert_eq, fixture, load_fixture, test
+        from snektest import assert_eq, fixture, test
 
         @fixture(scope="run")
         async def resource() -> AsyncGenerator[int]:
@@ -417,7 +436,7 @@ def test_run_fixture_setup_warning_remains_visible(arguments: tuple[str, ...]) -
 
         @test(mark="fast")
         async def test_resource() -> None:
-            assert_eq(await load_fixture(resource()), 42)
+            assert_eq(await resource(), 42)
         """),
         name="test_host_setup_warning",
     )
@@ -432,20 +451,21 @@ def test_run_fixture_setup_warning_remains_visible(arguments: tuple[str, ...]) -
     assert_eq("UserWarning: run setup warning" in visible, True)
 
 
-@test(
-    [Param(value=(), name="local"), Param(value=("--workers", "1"), name="worker")],
-    mark="slow",
-)
+test_run_fixture_setup_warning_remains_visible.case("local", ())
+test_run_fixture_setup_warning_remains_visible.case("worker", ("--workers", "1"))
+
+
+@cases(mark="slow")
 def test_abandoned_task_finalizer_cannot_open_a_finished_function_scope(
     arguments: tuple[str, ...],
 ) -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     path = create_test_file(
         directory,
         dedent("""
         import asyncio
         from collections.abc import AsyncGenerator
-        from snektest import FixtureError, assert_eq, assert_raises, fixture, load_fixture, test
+        from snektest import FixtureError, assert_eq, assert_raises, fixture, test
 
         events: list[str] = []
         tasks: list[asyncio.Task[None]] = []
@@ -462,7 +482,7 @@ def test_abandoned_task_finalizer_cannot_open_a_finished_function_scope(
                 await asyncio.Event().wait()
             finally:
                 with assert_raises(FixtureError, match="teardown has started"):
-                    await load_fixture(resource())
+                    await resource()
                 events.append("rejected")
 
         @test(mark="fast")
@@ -484,24 +504,23 @@ def test_abandoned_task_finalizer_cannot_open_a_finished_function_scope(
     assert_eq(result["stderr"], "")
 
 
-@test(
-    [
-        Param(value="uncaptured", name="uncaptured"),
-        Param(value="opt-out", name="opt-out"),
-    ],
-    [Param(value=(), name="local"), Param(value=("--workers", "1"), name="worker")],
-    mark="slow",
+test_abandoned_task_finalizer_cannot_open_a_finished_function_scope.case("local", ())
+test_abandoned_task_finalizer_cannot_open_a_finished_function_scope.case(
+    "worker", ("--workers", "1")
 )
+
+
+@cases(mark="slow")
 def test_async_fixture_warnings_respect_capture_and_startup_opt_outs(
     mode: str, arguments: tuple[str, ...]
 ) -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     path = create_test_file(
         directory,
         dedent("""
         import warnings
         from collections.abc import AsyncGenerator
-        from snektest import fixture, load_fixture, test
+        from snektest import fixture, test
 
         @fixture(scope="session")
         async def resource() -> AsyncGenerator[None]:
@@ -510,7 +529,7 @@ def test_async_fixture_warnings_respect_capture_and_startup_opt_outs(
 
         @test(mark="fast")
         async def test_resource() -> None:
-            await load_fixture(resource())
+            await resource()
         """),
         name=f"test_warning_{mode.replace('-', '_')}",
     )
@@ -542,21 +561,26 @@ def test_async_fixture_warnings_respect_capture_and_startup_opt_outs(
         assert_eq(result["uncaptured_output"], "")
 
 
-@test(
-    [Param(value=(), name="local"), Param(value=("--workers", "1"), name="worker")],
-    mark="slow",
-)
+for mode, (arguments_id, arguments) in product(
+    ("uncaptured", "opt-out"), (("local", ()), ("worker", ("--workers", "1")))
+):
+    test_async_fixture_warnings_respect_capture_and_startup_opt_outs.case(
+        f"{mode}-{arguments_id}", mode, arguments
+    )
+
+
+@cases(mark="slow")
 def test_fixture_raised_cancellation_can_be_caught_before_cached_retry(
     arguments: tuple[str, ...],
 ) -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     path = create_test_file(
         directory,
         dedent("""
         import asyncio
         import anyio
         from collections.abc import AsyncGenerator
-        from snektest import assert_eq, assert_raises, fixture, load_fixture, test
+        from snektest import assert_eq, assert_raises, fixture, test
 
         attempts = 0
 
@@ -573,8 +597,8 @@ def test_fixture_raised_cancellation_can_be_caught_before_cached_retry(
         @test(mark="fast")
         async def test_retry() -> None:
             with assert_raises(asyncio.CancelledError):
-                await load_fixture(resource())
-            assert_eq(await load_fixture(resource()), 42)
+                await resource()
+            assert_eq(await resource(), 42)
             assert_eq(attempts, 2)
         """),
         name="test_cancelled_fixture_retry",
@@ -585,20 +609,23 @@ def test_fixture_raised_cancellation_can_be_caught_before_cached_retry(
     assert_eq(result["session_teardown_output"], "closed\n")
 
 
-@test(
-    [Param(value=(), name="local"), Param(value=("--workers", "1"), name="worker")],
-    mark="slow",
+test_fixture_raised_cancellation_can_be_caught_before_cached_retry.case("local", ())
+test_fixture_raised_cancellation_can_be_caught_before_cached_retry.case(
+    "worker", ("--workers", "1")
 )
+
+
+@cases(mark="slow")
 def test_body_timeout_during_function_setup_is_not_parent_cancellation(
     arguments: tuple[str, ...],
 ) -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     path = create_test_file(
         directory,
         dedent("""
         import anyio
         from collections.abc import AsyncGenerator, Generator
-        from snektest import fixture, load_fixture, test
+        from snektest import fixture, test
 
         @fixture
         def dependency() -> Generator[None]:
@@ -607,13 +634,13 @@ def test_body_timeout_during_function_setup_is_not_parent_cancellation(
 
         @fixture
         async def resource() -> AsyncGenerator[None]:
-            load_fixture(dependency())
+            dependency()
             await anyio.sleep_forever()
             yield
 
         @test(mark="fast")
         async def test_setup_times_out() -> None:
-            await load_fixture(resource())
+            await resource()
 
         @test(mark="fast")
         def test_following() -> None:
@@ -630,17 +657,13 @@ def test_body_timeout_during_function_setup_is_not_parent_cancellation(
     assert_eq(result["fixture_teardown_failed"], 0)
 
 
-@test(
-    [
-        *[
-            Param(value=(scope, False), name=scope)
-            for scope in ("function", "session", "run")
-        ],
-        Param(value=("function", True), name="function-fallback"),
-    ],
-    [Param(value=(), name="local"), Param(value=("--workers", "1"), name="worker")],
-    mark="slow",
+test_body_timeout_during_function_setup_is_not_parent_cancellation.case("local", ())
+test_body_timeout_during_function_setup_is_not_parent_cancellation.case(
+    "worker", ("--workers", "1")
 )
+
+
+@cases(mark="slow")
 def test_malformed_async_scope_reports_failure_and_continues_teardown(
     fixture_case: tuple[str, bool], arguments: tuple[str, ...]
 ) -> None:
@@ -648,13 +671,13 @@ def test_malformed_async_scope_reports_failure_and_continues_teardown(
     fallback = (
         "except Exception:\n                    yield 44" if catches_error else ""
     )
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     path = create_test_file(
         directory,
         dedent(f"""
         import anyio
         from collections.abc import AsyncGenerator
-        from snektest import assert_eq, fixture, load_fixture, test
+        from snektest import assert_eq, fixture, test
 
         @fixture(scope={scope!r})
         async def older() -> AsyncGenerator[int]:
@@ -663,7 +686,7 @@ def test_malformed_async_scope_reports_failure_and_continues_teardown(
 
         @fixture(scope={scope!r})
         async def malformed() -> AsyncGenerator[int]:
-            await load_fixture(older())
+            await older()
             async with anyio.create_task_group() as group:
                 group.start_soon(anyio.sleep_forever)
                 try:
@@ -675,7 +698,7 @@ def test_malformed_async_scope_reports_failure_and_continues_teardown(
 
         @test(mark="fast")
         async def test_resource() -> None:
-            assert_eq(await load_fixture(malformed()), 42)
+            assert_eq(await malformed(), 42)
         """),
         name=f"test_{scope}_malformed_scope_{catches_error}",
     )
@@ -698,3 +721,15 @@ def test_malformed_async_scope_reports_failure_and_continues_teardown(
     )
     assert_eq(output, "older closed\n")
     assert_eq(result["stderr"], "")
+
+
+for (fixture_case_id, fixture_case), (arguments_id, arguments) in product(
+    (
+        *[(scope, (scope, False)) for scope in ("function", "session", "run")],
+        ("function-fallback", ("function", True)),
+    ),
+    (("local", ()), ("worker", ("--workers", "1"))),
+):
+    test_malformed_async_scope_reports_failure_and_continues_teardown.case(
+        f"{fixture_case_id}-{arguments_id}", fixture_case, arguments
+    )

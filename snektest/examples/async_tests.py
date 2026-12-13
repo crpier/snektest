@@ -1,37 +1,29 @@
-"""Asyncio-specific snektest examples; use --example anyio for both backends.
+"""Asyncio tests, async fixtures, and properties.
 
-Cleanup follows cancellation-created descendants under one owner deadline, leaving
-unrelated tasks alone. Unreapable owned tasks stop the run before another test.
-Failed fixture setup retains its task owner until scope teardown, where cleanup
-failures accompany the original setup error. Retries retain each attempt's cleanup.
-Shared async session setup survives cancellation of a test's waiter. At scope
-teardown, unfinished setup receives bounded cancellation and retains cleanup
-errors as fixture teardown diagnostics. Function setup still pending when its
-test returns is abandoned fixture work, cleaned before the next test.
+Await async helpers and fixtures. Use `ty check --error all` to catch bare
+forgotten calls rather than relying on runtime warnings. Await tasks or use a
+TaskGroup to retrieve their failures before the owning scope ends. See
+`snektest --agent-docs async` for deadlines, offloads, and cleanup; use
+`--example anyio` for either backend.
 
-Hypothesis cancellation stops new examples, releases cross-thread handoffs and
-bounds resistant async-example cleanup. Blocking thread work needs an outer timeout.
-Handoffs copy per-example ContextVars and bind Hypothesis controls during each
-coroutine step. note/event/target and st.data().draw work in the example task
-and directly awaited helpers, not independently spawned tasks or async fixtures.
-
-Thread and unraisable failures remain errors even if their message formatter fails.
-
-Forced task-finalizer errors become task_cleanup background diagnostics or
-fixture teardown failures; they do not abort later cleanup or test execution.
+Use named strategies for keyword-only inputs. An enabled `@example` runs before
+generated examples and shares the property selector; `@cases` gives rows their
+own selectors. Assert and return None. See `snektest --agent-docs properties`
+for example phases and controls across awaits.
 """
 
 lazy import asyncio
 lazy from collections.abc import AsyncGenerator
 
-lazy from hypothesis import Phase, event, note, settings, target
+lazy from hypothesis import Phase, event, example, note, settings, target
 lazy from hypothesis import strategies as st
 
 lazy from snektest import (
     assert_eq,
     assert_false,
+    assert_raises_group,
     fixture,
-    load_fixture,
+    temporary_directory,
     test,
     test_hypothesis,
 )
@@ -45,7 +37,10 @@ async def fetch_username() -> str:
 
 @test(mark="fast")
 async def test_async_code() -> None:
-    """Async tests await all work; the CLI accepts finite positive timeouts."""
+    """Direct awaits can appear in the traceback if a body deadline fires.
+
+    Local --pdb prefers a frame in this test file when cancellation provides one.
+    """
     username = await fetch_username()
     assert_eq(username.upper(), "ADA")
 
@@ -62,6 +57,21 @@ async def test_blocking_application_call() -> None:
     assert_eq(result, "SNEK")
 
 
+@test(mark="medium")
+async def test_missing_settings() -> None:
+    """Check a TaskGroup failure and inspect the original typed exception."""
+    missing = temporary_directory() / "settings.toml"
+    # A failing task can cancel its siblings before they raise.
+    with assert_raises_group(FileNotFoundError) as caught:
+        async with asyncio.TaskGroup() as tasks:
+            _ = tasks.create_task(
+                asyncio.to_thread(missing.read_text, encoding="utf-8")
+            )
+
+    (error,) = caught.exceptions
+    assert_eq(error.filename, str(missing))
+
+
 async def serve_until_cancelled() -> None:
     """Represent background work owned by a fixture."""
     _ = await asyncio.Event().wait()
@@ -70,21 +80,22 @@ async def serve_until_cancelled() -> None:
 @fixture
 async def background_server() -> AsyncGenerator[asyncio.Task[None]]:
     """Keep background work alive until fixture teardown."""
-    server_task = asyncio.create_task(serve_until_cancelled())
-    try:
-        # Protect setup before yielding as well as normal fixture teardown.
-        await asyncio.sleep(0)
-        yield server_task
-    finally:
-        assert_false(server_task.done())
-        _ = server_task.cancel()
-        _ = await asyncio.gather(server_task, return_exceptions=True)
+    # TaskGroup waits for cancellation and propagates unexpected failures.
+    async with asyncio.TaskGroup() as tasks:
+        server_task = tasks.create_task(serve_until_cancelled())
+        try:
+            # Protect setup before yielding as well as normal fixture teardown.
+            await asyncio.sleep(0)
+            yield server_task
+        finally:
+            if not server_task.done():
+                _ = server_task.cancel()
 
 
 @test(mark="fast")
 async def test_fixture_owned_background_task() -> None:
     """Fixture-owned tasks are not classified as test leaks."""
-    server_task = await load_fixture(background_server())
+    server_task = await background_server()
     await asyncio.sleep(0)
     assert_false(server_task.done())
 
@@ -100,3 +111,13 @@ async def test_async_property(username: str, data: st.DataObject) -> None:
     # The console shows this note after the assertion, alongside named inputs.
     note(f"username: {username}")
     assert_eq(username.upper() + suffix, "ADA!")
+
+
+@settings(max_examples=20, derandomize=True)
+@test_hypothesis(
+    suffix=st.text(min_size=1, max_size=5), raw=st.text(max_size=20), mark="fast"
+)
+@example(raw="keep me", suffix="")  # The generated suffix is never empty.
+async def test_remove_suffix(raw: str, *, suffix: str) -> None:
+    await asyncio.sleep(0)
+    assert (raw + suffix).removesuffix(suffix) == raw  # noqa: S101 -- demonstrate a test statement

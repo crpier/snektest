@@ -23,7 +23,7 @@ def test_keyboard_interrupt_runs_fixture_cleanup_before_cli_exit() -> None:
                 from collections.abc import Generator
                 from pathlib import Path
 
-                from snektest import fixture, load_fixture, test
+                from snektest import fixture, test
 
                 CLEANUP_FILE = Path({str(cleanup_file)!r})
 
@@ -34,7 +34,7 @@ def test_keyboard_interrupt_runs_fixture_cleanup_before_cli_exit() -> None:
 
                 @test()
                 def test_interrupted() -> None:
-                    _ = load_fixture(resource())
+                    _ = resource()
                     raise KeyboardInterrupt
             """)
         )
@@ -69,7 +69,7 @@ def test_posix_sigint_runs_async_fixture_cleanup() -> None:
                 from collections.abc import AsyncGenerator
                 from pathlib import Path
 
-                from snektest import fixture, load_fixture, test
+                from snektest import fixture, test
 
                 READY_FILE = Path({str(ready_file)!r})
                 CLEANUP_FILE = Path({str(cleanup_file)!r})
@@ -82,7 +82,7 @@ def test_posix_sigint_runs_async_fixture_cleanup() -> None:
 
                 @test()
                 async def test_interrupted() -> None:
-                    _ = await load_fixture(resource())
+                    _ = await resource()
                     await asyncio.Event().wait()
             """)
         )

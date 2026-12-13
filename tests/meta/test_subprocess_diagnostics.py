@@ -6,19 +6,19 @@ from textwrap import dedent
 from xml.etree import ElementTree
 
 from snektest import (
-    Param,
     assert_eq,
     assert_in,
     assert_is_not_none,
     assert_lt,
     assert_not_in,
+    cases,
     temporary_directory,
     test,
 )
 from testutils.helpers import create_test_file, run_test_subprocess
 
 
-@test([Param(None, name="local"), Param(1, name="worker")], mark="slow")
+@cases(mark="slow")
 def test_failed_checked_subprocess_reports_bounded_stderr_but_not_stdout(
     workers: int | None,
 ) -> None:
@@ -75,6 +75,10 @@ def test_failed_checked_subprocess_reports_bounded_stderr_but_not_stdout(
     assert_in(notes[0], completed.stdout)
     xml = ElementTree.fromstring(junit.read_text(encoding="utf-8"))  # noqa: S314 -- this test wrote the report
     assert_in(notes[0], assert_is_not_none(xml.findtext(".//error")))
+
+
+test_failed_checked_subprocess_reports_bounded_stderr_but_not_stdout.case("local", None)
+test_failed_checked_subprocess_reports_bounded_stderr_but_not_stdout.case("worker", 1)
 
 
 @test(mark="slow")

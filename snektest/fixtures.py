@@ -10,17 +10,19 @@ lazy from collections.abc import (
 )
 lazy from contextlib import contextmanager
 lazy from contextvars import ContextVar
-lazy from dataclasses import dataclass
-lazy from inspect import isasyncgen, isfunction, isgenerator, signature
+lazy from dataclasses import dataclass, field
+lazy from inspect import isasyncgen, isfunction, isgenerator
 lazy from os import PathLike
 lazy from pathlib import Path
 lazy from pickle import HIGHEST_PROTOCOL, dumps, loads
 lazy from types import TracebackType
 lazy from typing import Any, Literal, cast
 
-lazy from snektest.annotations import AsyncFixture, Coroutine, Fixture
+lazy from snektest._call_shape import call_shape
+lazy from snektest._run_fixture_failure import RunFixtureFailure
+lazy from snektest.annotations import AsyncFixture, Coroutine, Fixture, Scope
 lazy from snektest.async_fixtures import AsyncFixtureDriver
-lazy from snektest.diagnostics import snapshot_exception
+lazy from snektest.diagnostics import FixtureSetupStep, snapshot_exception
 lazy from snektest.models import (
     DEFAULT_CLEANUP_TIMEOUT_SECONDS,
     BadRequestError,
@@ -53,9 +55,9 @@ _MAX_RUN_DESCRIPTOR_BYTES = 1024 * 1024
 """Largest serialized descriptor published by a run fixture."""
 
 
-def _ensure_session_fixture_has_no_parameters(function: object, name: str) -> None:
+def ensure_session_fixture_has_no_parameters(function: object, name: str) -> None:
     """Protect session fixture caching from call-argument-dependent values."""
-    parameters = signature(cast("Callable[..., object]", function)).parameters
+    parameters = call_shape(cast("Callable[..., object]", function)).parameters
     if not parameters:
         return
 
@@ -68,21 +70,58 @@ def _ensure_session_fixture_has_no_parameters(function: object, name: str) -> No
     raise FixtureError(msg)
 
 
-@dataclass(frozen=True)
-class _PendingAsyncSessionFixtureSetup:
-    """Shared async fixture setup while the first load is still pending."""
-
-    driver: AsyncFixtureDriver[Any]
-
-
-@dataclass(frozen=True)
-class _PendingAsyncRunFixtureSetup:
-    driver: AsyncFixtureDriver[bytes]
+def _first_sync_value[T](
+    _fixture_setup_step: FixtureSetupStep, generator: Generator[T]
+) -> T:
+    try:
+        return next(generator)
+    except StopIteration:
+        msg = f"Fixture {_fixture_setup_step.name} did not yield a value"
+        raise FixtureError(msg) from None
 
 
-@dataclass(frozen=True)
-class _RunFixturePublicationFailure:
-    message: str
+async def _first_async_value[T](
+    _fixture_setup_step: FixtureSetupStep, generator: AsyncGenerator[T]
+) -> T:
+    try:
+        return await anext(generator)
+    except StopAsyncIteration:
+        msg = f"Fixture {_fixture_setup_step.name} did not yield a value"
+        raise FixtureError(msg) from None
+
+
+@dataclass(eq=False, slots=True)
+class _CachedSetupAttempt:
+    """One async cached setup's identity and active dependency waits."""
+
+    name: str
+    # Copied contexts share the attempt. None means it can no longer own waits.
+    waits: dict[_CachedSetupAttempt, int] | None = field(default_factory=dict)
+
+
+@dataclass(frozen=True, slots=True)
+class _PendingAsyncFixtureSetup[T]:
+    driver: AsyncFixtureDriver[T]
+    attempt: _CachedSetupAttempt
+
+
+type _SetupFrame = tuple[object, FixtureSetupStep, _CachedSetupAttempt | None]
+
+
+def _run_fixture_site(generator: _FixtureGenerator) -> tuple[str, int, str] | None:
+    """Use the suspended yield if serialization failed without a user frame."""
+    if isinstance(generator, AsyncFixtureDriver):
+        generator = generator.generator
+    if isasyncgen(generator):
+        frame, code = generator.ag_frame, generator.ag_code
+    elif isgenerator(generator):
+        frame, code = generator.gi_frame, generator.gi_code
+    else:
+        return None
+    line = frame.f_lineno if frame is not None else None
+    if not isinstance(line, int):
+        line = code.co_firstlineno
+    return code.co_filename, line, code.co_name
 
 
 @dataclass(frozen=True)
@@ -131,6 +170,7 @@ async def teardown_fixture(
                 await _teardown_async_fixture(fixture_name, generator, cleanup_timeout)
             elif isgenerator(generator):
                 next(generator)
+                generator.close()
         msg = f"Incorrect fixture function {fixture_name} yielded more than once"
         raise BadRequestError(msg)  # noqa: TRY301
     except StopAsyncIteration, StopIteration:
@@ -158,7 +198,7 @@ async def _cleanup_fixture_tasks(
     *,
     cleanup_timeout: float,
 ) -> list[TeardownFailure]:
-    """Cancel tasks abandoned by one fixture and attribute the failure."""
+    """Attribute abandoned work and unretrieved task errors to their fixture."""
 
     identity = owner.generator if isinstance(owner, AsyncFixtureDriver) else owner
     try:
@@ -166,11 +206,18 @@ async def _cleanup_fixture_tasks(
     finally:
         if isinstance(owner, AsyncFixtureDriver):
             owner.flush_warnings()
+    unretrieved = [
+        TeardownFailure(exception=diagnostic, fixture_name=fixture_name)
+        for diagnostic in cleanup.unretrieved
+    ]
     if not cleanup.total:
-        return []
+        return unretrieved
 
     try:
-        raise FixtureTaskLeakError(fixture_name, cleanup.total)  # noqa: TRY301
+        failure = FixtureTaskLeakError(fixture_name, cleanup.total)
+        for note in cleanup.notes:
+            failure.add_note(note)
+        raise failure
     except FixtureTaskLeakError as error:
         traceback = error.__traceback__
         if traceback is None:
@@ -185,6 +232,7 @@ async def _cleanup_fixture_tasks(
                 TeardownFailure(exception=diagnostic, fixture_name=fixture_name)
                 for diagnostic in cleanup.failures
             ),
+            *unretrieved,
         ]
 
 
@@ -279,16 +327,43 @@ class FixtureRegistry:
         self._loading_run: ContextVar[str | None] = ContextVar(
             f"snektest_loading_run_{id(self)}", default=None
         )
-        self._setup_stack: ContextVar[tuple[tuple[object, str], ...]] = ContextVar(
+        self._setup_stack: ContextVar[tuple[_SetupFrame, ...]] = ContextVar(
             f"snektest_fixture_setup_stack_{id(self)}", default=()
         )
         self._tearing_down = False
         self._function_teardown_started = False
+        self._test_lifetime: object | None = None
+        self._session_closed = False
+        self._run_closed = False
 
     def start_test(self) -> None:
         """Open a fresh function lifetime before executing the next test."""
         self._function_teardown_started = False
+        self._test_lifetime = object()
+        _current_test_lifetime.set(self._test_lifetime)
         self.temporary_directories.start_test()
+
+    def fixture_call_lifetime(
+        self, name: str, *, called_in: object | None = None
+    ) -> object | None:
+        """Require a live test or cached setup; return the caller's test token."""
+        self._ensure_loading_allowed()
+        if called_in is not None and (
+            called_in is not self._test_lifetime or self._function_teardown_started
+        ):
+            msg = f"Fixture {name} must be awaited in the test lifetime that called it"
+            raise FixtureError(msg)
+        if self._loading_run.get() is not None and not self._run_closed:
+            return None
+        if self._loading_session.get() is not None and not self._session_closed:
+            return None
+        lifetime = _current_test_lifetime.get()
+        if lifetime is None or lifetime is not self._test_lifetime:
+            raise _inactive_fixture_error(name)
+        if self._function_teardown_started:
+            msg = "Fixtures cannot be loaded after fixture teardown has started"
+            raise FixtureError(msg)
+        return lifetime
 
     def _ensure_function_loading_allowed(self) -> None:
         self._ensure_loading_allowed()
@@ -302,7 +377,7 @@ class FixtureRegistry:
         base: str | PathLike[str] | None,
         retention: Literal["never", "on-failure", "always"],
     ) -> Path:
-        self._ensure_loading_allowed()
+        self.fixture_call_lifetime("temporary_directory")
         if self._loading_run.get() is not None:
             msg = "temporary_directory supports test/function and session lifetimes, not run fixtures"
             raise FixtureError(msg)
@@ -315,26 +390,98 @@ class FixtureRegistry:
             msg = "Fixtures cannot be loaded after fixture teardown has started"
             raise FixtureError(msg)
 
+    def ensure_dependency_scope(self, scope: Scope, name: str) -> None:
+        """Reject acquisition of a shorter-lived dependency before it starts."""
+        loading_run = self._loading_run.get()
+        if scope is Scope.SESSION and loading_run is not None:
+            msg = (
+                f"Run fixture {loading_run} cannot depend on session fixture "
+                f"{name}; the run fixture outlives each worker session."
+            )
+            # Read only if this traceback reaches a diagnostic snapshot.
+            _fixture_setup_step = FixtureSetupStep(name, scope)
+            raise FixtureError(msg)
+        loading_parent = loading_run or self._loading_session.get()
+        if scope is Scope.FUNCTION and loading_parent is not None:
+            msg = (
+                f"Cached fixture {loading_parent} cannot depend on function "
+                f"fixture {name}. Function fixtures are torn down after each "
+                "test, before their longer-lived dependents."
+            )
+            _fixture_setup_step = FixtureSetupStep(name, scope)
+            raise FixtureError(msg)
+
     def _reject_dependency_cycle(self, key: object, name: str) -> None:
         stack = self._setup_stack.get()
-        if not any(active_key is key for active_key, _ in stack):
+        if not any(active_key is key for active_key, _, _ in stack):
             return
         cycle_start = next(
-            index for index, (active_key, _) in enumerate(stack) if active_key is key
+            index for index, (active_key, _, _) in enumerate(stack) if active_key is key
         )
-        cycle_names = [active_name for _, active_name in stack[cycle_start:]]
+        cycle_names = [step.name for _, step, _ in stack[cycle_start:]]
         cycle = " -> ".join([*cycle_names, name])
         msg = f"Fixture dependency cycle detected: {cycle}"
         raise FixtureError(msg)
 
+    @staticmethod
+    def _reject_wait_cycle(
+        source: _CachedSetupAttempt, target: _CachedSetupAttempt
+    ) -> None:
+        """Find a path back to the caller before adding a new wait edge."""
+        if source is not target and not bool(target.waits):
+            return
+        parents: dict[_CachedSetupAttempt, _CachedSetupAttempt | None] = {target: None}
+        frontier = [target]
+        while frontier:
+            attempt = frontier.pop()
+            if attempt is source:
+                names = [target.name]
+                while attempt is not None:
+                    names.append(attempt.name)
+                    attempt = parents[attempt]
+                cycle = " -> ".join(reversed(names))
+                msg = f"Fixture dependency cycle detected: {cycle}"
+                raise FixtureError(msg)
+            for dependency in attempt.waits or ():
+                if dependency not in parents:
+                    parents[dependency] = attempt
+                    frontier.append(dependency)
+
+    async def _wait_cached_setup[T](self, pending: _PendingAsyncFixtureSetup[T]) -> T:
+        stack = self._setup_stack.get()
+        source = stack[-1][2] if stack else None
+        target = pending.attempt
+        if source is None or (waits := source.waits) is None or target.waits is None:
+            return await pending.driver.wait_setup()
+        # The inherited stack is not a wait path: setup runs in independent
+        # tasks, and any one waiter for a shared setup can be cancelled.
+        count = waits.get(target, 0)
+        if not count:
+            self._reject_wait_cycle(source, target)
+        waits[target] = count + 1
+        try:
+            return await pending.driver.wait_setup()
+        finally:
+            if (remaining := waits[target] - 1) != 0:
+                waits[target] = remaining
+            else:
+                del waits[target]
+
     @contextmanager
     def _fixture_setup_scope(
-        self, key: object, name: str, scope: str
-    ) -> Generator[None]:
+        self,
+        key: object,
+        name: str,
+        scope: Scope,
+        *,
+        attempt: _CachedSetupAttempt | None = None,
+    ) -> Generator[FixtureSetupStep]:
         """Track setup dependencies and reject cycles before recursing."""
         stack = self._setup_stack.get()
-        self._reject_dependency_cycle(key, name)
-        token = self._setup_stack.set((*stack, (key, name)))
+        if attempt is None:
+            self._reject_dependency_cycle(key, name)
+        step = FixtureSetupStep(name, scope)
+        token = self._setup_stack.set((*stack, (key, step, attempt)))
         try:
             with activity(
                 "fixture_setup",
@@ -342,8 +489,10 @@ class FixtureRegistry:
                 scope=scope,
                 file=key.__code__.co_filename if isfunction(key) else None,
             ):
-                yield
+                yield step
         finally:
+            if attempt is not None:
+                attempt.waits = None
             self._setup_stack.reset(token)
 
     @contextmanager
@@ -369,7 +518,7 @@ class FixtureRegistry:
     ) -> R | Coroutine[R]:
         """Set up a function-scoped fixture and register it for teardown.
 
-        A fixture may depend on another by calling `load_fixture` in its body.
+        A fixture may depend on another by calling it in its body.
         The dependency is registered for teardown after its own setup attempt
         finishes, so it lands below the depending fixture on the teardown stack
         and is torn down *after* it (the depending fixture may use the dependency
@@ -379,15 +528,7 @@ class FixtureRegistry:
         """
         self._ensure_function_loading_allowed()
         self._reject_dependency_cycle(handle.key, handle.name)
-        loading_parent = self._loading_session.get() or self._loading_run.get()
-        if loading_parent is not None:
-            msg = (
-                f"Cached fixture {loading_parent} cannot depend on function "
-                f"fixture {handle.name}. A function fixture is torn down after each "
-                "test, but the session fixture outlives it and would reference "
-                "torn-down state. Make the dependency a session fixture instead."
-            )
-            raise FixtureError(msg)
+        self.ensure_dependency_scope(Scope.FUNCTION, handle.name)
         if isinstance(handle, AsyncFixture):
             agen = handle.make()
             return cast(
@@ -396,11 +537,11 @@ class FixtureRegistry:
             )
         gen = handle.make()
         with (
-            self._fixture_setup_scope(handle.key, handle.name, "function"),
+            self._fixture_setup_scope(handle.key, handle.name, Scope.FUNCTION) as step,
             task_scope(gen),
         ):
             try:
-                value = next(gen)
+                value = _first_sync_value(step, gen)
             finally:
                 self._function_stack.append((handle.name, gen))
         return value
@@ -413,9 +554,9 @@ class FixtureRegistry:
         self._ensure_function_loading_allowed()
 
         async def setup() -> R:
-            with self._fixture_setup_scope(key, name, "function"):
+            with self._fixture_setup_scope(key, name, Scope.FUNCTION) as step:
                 try:
-                    return await anext(agen)
+                    return await _first_async_value(step, agen)
                 finally:
                     self._function_stack.append((name, driver))
                     _ = self._pending_function_tasks.pop(driver, None)
@@ -430,13 +571,9 @@ class FixtureRegistry:
     def load_session[R](self, handle: Fixture[R] | AsyncFixture[R]) -> R | Coroutine[R]:
         """Set up a session-scoped fixture once and reuse it thereafter."""
         self._ensure_loading_allowed()
-        self._reject_dependency_cycle(handle.key, handle.name)
-        if (loading_run := self._loading_run.get()) is not None:
-            msg = (
-                f"Run fixture {loading_run} cannot depend on session fixture "
-                f"{handle.name}; the run fixture outlives each worker session."
-            )
-            raise FixtureError(msg)
+        if not isinstance(handle, AsyncFixture):
+            self._reject_dependency_cycle(handle.key, handle.name)
+        self.ensure_dependency_scope(Scope.SESSION, handle.name)
         if isinstance(handle, AsyncFixture):
             return self._load_session_async(cast("AsyncFixture[R]", handle))
         return self._load_session_sync(handle)
@@ -444,11 +581,12 @@ class FixtureRegistry:
     def load_run[R](self, handle: Fixture[R] | AsyncFixture[R]) -> R | Coroutine[R]:
         """Load a local worker copy of one host-owned run descriptor."""
         self._ensure_loading_allowed()
-        self._reject_dependency_cycle(handle.key, handle.name)
+        if not isinstance(handle, AsyncFixture):
+            self._reject_dependency_cycle(handle.key, handle.name)
         if handle.key in self._run_copies:
             cached_copy = cast("R", self._run_copies[handle.key])
             if isinstance(handle, AsyncFixture):
-                return self._wrap_async_session_result(cached_copy)
+                return self._wrap_async_result(cached_copy)
             return cached_copy
         payload = self.load_run_payload(handle)
         if isinstance(handle, AsyncFixture):
@@ -467,54 +605,70 @@ class FixtureRegistry:
         return descriptor
 
     def load_run_payload(self, handle: _RunFixtureHandle) -> bytes | Coroutine[bytes]:
-        """Set up one run fixture and return its validated descriptor bytes."""
+        """Return validated descriptor bytes, through a coroutine for async fixtures."""
         self._ensure_loading_allowed()
-        self._reject_dependency_cycle(handle.key, handle.name)
+        if not isinstance(handle, AsyncFixture):
+            self._reject_dependency_cycle(handle.key, handle.name)
         slot = self._run.get(handle.key)
         if slot is not None:
             cached = slot[1]
             if isinstance(cached, _RunFixtureInterruption):
                 raise cached.interruption
-            if isinstance(cached, _RunFixturePublicationFailure):
-                raise FixtureError(cached.message)
-            if isinstance(cached, _PendingAsyncRunFixtureSetup):
-                return cast("Coroutine[bytes]", self._await_run_setup(cached.driver))
-            return cast("bytes", cached)
+            if isinstance(cached, RunFixtureFailure):
+                raise cached.to_error() from None
+            if isinstance(cached, _PendingAsyncFixtureSetup):
+                return cast("Coroutine[bytes]", self._wait_cached_setup(cached))
+            payload = cast("bytes", cached)
+            if isinstance(handle, AsyncFixture):
+                return self._wrap_async_result(payload)
+            return payload
         if isinstance(handle, AsyncFixture):
             return self._create_async_run_setup(handle)
         return self._create_sync_run_setup(handle)
 
+    def run_setup_failure(self, handle: _RunFixtureHandle) -> RunFixtureFailure | None:
+        """Let the host relay the cached original details, not the local wrapper."""
+        slot = self._run.get(handle.key)
+        if slot is not None and isinstance(failure := slot[1], RunFixtureFailure):
+            return failure
+        return None
+
     def _create_sync_run_setup(self, handle: Fixture[Any]) -> bytes:
-        _ensure_session_fixture_has_no_parameters(handle.key, handle.name)
+        ensure_session_fixture_has_no_parameters(handle.key, handle.name)
         generator = handle.make()
         try:
             with (
-                self._fixture_setup_scope(handle.key, handle.name, "run"),
+                self._fixture_setup_scope(handle.key, handle.name, Scope.RUN) as step,
                 self._run_setup_scope(handle.name),
                 task_scope(generator),
             ):
-                descriptor = next(generator)
+                descriptor = _first_sync_value(step, generator)
             payload = self._serialize_run_descriptor(handle.name, descriptor)
         except BaseException as exc:
             failure = self._record_run_setup_failure(handle, generator, exc)
             if isinstance(failure, _RunFixtureInterruption):
                 raise
-            raise FixtureError(failure.message) from None
-        self._run[handle.key] = (generator, payload, handle.name)
-        self._run_order.append(handle.key)
-        return payload
+        else:
+            self._run[handle.key] = (generator, payload, handle.name)
+            self._run_order.append(handle.key)
+            return payload
+        # Raise outside the handler so the original isn't retained as context.
+        raise failure.to_error() from None
 
     def _create_async_run_setup(self, handle: AsyncFixture[Any]) -> Coroutine[bytes]:
-        _ensure_session_fixture_has_no_parameters(handle.key, handle.name)
+        ensure_session_fixture_has_no_parameters(handle.key, handle.name)
         generator = handle.make()
+        attempt = _CachedSetupAttempt(handle.name)
 
         async def setup() -> bytes:
             try:
                 with (
-                    self._fixture_setup_scope(handle.key, handle.name, "run"),
+                    self._fixture_setup_scope(
+                        handle.key, handle.name, Scope.RUN, attempt=attempt
+                    ) as step,
                     self._run_setup_scope(handle.name),
                 ):
-                    descriptor = await anext(generator)
+                    descriptor = await _first_async_value(step, generator)
                 payload = self._serialize_run_descriptor(handle.name, descriptor)
             except BaseException as exc:
                 failure = self._record_run_setup_failure(handle, driver, exc)
@@ -522,37 +676,33 @@ class FixtureRegistry:
                     failure, _RunFixtureInterruption
                 ):
                     raise
-                raise FixtureError(failure.message) from None
+            else:
+                self._run[handle.key] = (driver, payload, handle.name)
+                self._run_order.append(handle.key)
+                return payload
             finally:
                 _ = self._pending_run_tasks.pop(driver, None)
-            self._run[handle.key] = (driver, payload, handle.name)
-            self._run_order.append(handle.key)
-            return payload
+            raise failure.to_error() from None
 
         driver = AsyncFixtureDriver[bytes](handle.name, generator, setup)
+        pending = _PendingAsyncFixtureSetup(driver, attempt)
         self._pending_run_tasks[driver] = handle.name
-        self._run[handle.key] = (
-            driver,
-            _PendingAsyncRunFixtureSetup(driver),
-            handle.name,
-        )
-        return cast("Coroutine[bytes]", self._await_run_setup(driver))
+        self._run[handle.key] = (driver, pending, handle.name)
+        return cast("Coroutine[bytes]", self._wait_cached_setup(pending))
 
     def _record_run_setup_failure(
         self,
         handle: _RunFixtureHandle,
         generator: _FixtureGenerator,
         error: BaseException,
-    ) -> _RunFixtureInterruption | _RunFixturePublicationFailure:
+    ) -> _RunFixtureInterruption | RunFixtureFailure:
         """Retain cleanup ownership without relabeling interruption as publication."""
-        failure: _RunFixtureInterruption | _RunFixturePublicationFailure
+        failure: _RunFixtureInterruption | RunFixtureFailure
         if isinstance(error, (SystemExit, KeyboardInterrupt, *cancelled_errors())):
             failure = _RunFixtureInterruption(error)
         else:
-            diagnostic = snapshot_exception(type(error), error, error.__traceback__)
-            failure = _RunFixturePublicationFailure(
-                f"Run fixture {handle.name} publication failed: "
-                f"{diagnostic.type_name}: {diagnostic.message}"
+            failure = RunFixtureFailure.capture(
+                handle.name, error, fallback_site=_run_fixture_site(generator)
             )
         self._run[handle.key] = (generator, failure, handle.name)
         self._run_order.append(handle.key)
@@ -569,22 +719,19 @@ class FixtureRegistry:
             raise FixtureError(msg)
         return payload
 
-    async def _await_run_setup(self, driver: AsyncFixtureDriver[bytes]) -> bytes:
-        return await driver.wait_setup()
-
     def _load_session_sync[R](self, handle: Fixture[R]) -> R:
         slot = self._session.get(handle.key)
         if slot is not None:
             return cast("R", slot[1])
-        _ensure_session_fixture_has_no_parameters(handle.key, handle.name)
+        ensure_session_fixture_has_no_parameters(handle.key, handle.name)
         gen = handle.make()
         with (
-            self._fixture_setup_scope(handle.key, handle.name, "session"),
+            self._fixture_setup_scope(handle.key, handle.name, Scope.SESSION) as step,
             self._session_setup_scope(handle.name),
             task_scope(gen),
         ):
             try:
-                value = next(gen)
+                value = _first_sync_value(step, gen)
             finally:
                 self._session_stack.append((handle.name, gen))
         self._session[handle.key] = (gen, value, handle.name)
@@ -593,25 +740,29 @@ class FixtureRegistry:
     def _load_session_async[R](self, handle: AsyncFixture[R]) -> Coroutine[R]:
         slot = self._session.get(handle.key)
         if slot is None:
-            _ensure_session_fixture_has_no_parameters(handle.key, handle.name)
+            ensure_session_fixture_has_no_parameters(handle.key, handle.name)
             agen = handle.make()
             return self._create_async_session_setup(handle.key, handle.name, agen)
         cached = slot[1]
-        if isinstance(cached, _PendingAsyncSessionFixtureSetup):
-            return cast("Coroutine[R]", cached.driver.wait_setup())
-        return self._wrap_async_session_result(cast("R", cached))
+        if isinstance(cached, _PendingAsyncFixtureSetup):
+            return cast("Coroutine[R]", self._wait_cached_setup(cached))
+        return self._wrap_async_result(cast("R", cached))
 
     def _create_async_session_setup[R](
         self, key: object, name: str, agen: AsyncGenerator[R]
     ) -> Coroutine[R]:
+        attempt = _CachedSetupAttempt(name)
+
         async def setup() -> R:
             setup_completed = False
             try:
                 with (
-                    self._fixture_setup_scope(key, name, "session"),
+                    self._fixture_setup_scope(
+                        key, name, Scope.SESSION, attempt=attempt
+                    ) as step,
                     self._session_setup_scope(name),
                 ):
-                    result = await anext(agen)
+                    result = await _first_async_value(step, agen)
                 setup_completed = True
             finally:
                 self._session_stack.append((name, driver))
@@ -622,11 +773,12 @@ class FixtureRegistry:
             return result
 
         driver = AsyncFixtureDriver(name, agen, setup)
+        pending = _PendingAsyncFixtureSetup(driver, attempt)
         self._pending_session_tasks[driver] = name
-        self._session[key] = (driver, _PendingAsyncSessionFixtureSetup(driver), name)
-        return cast("Coroutine[R]", driver.wait_setup())
+        self._session[key] = (driver, pending, name)
+        return cast("Coroutine[R]", self._wait_cached_setup(pending))
 
-    def _wrap_async_session_result[R](self, result: R) -> Coroutine[R]:
+    def _wrap_async_result[R](self, result: R) -> Coroutine[R]:
         async def wrapper() -> R:
             return result
 
@@ -677,6 +829,7 @@ class FixtureRegistry:
             if cleanup_timeout is None
             else cleanup_timeout
         )
+        self._session_closed = True
         self._tearing_down = True
         try:
             failures = await _cancel_pending_setups(
@@ -710,6 +863,7 @@ class FixtureRegistry:
             if cleanup_timeout is None
             else cleanup_timeout
         )
+        self._run_closed = True
         self._tearing_down = True
         try:
             failures = await _cancel_pending_setups(
@@ -717,7 +871,7 @@ class FixtureRegistry:
             )
             for key in reversed(self._run_order):
                 generator, cached, name = self._run[key]
-                if isinstance(cached, _PendingAsyncRunFixtureSetup):
+                if isinstance(cached, _PendingAsyncFixtureSetup):
                     continue
                 failure = await teardown_fixture(
                     name, generator, cleanup_timeout=timeout, scope="run"
@@ -738,28 +892,83 @@ class FixtureRegistry:
             self._tearing_down = False
 
 
-_current_registry: ContextVar[FixtureRegistry] = ContextVar("snektest_fixture_registry")
+_current_registry: ContextVar[FixtureRegistry | None] = ContextVar(
+    "snektest_fixture_registry", default=None
+)
+_current_test_lifetime: ContextVar[object | None] = ContextVar(
+    "snektest_fixture_test_lifetime", default=None
+)
 _current_run_fixture_loader: ContextVar[_RunFixtureLoader | None] = ContextVar(
     "snektest_run_fixture_loader", default=None
 )
 
 
 def current_registry() -> FixtureRegistry:
-    """Return the fixture registry for the current run."""
-    try:
-        return _current_registry.get()
-    except LookupError:
-        msg = "No active fixture registry. `load_fixture` must be called during a snektest run."
-        raise UnreachableError(msg) from None
+    """Return the fixture registry for internal runner operations."""
+    if (registry := _current_registry.get()) is None:
+        msg = "No active fixture registry for this runner operation"
+        raise UnreachableError(msg)
+    return registry
 
 
-def load_run_fixture[R](
-    handle: Fixture[R] | AsyncFixture[R],
+def _inactive_fixture_error(name: str) -> FixtureError:
+    return FixtureError(
+        f"Fixture {name} requires an active Snektest test or fixture setup. "
+        "During collection, pass the fixture function instead of calling it."
+    )
+
+
+def fixture_registry_for_call(name: str) -> FixtureRegistry:
+    """Find the registry for a user-facing fixture acquisition."""
+    if (registry := _current_registry.get()) is None:
+        raise _inactive_fixture_error(name)
+    return registry
+
+
+def acquire_fixture[R](handle: Fixture[R] | AsyncFixture[R]) -> R | Coroutine[R]:
+    """Acquire now for sync fixtures, and on await for async fixtures."""
+    registry = fixture_registry_for_call(handle.name)
+    lifetime = registry.fixture_call_lifetime(handle.name)
+    if isinstance(handle, AsyncFixture):
+        # A cached setup must not be able to hand off a function fixture's
+        # coroutine and defer the invalid acquisition to a test's context.
+        registry.ensure_dependency_scope(handle.scope, handle.name)
+        # Do not start a driver or request publication until there's a waiter.
+        return _acquire_async_fixture(
+            registry, lifetime, cast("AsyncFixture[R]", handle)
+        )
+    return _load_fixture(registry, handle)
+
+
+async def _acquire_async_fixture[R](
+    registry: FixtureRegistry, lifetime: object | None, handle: AsyncFixture[R]
+) -> R:
+    if fixture_registry_for_call(handle.name) is not registry:
+        raise _inactive_fixture_error(handle.name)
+    registry.fixture_call_lifetime(handle.name, called_in=lifetime)
+    return await cast("Coroutine[R]", _load_fixture(registry, handle))
+
+
+def _load_fixture[R](
+    registry: FixtureRegistry, handle: Fixture[R] | AsyncFixture[R]
 ) -> R | Coroutine[R]:
-    """Load a run descriptor through the process provider or local registry."""
-    if (loader := _current_run_fixture_loader.get()) is not None:
-        return cast("R | Coroutine[R]", loader(handle))
-    return current_registry().load_run(handle)
+    if handle.scope == Scope.RUN:
+        if (loader := _current_run_fixture_loader.get()) is not None:
+            return cast("R | Coroutine[R]", loader(handle))
+        return registry.load_run(handle)
+    if handle.scope == Scope.SESSION:
+        return registry.load_session(handle)
+    return registry.load_function(handle)
+
+
+@contextmanager
+def without_fixture_registry() -> Generator[None]:
+    """Prevent collection from borrowing a caller's fixture lifetime."""
+    token = _current_registry.set(None)
+    try:
+        yield
+    finally:
+        _current_registry.reset(token)
 
 
 @contextmanager
@@ -776,7 +985,11 @@ def use_run_fixture_loader(loader: _RunFixtureLoader) -> Generator[None]:
 def use_registry(registry: FixtureRegistry) -> Generator[FixtureRegistry]:
     """Bind a fixture registry for the duration of a run."""
     token = _current_registry.set(registry)
+    lifetime_token = _current_test_lifetime.set(None)
+    loader_token = _current_run_fixture_loader.set(None)
     try:
         yield registry
     finally:
+        _current_run_fixture_loader.reset(loader_token)
+        _current_test_lifetime.reset(lifetime_token)
         _current_registry.reset(token)

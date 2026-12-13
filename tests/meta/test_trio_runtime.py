@@ -8,28 +8,28 @@ lazy from textwrap import dedent
 lazy from typing import Literal
 
 lazy from snektest import (
-    Param,
     assert_eq,
     assert_false,
     assert_in,
     assert_isinstance,
+    cases,
     temporary_directory,
     test,
 )
 lazy from testutils.helpers import create_test_file
 
-_SCOPES: list[Param[Literal["function", "session", "run"]]] = [
-    Param(value="function", name="function"),
-    Param(value="session", name="session"),
-    Param(value="run", name="run"),
-]
+_SCOPES: tuple[Literal["function", "session", "run"], ...] = (
+    "function",
+    "session",
+    "run",
+)
 
 
-_WORKERS: list[Param[int | None]] = [
-    Param(value=None, name="local"),
-    Param(value=1, name="worker"),
-    Param(value=2, name="workers"),
-]
+_WORKERS: tuple[tuple[str, int | None], ...] = (
+    ("local", None),
+    ("worker", 1),
+    ("workers", 2),
+)
 
 
 def _run_native(
@@ -63,7 +63,7 @@ def _run_native(
     return {assert_isinstance(key, str): value for key, value in decoded.items()}
 
 
-@test(_SCOPES, _WORKERS, mark="slow")
+@cases(mark="slow")
 def test_trio_fixture_scopes_keep_task_context_and_live_services(
     scope: Literal["function", "session", "run"],
     workers: int | None,
@@ -80,7 +80,7 @@ def test_trio_fixture_scopes_keep_task_context_and_live_services(
         import anyio
         from anyio.abc import SocketAttribute, SocketStream
         import trio
-        from snektest import assert_eq, assert_raises, fixture, load_fixture, test
+        from snektest import assert_eq, assert_raises, fixture, test
         trace = Path({str(trace)!r})
         context = ContextVar("fixture-context", default="test")
         def record(message: str) -> None:
@@ -108,7 +108,7 @@ def test_trio_fixture_scopes_keep_task_context_and_live_services(
                             record("teardown")
             context.reset(token)
         async def check_service() -> None:
-            port = int(await load_fixture(resource()))
+            port = int(await resource())
             assert_eq(context.get(), "test")
             with assert_raises(RuntimeError):
                 _ = asyncio.get_running_loop()
@@ -138,6 +138,13 @@ def test_trio_fixture_scopes_keep_task_context_and_live_services(
     assert_eq(records.count("teardown"), expected)
 
 
+for _scope in _SCOPES:
+    for _workers_id, _workers in _WORKERS:
+        test_trio_fixture_scopes_keep_task_context_and_live_services.case(
+            f"{_scope}-{_workers_id}", _scope, _workers
+        )
+
+
 @test(mark="slow")
 def test_trio_shared_session_setup_survives_cancelled_waiter() -> None:
     directory = temporary_directory()
@@ -146,7 +153,7 @@ def test_trio_shared_session_setup_survives_cancelled_waiter() -> None:
         dedent("""
         from collections.abc import AsyncGenerator
         import trio
-        from snektest import assert_eq, assert_true, fixture, load_fixture, test
+        from snektest import assert_eq, assert_true, fixture, test
         ready = trio.Event()
         attempts = 0
         @fixture(scope="session")
@@ -158,12 +165,12 @@ def test_trio_shared_session_setup_survives_cancelled_waiter() -> None:
         @test(mark="fast")
         async def test_cancel_waiter() -> None:
             with trio.move_on_after(0.01) as scope:
-                _ = await load_fixture(cached())
+                _ = await cached()
             assert_true(scope.cancelled_caught)
         @test(mark="fast")
         async def test_reuse() -> None:
             ready.set()
-            assert_eq(await load_fixture(cached()), 1)
+            assert_eq(await cached(), 1)
     """),
     )
     result = _run_native(path, directory)
@@ -179,7 +186,7 @@ def test_trio_body_and_cooperative_teardown_timeouts_are_reported() -> None:
         dedent("""
         from collections.abc import AsyncGenerator
         import trio
-        from snektest import fixture, load_fixture, test
+        from snektest import fixture, test
         @fixture
         async def resource() -> AsyncGenerator[int]:
             with trio.CancelScope():
@@ -190,7 +197,7 @@ def test_trio_body_and_cooperative_teardown_timeouts_are_reported() -> None:
             await trio.sleep_forever()
         @test(mark="fast")
         async def test_teardown_timeout() -> None:
-            _ = await load_fixture(resource())
+            _ = await resource()
         @test(mark="fast")
         async def test_next() -> None:
             pass
@@ -204,14 +211,7 @@ def test_trio_body_and_cooperative_teardown_timeouts_are_reported() -> None:
     assert_in("FixtureTeardownTimeoutError", str(result))
 
 
-@test(
-    [
-        Param(value="setup", name="setup"),
-        Param(value="teardown", name="teardown"),
-        Param(value="task", name="native-descendant"),
-    ],
-    mark="slow",
-)
+@cases(mark="slow")
 def test_trio_resistance_aborts_before_next_case_without_force_closing(
     phase: str,
 ) -> None:
@@ -226,7 +226,7 @@ def test_trio_resistance_aborts_before_next_case_without_force_closing(
         from contextvars import copy_context
         from pathlib import Path
         import trio
-        from snektest import fixture, load_fixture, test
+        from snektest import fixture, test
         release = Path({str(release)!r})
         cleaned = Path({str(cleaned)!r})
         async def resistant() -> None:
@@ -249,7 +249,7 @@ def test_trio_resistance_aborts_before_next_case_without_force_closing(
                 _ = trio.lowlevel.spawn_system_task(resistant, context=copy_context())
                 await trio.sleep(0.002)
             else:
-                _ = await load_fixture(resource())
+                _ = await resource()
         @test(mark="medium")
         async def test_must_not_start() -> None:
             _ = Path({str(next_case)!r}).write_text("unexpected")
@@ -287,3 +287,14 @@ def test_trio_resistance_aborts_before_next_case_without_force_closing(
     assert_false(result["next"])
     assert_false(result["cleaned_early"])
     assert_eq(cleaned.read_text(), "same-task cleanup")
+
+
+test_trio_resistance_aborts_before_next_case_without_force_closing.case(
+    "setup", "setup"
+)
+test_trio_resistance_aborts_before_next_case_without_force_closing.case(
+    "teardown", "teardown"
+)
+test_trio_resistance_aborts_before_next_case_without_force_closing.case(
+    "native-descendant", "task"
+)

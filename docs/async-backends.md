@@ -50,8 +50,8 @@ Yield resources/context explicitly. Scopes surrounding yield govern fixture work
 and its descendants, not the test body. Protect setup/yield with try/finally and
 stop forever-running children during teardown; ordinary nursery/task-group exit
 waits for them. Sync fixtures remain synchronous; runtime scopes across yield
-require async fixtures. Standalone handle context managers run in their caller's
-task rather than using this registry-owned driver.
+require async fixtures. For standalone setup, an ordinary async context manager
+runs in its caller's task rather than using this registry-owned driver.
 
 Shared cached setup survives a cancelled waiter. Function setup follows its
 waiter's cancellation. Every attempted setup retains cleanup ownership, including
@@ -112,6 +112,26 @@ drains both bounded report streams, and closes Trio's pipe streams. Memory
 assertions observe native task suspension without retaining task references
 after the measurement exits. Progress classifies native cancellation without
 publishing exception messages or task frames.
+
+## Unretrieved asyncio task exceptions
+
+Await tasks or use `asyncio.TaskGroup` so failures are retrieved before their
+owner closes. For test-owned work this check follows function fixture teardown;
+for fixture-owned work it belongs to that fixture's teardown. A still-unretrieved
+failure causes an `ERROR` on an otherwise non-actionable test, adds a background
+diagnostic without replacing an existing failure or error, or is reported as a
+fixture teardown failure. Snektest captures at most eight exception snapshots
+per owner and counts any omitted failures.
+
+The chained loop task factory tracks owned native tasks, including eager
+completions. Failed tasks stay retained until a prune sees they've been retrieved
+or the owner closes. CPython's private `_log_traceback` is a *would-log* signal;
+a cleared flag doesn't prove the error was handled. Cancelling an already-failed
+task or transferring its exception to a future via `gather` or `shield` may
+clear it; await the resulting future too. Bare futures and unrelated host tasks are not tracked. Direct
+`asyncio.Task(...)` construction or replacing the task factory can bypass this
+check. Snektest does not wait for garbage collection or treat all asyncio log
+messages or coroutine warnings as errors.
 
 ## Thread observability
 

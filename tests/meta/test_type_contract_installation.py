@@ -9,7 +9,7 @@ from pathlib import Path
 from tempfile import mkdtemp
 from textwrap import dedent
 
-from snektest import Param, assert_eq, assert_in, assert_true, load_fixture, test
+from snektest import assert_eq, assert_in, assert_true, cases
 from testutils.fixtures import tmp_dir_fixture
 
 
@@ -27,11 +27,11 @@ def _run(command: list[str], *, cwd: Path) -> subprocess.CompletedProcess[str]:
     )
 
 
-@test([Param("wheel", name="wheel"), Param("sdist", name="sdist")], mark="slow")
+@cases(mark="slow")
 def test_base_install_collects_without_ty_and_the_typing_extra_enables_execution(
     archive_kind: str,
 ) -> None:
-    directory = Path(mkdtemp(dir=load_fixture(tmp_dir_fixture())))
+    directory = Path(mkdtemp(dir=tmp_dir_fixture()))
     distribution = directory / "dist"
     built = _run(
         ["uv", "build", f"--{archive_kind}", "--out-dir", str(distribution)],
@@ -82,6 +82,14 @@ def test_base_install_collects_without_ty_and_the_typing_extra_enables_execution
     _check_selected_environment_isolation(python, directory)
     if os.name != "nt":
         _check_native_startup_failure(python, directory)
+
+
+test_base_install_collects_without_ty_and_the_typing_extra_enables_execution.case(
+    "wheel", "wheel"
+)
+test_base_install_collects_without_ty_and_the_typing_extra_enables_execution.case(
+    "sdist", "sdist"
+)
 
 
 def _check_ordinary_implementation_module_view(python: Path, directory: Path) -> None:

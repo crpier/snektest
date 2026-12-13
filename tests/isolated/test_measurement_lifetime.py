@@ -8,12 +8,12 @@ from snektest import (
     AssertionFailure,
     BadRequestError,
     FixtureError,
-    Param,
     assert_eq,
     assert_false,
     assert_is_not_none,
     assert_memory,
     assert_raises,
+    cases,
     test,
 )
 from snektest.assertions import MemoryContext
@@ -37,11 +37,7 @@ def _context(
     )
 
 
-@test(
-    [Param("benchmark", "benchmark"), Param("memory", "memory")],
-    [Param(outcome, outcome) for outcome in ("pass", "budget", "body", "partial")],
-    mark="fast",
-)
+@cases(mark="fast")
 def test_measurement_rejects_reentry(kind: str, outcome: str) -> None:
     """Successful and unsuccessful exits both consume the context exactly once."""
     region = _context(kind, budget_failure=outcome == "budget")
@@ -73,7 +69,12 @@ def test_measurement_rejects_reentry(kind: str, outcome: str) -> None:
     assert_false(entered_again)
 
 
-@test([Param("benchmark", "benchmark"), Param("memory", "memory")], mark="fast")
+for kind in ("benchmark", "memory"):
+    for outcome in ("pass", "budget", "body", "partial"):
+        test_measurement_rejects_reentry.case(f"{kind}-{outcome}", kind, outcome)
+
+
+@cases(mark="fast")
 def test_measurement_rounds_require_active_context(kind: str) -> None:
     """Access before entry cannot start measurement or mutate process state."""
     region = _context(kind)
@@ -81,7 +82,11 @@ def test_measurement_rounds_require_active_context(kind: str) -> None:
         _ = region.rounds
 
 
-@test([Param("benchmark", "benchmark"), Param("memory", "memory")], mark="fast")
+test_measurement_rounds_require_active_context.case("benchmark", "benchmark")
+test_measurement_rounds_require_active_context.case("memory", "memory")
+
+
+@cases(mark="fast")
 def test_saved_rounds_cannot_resume_after_exit(kind: str) -> None:
     """A retained iterator cannot sample or change GC after cleanup restored it."""
     region = _context(kind)
@@ -92,6 +97,10 @@ def test_saved_rounds_cannot_resume_after_exit(kind: str) -> None:
     saved = assert_is_not_none(iterator)
     with assert_raises(BadRequestError):
         _ = next(saved)
+
+
+test_saved_rounds_cannot_resume_after_exit.case("benchmark", "benchmark")
+test_saved_rounds_cannot_resume_after_exit.case("memory", "memory")
 
 
 @test(mark="fast")

@@ -10,21 +10,21 @@ lazy from pathlib import Path
 lazy from textwrap import dedent
 
 lazy from snektest import (
-    Param,
     assert_eq,
     assert_false,
     assert_in,
     assert_true,
+    cases,
     skip,
     temporary_directory,
     test,
 )
 lazy from testutils.helpers import create_test_file
 
-_WORKERS: list[Param[int | None]] = [
-    Param(value=None, name="local"),
-    Param(value=1, name="worker"),
-]
+_WORKERS: tuple[tuple[str, int | None], ...] = (
+    ("local", None),
+    ("worker", 1),
+)
 
 
 def _command(path: Path, workers: int | None) -> list[str]:
@@ -35,7 +35,7 @@ def _command(path: Path, workers: int | None) -> list[str]:
     return command
 
 
-@test(_WORKERS, mark="slow")
+@cases(mark="slow")
 def test_native_progress_and_temporary_lifetimes(workers: int | None) -> None:
     directory = temporary_directory()
     base = directory / "owned"
@@ -46,7 +46,7 @@ def test_native_progress_and_temporary_lifetimes(workers: int | None) -> None:
         from collections.abc import AsyncGenerator
         from pathlib import Path
         import logging, warnings, trio
-        from snektest import assert_eq, assert_true, capture_logs, fixture, load_fixture, temporary_directory, test
+        from snektest import assert_eq, assert_true, capture_logs, fixture, temporary_directory, test
         @fixture
         async def resource() -> AsyncGenerator[Path]:
             task = trio.lowlevel.current_task()
@@ -58,7 +58,7 @@ def test_native_progress_and_temporary_lifetimes(workers: int | None) -> None:
                 assert_eq(trio.lowlevel.current_task(), task)
         @test(mark="medium")
         async def test_observed() -> None:
-            assert_true((await load_fixture(resource())).is_dir())
+            assert_true((await resource()).is_dir())
             with capture_logs("native.observed") as logs:
                 logging.getLogger("native.observed").info("PRIVATE_NATIVE_MESSAGE")
                 assert_eq(logs.messages, ("PRIVATE_NATIVE_MESSAGE",))
@@ -93,6 +93,10 @@ def test_native_progress_and_temporary_lifetimes(workers: int | None) -> None:
     assert_eq(list(base.iterdir()), [])
 
 
+for _workers_id, _workers in _WORKERS:
+    test_native_progress_and_temporary_lifetimes.case(_workers_id, _workers)
+
+
 @test(mark="slow")
 def test_native_replacement_replays_run_descriptors_and_observer_identity() -> None:
     directory = temporary_directory()
@@ -104,7 +108,7 @@ def test_native_replacement_replays_run_descriptors_and_observer_identity() -> N
         import os, trio
         from collections.abc import AsyncGenerator
         from pathlib import Path
-        from snektest import assert_eq, assert_ne, fixture, load_fixture, test
+        from snektest import assert_eq, assert_ne, fixture, test
         trace = Path({str(trace)!r})
         pid = Path({str(first_pid)!r})
         @fixture(scope="run")
@@ -118,7 +122,7 @@ def test_native_replacement_replays_run_descriptors_and_observer_identity() -> N
                     _ = stream.write("teardown\\n")
         @test(mark="medium")
         async def test_first() -> None:
-            assert_eq(await load_fixture(resource()), 42)
+            assert_eq(await resource(), 42)
             _ = pid.write_text(str(os.getpid()))
         @test(mark="slow")
         def test_crash() -> None:
@@ -126,7 +130,7 @@ def test_native_replacement_replays_run_descriptors_and_observer_identity() -> N
         @test(mark="medium")
         async def test_replacement() -> None:
             assert_ne(os.getpid(), int(pid.read_text()))
-            assert_eq(await load_fixture(resource()), 42)
+            assert_eq(await resource(), 42)
             await trio.sleep(0)
     """),
     )
@@ -152,7 +156,7 @@ def test_native_replacement_replays_run_descriptors_and_observer_identity() -> N
     assert_eq(records[-1]["status"], "failed")
 
 
-@test(_WORKERS, mark="slow")
+@cases(mark="slow")
 def test_native_external_sigint_has_one_interruption_document(
     workers: int | None,
 ) -> None:
@@ -166,7 +170,7 @@ def test_native_external_sigint_has_one_interruption_document(
         from collections.abc import AsyncGenerator
         from pathlib import Path
         import trio
-        from snektest import fixture, load_fixture, test
+        from snektest import fixture, test
         @fixture
         async def resource() -> AsyncGenerator[None]:
             try:
@@ -175,7 +179,7 @@ def test_native_external_sigint_has_one_interruption_document(
                 _ = Path({str(cleaned)!r}).write_text("cleaned")
         @test(mark="medium")
         async def test_wait() -> None:
-            _ = await load_fixture(resource())
+            _ = await resource()
             _ = Path({str(ready)!r}).write_text("ready")
             await trio.sleep_forever()
     """),
@@ -212,7 +216,13 @@ def test_native_external_sigint_has_one_interruption_document(
         assert_eq(cleaned.read_text(), "cleaned")
 
 
-@test(_WORKERS, mark="slow")
+for _workers_id, _workers in _WORKERS:
+    test_native_external_sigint_has_one_interruption_document.case(
+        _workers_id, _workers
+    )
+
+
+@cases(mark="slow")
 def test_native_runtime_preserves_inherited_ignored_signals(
     workers: int | None,
 ) -> None:
@@ -244,3 +254,7 @@ def test_native_runtime_preserves_inherited_ignored_signals(
     assert_eq(completed.returncode, 0, msg=completed.stdout + completed.stderr)
     assert_eq(completed.stderr, "")
     assert_eq(json.loads(completed.stdout)["passed"], 1)
+
+
+for _workers_id, _workers in _WORKERS:
+    test_native_runtime_preserves_inherited_ignored_signals.case(_workers_id, _workers)

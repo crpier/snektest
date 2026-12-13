@@ -9,7 +9,7 @@ from pathlib import Path
 from textwrap import dedent
 from typing import Any, cast
 
-from snektest import assert_eq, assert_in, load_fixture, test
+from snektest import assert_eq, assert_in, test
 from testutils.fixtures import tmp_dir_fixture
 from testutils.helpers import create_test_file
 
@@ -34,7 +34,7 @@ def _run_json(test_file: Path, *arguments: str) -> subprocess.CompletedProcess[s
 @test(mark="slow")
 def test_dynamic_skip_reports_reason_without_failing() -> None:
     """A skipped test has its own JSON state, count, and successful exit."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
     test_file = create_test_file(
         tmp_dir,
         dedent("""
@@ -59,7 +59,7 @@ def test_dynamic_skip_reports_reason_without_failing() -> None:
 @test(mark="slow")
 def test_dynamic_expected_failure_reports_reason_without_failing() -> None:
     """An explicit expected failure has its own JSON state and successful exit."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
     test_file = create_test_file(
         tmp_dir,
         dedent("""
@@ -84,7 +84,7 @@ def test_dynamic_expected_failure_reports_reason_without_failing() -> None:
 @test(mark="slow")
 def test_static_expected_failure_classifies_assertion() -> None:
     """A decorated known assertion failure is expected rather than failed."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
     test_file = create_test_file(
         tmp_dir,
         dedent("""
@@ -109,7 +109,7 @@ def test_static_expected_failure_classifies_assertion() -> None:
 @test(mark="slow")
 def test_unexpected_pass_is_strict() -> None:
     """Passing a statically expected failure is XPASS and fails the command."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
     test_file = create_test_file(
         tmp_dir,
         dedent("""
@@ -134,7 +134,7 @@ def test_unexpected_pass_is_strict() -> None:
 @test(mark="slow")
 def test_blank_dynamic_reason_is_an_error() -> None:
     """A dynamic outcome cannot silently publish an empty explanation."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
     test_file = create_test_file(
         tmp_dir,
         dedent("""
@@ -161,7 +161,7 @@ def test_blank_dynamic_reason_is_an_error() -> None:
 @test(mark="slow")
 def test_async_skip_tears_down_established_fixture() -> None:
     """A dynamic async skip cannot bypass an established function fixture."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
     teardown_record = tmp_dir / "teardown-record"
     test_file = create_test_file(
         tmp_dir,
@@ -169,7 +169,7 @@ def test_async_skip_tears_down_established_fixture() -> None:
             from collections.abc import AsyncGenerator
             from pathlib import Path
 
-            from snektest import fixture, load_fixture, skip, test
+            from snektest import fixture, skip, test
 
             @fixture
             async def resource() -> AsyncGenerator[str]:
@@ -180,7 +180,7 @@ def test_async_skip_tears_down_established_fixture() -> None:
 
             @test()
             async def test_requires_service() -> None:
-                _ = await load_fixture(resource())
+                _ = await resource()
                 skip("service is unavailable")
         """),
     )
@@ -196,7 +196,7 @@ def test_async_skip_tears_down_established_fixture() -> None:
 @test(mark="slow")
 def test_console_reports_every_outcome_reason() -> None:
     """Human output names each non-pass state and keeps its explanation."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
     test_file = create_test_file(
         tmp_dir,
         dedent("""
@@ -226,12 +226,12 @@ def test_console_reports_every_outcome_reason() -> None:
 
     assert_eq(completed.returncode, 1, msg=completed.stdout + completed.stderr)
     assert_eq(completed.stderr, "")
-    assert_eq(completed.stdout.count("database is unavailable"), 2)
-    assert_eq(completed.stdout.count("tokenizer defect"), 2)
-    assert_eq(completed.stdout.count("resolved parser bug"), 2)
-    assert_eq(completed.stdout.count("SKIP"), 2)
-    assert_eq(completed.stdout.count("XFAIL"), 2)
-    assert_eq(completed.stdout.count("XPASS"), 2)
+    assert_eq(completed.stdout.count("database is unavailable"), 1)
+    assert_eq(completed.stdout.count("tokenizer defect"), 1)
+    assert_eq(completed.stdout.count("resolved parser bug"), 1)
+    assert_eq(completed.stdout.count("SKIP"), 1)
+    assert_eq(completed.stdout.count("XFAIL"), 1)
+    assert_eq(completed.stdout.count("XPASS"), 1)
     assert_in(
         "1 unexpected pass, 1 skipped, 1 expected failure, 0 passed in",
         completed.stdout,
@@ -241,13 +241,13 @@ def test_console_reports_every_outcome_reason() -> None:
 @test(mark="slow")
 def test_skipped_body_keeps_each_fixture_teardown_failure() -> None:
     """Teardown failures remain counted independently from a dynamic outcome."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
     test_file = create_test_file(
         tmp_dir,
         dedent("""
             from collections.abc import Generator
 
-            from snektest import fixture, load_fixture, skip, test
+            from snektest import fixture, skip, test
 
             @fixture
             def first_resource() -> Generator[str]:
@@ -261,8 +261,8 @@ def test_skipped_body_keeps_each_fixture_teardown_failure() -> None:
 
             @test()
             def test_unavailable_after_setup() -> None:
-                _ = load_fixture(first_resource())
-                _ = load_fixture(second_resource())
+                _ = first_resource()
+                _ = second_resource()
                 skip("dependency unavailable")
         """),
     )
@@ -289,22 +289,18 @@ def test_skipped_body_keeps_each_fixture_teardown_failure() -> None:
 @test(mark="slow")
 def test_parameter_outcomes_survive_marker_filtering_in_workers() -> None:
     """Selected parameter cases keep XFAIL semantics in process workers."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
     test_file = create_test_file(
         tmp_dir,
         dedent("""
-            from snektest import Param, assert_eq, test
+            from snektest import assert_eq, cases, test
 
-            @test(
-                [
-                    Param(value=1, name="broken"),
-                    Param(value=2, name="fixed"),
-                ],
-                mark="fast",
-                xfail="known comparison defect",
-            )
+            @cases(mark="fast", xfail="known comparison defect")
             def test_comparison(actual: int) -> None:
                 assert_eq(actual, 2)
+
+            test_comparison.case("broken", 1)
+            test_comparison.case("fixed", 2)
 
             @test(mark="slow")
             def test_not_selected() -> None:
@@ -329,7 +325,7 @@ def test_parameter_outcomes_survive_marker_filtering_in_workers() -> None:
 @test(mark="slow")
 def test_static_expected_failure_does_not_hide_error() -> None:
     """An xfail declaration covers assertions, not unexpected exceptions."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
     test_file = create_test_file(
         tmp_dir,
         dedent("""
@@ -354,7 +350,7 @@ def test_static_expected_failure_does_not_hide_error() -> None:
 @test(mark="slow")
 def test_background_error_overrides_dynamic_skip() -> None:
     """An intentional outcome cannot hide an observed background exception."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
     test_file = create_test_file(
         tmp_dir,
         dedent("""
@@ -387,7 +383,7 @@ def test_background_error_overrides_dynamic_skip() -> None:
 @test(mark="slow")
 def test_task_leak_overrides_dynamic_expected_failure() -> None:
     """An expected outcome cannot hide an abandoned async task."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
     test_file = create_test_file(
         tmp_dir,
         dedent("""

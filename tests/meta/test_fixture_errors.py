@@ -5,7 +5,7 @@ import subprocess
 import sys
 from textwrap import dedent
 
-from snektest import Param, assert_in, assert_not_in, assert_raises, load_fixture, test
+from snektest import assert_in, assert_not_in, assert_raises, cases, test
 from snektest.assertions import assert_eq
 from snektest.cli import run_tests_programmatic
 from snektest.models import FilterItem
@@ -13,19 +13,17 @@ from testutils.fixtures import tmp_dir_fixture
 from testutils.helpers import create_test_file, run_test_subprocess
 
 
-@test([Param(None, name="local"), Param(1, name="worker")], mark="slow")
+@cases(mark="slow")
 def test_function_fixture_teardown_failure(workers: int | None) -> None:
     """Console progress must not report OK after a teardown has failed."""
-    tmp_dir = load_fixture(tmp_dir_fixture()) / (
-        "socket-server-" * 5 + f"[fixture-{workers}]"
-    )
+    tmp_dir = tmp_dir_fixture() / ("socket-server-" * 5 + f"[fixture-{workers}]")
     tmp_dir.mkdir()
 
     test_file = create_test_file(
         tmp_dir,
         dedent("""
             from collections.abc import AsyncGenerator
-            from snektest import fixture, load_fixture, test
+            from snektest import fixture, test
 
             @fixture
             async def fixture_with_failing_teardown() -> AsyncGenerator[None]:
@@ -35,7 +33,7 @@ def test_function_fixture_teardown_failure(workers: int | None) -> None:
 
             @test()
             async def test_with_bad_fixture() -> None:
-                _ = await load_fixture(fixture_with_failing_teardown())
+                _ = await fixture_with_failing_teardown()
         """),
     )
 
@@ -60,10 +58,14 @@ def test_function_fixture_teardown_failure(workers: int | None) -> None:
     assert_in(f'File "{test_file}", line ', completed.stdout)
 
 
+test_function_fixture_teardown_failure.case("local", None)
+test_function_fixture_teardown_failure.case("worker", 1)
+
+
 @test()
 def test_malformed_function_teardown_does_not_skip_remaining_fixture() -> None:
     """Every established fixture gets one teardown attempt after malformed yield."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
     events_file = tmp_dir / "teardown-events"
 
     test_file = create_test_file(
@@ -72,7 +74,7 @@ def test_malformed_function_teardown_does_not_skip_remaining_fixture() -> None:
             from collections.abc import Generator
             from pathlib import Path
 
-            from snektest import fixture, load_fixture, test
+            from snektest import fixture, test
 
             events_file = Path({str(events_file)!r})
 
@@ -91,8 +93,8 @@ def test_malformed_function_teardown_does_not_skip_remaining_fixture() -> None:
 
             @test()
             def test_uses_fixtures() -> None:
-                _ = load_fixture(valid_fixture())
-                _ = load_fixture(malformed_fixture())
+                _ = valid_fixture()
+                _ = malformed_fixture()
         """),
         name="test_malformed_fixture_teardown",
     )
@@ -112,7 +114,7 @@ def test_malformed_function_teardown_does_not_skip_remaining_fixture() -> None:
 @test()
 def test_json_retains_output_warnings_and_all_function_teardown_failures() -> None:
     """Structured results retain every function teardown diagnostic."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
 
     test_file = create_test_file(
         tmp_dir,
@@ -120,7 +122,7 @@ def test_json_retains_output_warnings_and_all_function_teardown_failures() -> No
             import warnings
             from collections.abc import Generator
 
-            from snektest import fixture, load_fixture, test
+            from snektest import fixture, test
 
             @fixture
             def first_fixture() -> Generator[None]:
@@ -138,8 +140,8 @@ def test_json_retains_output_warnings_and_all_function_teardown_failures() -> No
 
             @test()
             def test_uses_both() -> None:
-                _ = load_fixture(first_fixture())
-                _ = load_fixture(second_fixture())
+                _ = first_fixture()
+                _ = second_fixture()
         """),
         name="test_multiple_teardown_diagnostics",
     )
@@ -167,7 +169,7 @@ def test_json_retains_output_warnings_and_all_function_teardown_failures() -> No
 @test()
 def test_system_exit_tears_down_function_fixture_before_propagating() -> None:
     """`SystemExit` propagates only after function fixture cleanup."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
     events_file = tmp_dir / "system-exit-events"
 
     test_file = create_test_file(
@@ -176,7 +178,7 @@ def test_system_exit_tears_down_function_fixture_before_propagating() -> None:
             from collections.abc import Generator
             from pathlib import Path
 
-            from snektest import fixture, load_fixture, test
+            from snektest import fixture, test
 
             @fixture
             def resource() -> Generator[None]:
@@ -185,7 +187,7 @@ def test_system_exit_tears_down_function_fixture_before_propagating() -> None:
 
             @test()
             def test_exits() -> None:
-                _ = load_fixture(resource())
+                _ = resource()
                 raise SystemExit(7)
         """),
         name="test_system_exit_cleanup",
@@ -206,7 +208,7 @@ def test_system_exit_tears_down_function_fixture_before_propagating() -> None:
 @test()
 async def test_parent_cancellation_propagates_after_fixture_teardown() -> None:
     """An embedded run cleans established fixtures before cancellation escapes."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
     started_file = tmp_dir / "cancel-test-started"
     events_file = tmp_dir / "cancel-teardown-events"
 
@@ -217,7 +219,7 @@ async def test_parent_cancellation_propagates_after_fixture_teardown() -> None:
             from collections.abc import Generator
             from pathlib import Path
 
-            from snektest import fixture, load_fixture, test
+            from snektest import fixture, test
 
             events_file = Path({str(events_file)!r})
 
@@ -235,8 +237,8 @@ async def test_parent_cancellation_propagates_after_fixture_teardown() -> None:
 
             @test()
             async def test_waits() -> None:
-                _ = load_fixture(session_resource())
-                _ = load_fixture(function_resource())
+                _ = session_resource()
+                _ = function_resource()
                 _ = await asyncio.to_thread(
                     Path({str(started_file)!r}).write_text, "started"
                 )
@@ -259,7 +261,7 @@ async def test_parent_cancellation_propagates_after_fixture_teardown() -> None:
 @test()
 def test_hanging_async_function_teardown_is_bounded_and_attributed() -> None:
     """A hanging async function teardown cannot block the CLI indefinitely."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
 
     test_file = create_test_file(
         tmp_dir,
@@ -267,7 +269,7 @@ def test_hanging_async_function_teardown_is_bounded_and_attributed() -> None:
             import asyncio
             from collections.abc import AsyncGenerator
 
-            from snektest import fixture, load_fixture, test
+            from snektest import fixture, test
 
             @fixture
             async def hanging_fixture() -> AsyncGenerator[None]:
@@ -276,7 +278,7 @@ def test_hanging_async_function_teardown_is_bounded_and_attributed() -> None:
 
             @test()
             async def test_uses_hanging_fixture() -> None:
-                _ = await load_fixture(hanging_fixture())
+                _ = await hanging_fixture()
         """),
         name="test_hanging_function_teardown",
     )
@@ -299,7 +301,7 @@ def test_hanging_async_function_teardown_is_bounded_and_attributed() -> None:
 @test()
 def test_hanging_async_session_teardown_is_bounded_and_attributed() -> None:
     """A hanging async session teardown cannot block the CLI indefinitely."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
 
     test_file = create_test_file(
         tmp_dir,
@@ -307,7 +309,7 @@ def test_hanging_async_session_teardown_is_bounded_and_attributed() -> None:
             import asyncio
             from collections.abc import AsyncGenerator
 
-            from snektest import fixture, load_fixture, test
+            from snektest import fixture, test
 
             @fixture(scope="session")
             async def hanging_session_fixture() -> AsyncGenerator[None]:
@@ -316,7 +318,7 @@ def test_hanging_async_session_teardown_is_bounded_and_attributed() -> None:
 
             @test()
             async def test_uses_hanging_session_fixture() -> None:
-                _ = await load_fixture(hanging_session_fixture())
+                _ = await hanging_session_fixture()
         """),
         name="test_hanging_session_teardown",
     )
@@ -339,14 +341,14 @@ def test_hanging_async_session_teardown_is_bounded_and_attributed() -> None:
 @test()
 def test_session_fixture_teardown_failure() -> None:
     """Test that session fixture teardown failures are reported."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
 
     test_file = create_test_file(
         tmp_dir,
         dedent("""
             from collections.abc import Generator
 
-            from snektest import fixture, load_fixture, test
+            from snektest import fixture, test
 
             @fixture(scope="session")
             def session_fixture_with_failing_teardown() -> Generator[None]:
@@ -356,7 +358,7 @@ def test_session_fixture_teardown_failure() -> None:
 
             @test()
             def test_with_bad_session_fixture() -> None:
-                _ = load_fixture(session_fixture_with_failing_teardown())
+                _ = session_fixture_with_failing_teardown()
         """),
     )
 
@@ -369,7 +371,7 @@ def test_session_fixture_teardown_failure() -> None:
 @test()
 def test_json_retains_session_teardown_output_and_warnings() -> None:
     """Structured results retain session teardown diagnostics."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
 
     test_file = create_test_file(
         tmp_dir,
@@ -377,7 +379,7 @@ def test_json_retains_session_teardown_output_and_warnings() -> None:
             import warnings
             from collections.abc import Generator
 
-            from snektest import fixture, load_fixture, test
+            from snektest import fixture, test
 
             @fixture(scope="session")
             def noisy_session_fixture() -> Generator[None]:
@@ -388,7 +390,7 @@ def test_json_retains_session_teardown_output_and_warnings() -> None:
 
             @test()
             def test_uses_session_fixture() -> None:
-                _ = load_fixture(noisy_session_fixture())
+                _ = noisy_session_fixture()
         """),
         name="test_session_teardown_diagnostics",
     )
@@ -405,13 +407,13 @@ def test_json_retains_session_teardown_output_and_warnings() -> None:
 @test()
 def test_good_fixture_no_errors() -> None:
     """Test that good fixtures don't report any errors."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
 
     test_file = create_test_file(
         tmp_dir,
         dedent("""
             from collections.abc import Generator
-            from snektest import fixture, load_fixture, test
+            from snektest import fixture, test
 
             @fixture
             def good_fixture() -> Generator[None]:
@@ -419,7 +421,7 @@ def test_good_fixture_no_errors() -> None:
 
             @test()
             def test_with_good_fixture() -> None:
-                _ = load_fixture(good_fixture())
+                _ = good_fixture()
         """),
     )
 

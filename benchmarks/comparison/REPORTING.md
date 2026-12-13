@@ -19,6 +19,31 @@ transcripts or tracebacks. To summarize first checks instead of final submission
 stage and score a **separate** run using `stage --frozen --first`. Its archived
 usage still describes the original full author sessions, not first drafts.
 
+## Fresh guidance provenance
+
+The default `product` comparison gives Snektest its official Library Skill and
+an `AGENTS.md` pointer. Pinned pytest 9.2.0 and pytest-asyncio 1.5.0 do not ship
+a skill; the pytest pointer leads to the local ordinary guide. `matched` adds a
+benchmark-authored pytest skill; `plain` leaves ordinary local docs without a
+skill or pointer; `skill-only` is `product` without pointers; `docs-only` adds
+pointers to ordinary local docs, without skills. A classic Snektest candidate
+uses its benchmark-authored skill in the skill-enabled conditions.
+
+Fresh staging marks assignments in `jobs.json` and writes `guidance.json` with
+candidate versions, skill source, and SHA-256 digests of the local author inputs,
+including prompts, pointers, guides, skills, frozen docs/examples, check wrappers,
+subject, spec and config. Scoring and reporting reject missing manifests, mixed
+conditions and changed staged inputs. The submission, check attempts and caches
+are not guidance inputs. Fresh scores carry the validated manifest fingerprint;
+a score copied from a different manifest counts as stale, not as zero. Reports
+show the condition, package versions, and skill availability; JSON also includes
+the run and per-job fingerprints without copying staged file contents. Unmarked
+legacy and frozen runs keep their original report format and scoring behavior.
+
+Skill availability means a file was staged, not that an author or harness loaded
+it. A comparison measures the combined effect of the assigned framework and its
+guidance condition; it does not isolate a skill's effect.
+
 ## Reading the numbers
 
 - A pair is one assignment to each framework for the same scenario and
@@ -62,12 +87,21 @@ uv run --locked --with pytest==9.2.0 --with pytest-asyncio==1.5.0 \
   --session job01=/path/to/second-author.jsonl
 ```
 
-The collector does not discover sessions, read session environment variables,
-follow a session's history, or consult any unmapped files apart from the run
-manifest. It will not overwrite `usage.json`. It records numeric aggregates,
+The collector verifies the staged run inputs. It does not discover sessions,
+read session environment variables, or follow a mapped session's history.
+It will not overwrite `usage.json`. It records numeric aggregates,
 flags, and model identifiers, never prompts, replies, tool arguments, session
 identifiers or file paths. Use a single independent author session per mapping
 and keep raw sessions out of the run and repository. Missing mappings are fine.
+
+For a fresh run, if the mapped session is complete and its recorded working
+directory matches the job, JSON also reports counts for recognized requests:
+Pi `read` of the staged skill, docs, or examples, and simple `bash` invocations
+of the staged `./snektest` docs and example actions. These counts do not record
+successful access, activation, or use. They miss automatic loading, aliased or
+compound commands, and other tool paths. Zero means no recognized request in
+that observation; `null` means no observation. The request counts are tied to
+the guidance fingerprint and do not affect scoring or paired usage metrics.
 
 Elapsed time runs from the first user entry to the final assistant reply and
 includes tool/provider waits, not framework runtime. Calls are persisted

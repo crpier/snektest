@@ -10,6 +10,7 @@ lazy import snektest
 lazy from benchmarks.interface_design.prepare import CONFIG, PYTEST, SCENARIOS, TEST
 lazy from benchmarks.interface_design.subjects import variants
 
+lazy from .guidance_checks import guidance_checks
 lazy from .score import Trial, command, stable_reference
 
 CONTROLS = Path(__file__).resolve().with_name("controls")
@@ -390,6 +391,7 @@ def main() -> None:
             classification_checks(scratch, framework, classic=classic)
             probe_checks(scratch, framework, classic=classic)
         cli_check(scratch, classic=classic)
+        guidance_checks(scratch, classic=classic)
 
 
 if __name__ == "__main__":

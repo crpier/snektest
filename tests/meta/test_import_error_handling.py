@@ -5,7 +5,7 @@ import subprocess
 import sys
 from textwrap import dedent
 
-from snektest import load_fixture, test
+from snektest import test
 from snektest.assertions import assert_eq, assert_in, assert_ne, assert_not_in, fail
 from testutils.fixtures import tmp_dir_fixture
 from testutils.helpers import create_test_file
@@ -13,7 +13,7 @@ from testutils.helpers import create_test_file
 
 @test()
 def test_missing_explicit_test_name_exits_unsuccessfully() -> None:
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
 
     test_file = create_test_file(
         tmp_dir,
@@ -42,7 +42,7 @@ def test_missing_explicit_test_name_exits_unsuccessfully() -> None:
 @test()
 def test_import_error_does_not_hang() -> None:
     """An import error aborts collection without starting execution or hanging."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
 
     test_file = create_test_file(
         tmp_dir,

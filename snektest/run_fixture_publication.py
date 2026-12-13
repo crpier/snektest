@@ -14,6 +14,7 @@ lazy from dataclasses import dataclass
 lazy from pickle import loads
 lazy from typing import Any, Protocol, cast
 
+lazy from snektest._run_fixture_failure import RunFixtureFailure
 lazy from snektest.annotations import AsyncFixture, Coroutine, Fixture
 lazy from snektest.decorators import RunFixtureIdentity
 lazy from snektest.diagnostics import snapshot_exception
@@ -59,7 +60,7 @@ class RunFixtureLoaded:
 @dataclass(frozen=True)
 class RunFixtureFailed:
     identity: RunFixtureIdentity
-    message: str
+    failure: RunFixtureFailure
     output: str = ""
     interruption: str | None = None
     exit_code: int | str | None = None
@@ -90,7 +91,7 @@ class _DiscardRunFixture:
 @dataclass(frozen=True)
 class _RunFixtureUnavailable:
     identity: RunFixtureIdentity
-    message: str
+    failure: RunFixtureFailure
 
 
 class RunFixturePublication:
@@ -105,8 +106,9 @@ class RunFixturePublication:
         self._host: ProcessConnection = host
         self._timeout: float | None = timeout
         self._descriptors: dict[RunFixtureIdentity, bytes] = {}
-        self._failures: dict[RunFixtureIdentity, str] = {}
+        self._failures: dict[RunFixtureIdentity, RunFixtureFailure] = {}
         self._outputs: list[str] = []
+        self._failed_setup_outputs: list[str] = []
         self._requests: dict[RunFixtureIdentity, None] = {}
         self._interruption: RunFixtureFailed | None = None
 
@@ -121,6 +123,10 @@ class RunFixturePublication:
     @property
     def output(self) -> str:
         return "".join(self._outputs)
+
+    def failed_setup_output(self) -> str | None:
+        """Assemble just failed host output, on demand for failure reporting."""
+        return "".join(self._failed_setup_outputs) or None
 
     def request(self, message: object) -> bool:
         """Recognize and deduplicate a request without losing arrival order."""
@@ -137,7 +143,7 @@ class RunFixturePublication:
         for identity in requests:
             if self._interruption is not None:
                 releases.append(
-                    _RunFixtureUnavailable(identity, self._interruption.message)
+                    _RunFixtureUnavailable(identity, self._interruption.failure)
                 )
                 continue
             try:
@@ -151,7 +157,7 @@ class RunFixturePublication:
                 raise RunInfrastructureError(msg) from None
             if isinstance(release, RunFixtureFailed):
                 self._interruption = release
-                release = _RunFixtureUnavailable(identity, release.message)
+                release = _RunFixtureUnavailable(identity, release.failure)
             releases.append(release)
         for release in releases:
             for connection in connections:
@@ -176,8 +182,8 @@ class RunFixturePublication:
                 )
                 raise RunInfrastructureError(msg)
             await run_sync(connection.send, _CommitRunFixture(identity))
-        for identity, message in self._failures.items():
-            await run_sync(connection.send, _RunFixtureUnavailable(identity, message))
+        for identity, failure in self._failures.items():
+            await run_sync(connection.send, _RunFixtureUnavailable(identity, failure))
 
     async def raise_if_interrupted(self) -> None:
         """Re-raise setup interruption after worker and host teardown completes."""
@@ -187,7 +193,7 @@ class RunFixturePublication:
             raise SystemExit(self._interruption.exit_code)
         if self._interruption.interruption == "KeyboardInterrupt":
             raise KeyboardInterrupt
-        await raise_cancelled(self._interruption.message)
+        await raise_cancelled(self._interruption.failure.message)
 
     async def _request_host(
         self, identity: RunFixtureIdentity
@@ -230,8 +236,10 @@ class RunFixturePublication:
         if isinstance(host_message, RunFixtureFailed):
             if host_message.interruption is not None:
                 return host_message
-            self._failures[identity] = host_message.message
-            return _RunFixtureUnavailable(identity, host_message.message)
+            if host_message.output:
+                self._failed_setup_outputs.append(host_message.output)
+            self._failures[identity] = host_message.failure
+            return _RunFixtureUnavailable(identity, host_message.failure)
 
         acknowledgements = await gather(
             *(
@@ -241,11 +249,13 @@ class RunFixturePublication:
         )
         decode_errors = [message for message in acknowledgements if message is not None]
         if decode_errors:
-            message = f"Run fixture {identity} publication failed: {decode_errors[0]}"
-            self._failures[identity] = message
+            failure = RunFixtureFailure(
+                f"Run fixture {identity[1]} publication failed: {decode_errors[0]}"
+            )
+            self._failures[identity] = failure
             for connection in connections:
                 await run_sync(connection.send, _DiscardRunFixture(identity))
-            return _RunFixtureUnavailable(identity, message)
+            return _RunFixtureUnavailable(identity, failure)
 
         self._descriptors[identity] = host_message.payload
         return _CommitRunFixture(identity)
@@ -272,7 +282,7 @@ class WorkerRunFixtures:
     def __init__(self, connection: ProcessConnection) -> None:
         self._committed: dict[RunFixtureIdentity, object] = {}
         self._connection: ProcessConnection = connection
-        self._failures: dict[RunFixtureIdentity, str] = {}
+        self._failures: dict[RunFixtureIdentity, RunFixtureFailure] = {}
         self._staged: dict[RunFixtureIdentity, object] = {}
         self._load_lock: threading.Lock = threading.Lock()
         self._pending: dict[RunFixtureIdentity, Task[object]] = {}
@@ -361,14 +371,14 @@ class WorkerRunFixtures:
             return True
         if isinstance(message, _RunFixtureUnavailable):
             self._staged.pop(message.identity, None)
-            self._failures[message.identity] = message.message
+            self._failures[message.identity] = message.failure
             return True
         return False
 
     def _load(self, identity: RunFixtureIdentity) -> object:
         with self._load_lock:
             if identity in self._failures:
-                raise FixtureError(self._failures[identity])
+                raise self._failures[identity].to_error() from None
             if identity in self._committed:
                 return self._committed[identity]
 
@@ -387,4 +397,4 @@ class WorkerRunFixtures:
                     isinstance(message, _RunFixtureUnavailable)
                     and message.identity == identity
                 ):
-                    raise FixtureError(message.message)
+                    raise message.failure.to_error() from None

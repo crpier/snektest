@@ -101,6 +101,7 @@ PANEL = Panel(
     setup,
     controls,
     tuple(("fresh", arm, "score") for arm in ARMS[:-1]),
+    skill_family="fresh",
 )
 assignments = PANEL.assignments
 

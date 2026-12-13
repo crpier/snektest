@@ -6,11 +6,10 @@ async queue or schedule one cross-thread callback per case.
 
 ## Parameter cardinality
 
-Multiple `@test` parameter axes form a Cartesian product. A test with axis sizes
-`a`, `b`, and `c` has `a * b * c` cases. Snektest accepts at most 10,000 cases
-from one decorated test and raises `BadRequestError` before expansion when the
-product is larger. Split larger matrices into focused tests or use
-`@test_hypothesis` when examples should be sampled rather than enumerated.
+Each `@cases` registration adds one planned case. An explicit Cartesian product
+of axes with sizes `a`, `b`, and `c` registers `a * b * c` cases. Snektest
+rejects registrations beyond 10,000 rows per test. Split larger matrices into
+focused tests or use `@test_hypothesis` to sample rather than enumerate.
 
 The limit applies per decorated test. A suite may collect more than 10,000 cases
 across separate tests and files.
@@ -21,11 +20,13 @@ The serial runner consumes the completed plan directly. It retains one compact
 `TestResult` per executed case because programmatic summaries, benchmark-baseline
 updates, final counts, warnings, and failure reports use those results.
 
-Console and JSON runs discard captured output from a clean passing test after its
-reporter receives that result. Failures and fixture-teardown failures keep their
-output. `run_tests_programmatic` keeps passing output by default because the
-returned `TestRunSummary` is the configured report. A custom reporter may set
-`retain_passed_output = False` after consuming output in `test_finished`.
+Console-only runs discard captured output from clean passes after the reporter
+receives each result, regardless of `--verbose`. A lone routine pass can be
+printed at finish from its retained `TestResult` without keeping its output.
+Failures and fixture-teardown failures keep their output. JSON, JUnit, and
+`run_tests_programmatic` retain passing output for completed-run reports.
+A custom reporter that consumes output in `test_finished` may set
+`retain_passed_output = False`.
 
 Normal runs snapshot exceptions into bounded immutable diagnostics, clear locals
 from ended traceback frames, and release the live traceback. `--pdb` is the

@@ -56,19 +56,21 @@ def test_workers_bound_completed_cases_behind_a_slow_first_case() -> None:
 import time
 from pathlib import Path
 
-from snektest import Param, test
+from snektest import cases, test
 
 OUTPUT = Path({str(directory)!r})
-FAST_CASES = [Param(value=index, name=str(index)) for index in range(12)]
 
 @test()
 def test_slow_first() -> None:
     time.sleep(0.5)
     _ = (OUTPUT / "slow-finished").write_text(str(time.monotonic()))
 
-@test(FAST_CASES)
+@cases
 def test_fast(index: int) -> None:
     _ = (OUTPUT / f"fast-{{index}}").write_text(str(time.monotonic()))
+
+for index in range(12):
+    test_fast.case(str(index), index)
 """.lstrip()
         )
 
@@ -99,7 +101,7 @@ import time
 from collections.abc import Generator
 from pathlib import Path
 
-from snektest import assert_ne, fixture, load_fixture, test
+from snektest import assert_ne, fixture, test
 
 LIFECYCLE = Path({str(lifecycle_file)!r})
 WORKERS = Path({str(worker_dir)!r})
@@ -114,7 +116,7 @@ def shared_descriptor() -> Generator[dict[str, int]]:
         _ = output.write(json.dumps({{"event": "teardown", **descriptor}}) + "\\n")
 
 def record_worker() -> None:
-    descriptor = load_fixture(shared_descriptor())
+    descriptor = shared_descriptor()
     worker_pid = os.getpid()
     assert_ne(worker_pid, descriptor["host_pid"])
     _ = (WORKERS / f"{{worker_pid}}.json").write_text(
@@ -156,7 +158,7 @@ def test_run_fixture_publication_failure_does_not_stop_unrelated_test() -> None:
             """
 from collections.abc import Generator
 
-from snektest import fixture, load_fixture, test
+from snektest import fixture, test
 
 @fixture(scope="run")
 def bad_descriptor() -> Generator[object]:
@@ -164,7 +166,7 @@ def bad_descriptor() -> Generator[object]:
 
 @test()
 def test_bad_descriptor() -> None:
-    _ = load_fixture(bad_descriptor())
+    _ = bad_descriptor()
 
 @test()
 def test_unrelated() -> None:
@@ -188,7 +190,7 @@ def test_run_fixture_teardown_failure_has_distinct_summary_field() -> None:
             """
 from collections.abc import Generator
 
-from snektest import fixture, load_fixture, test
+from snektest import fixture, test
 
 @fixture(scope="run")
 def descriptor() -> Generator[str]:
@@ -197,7 +199,7 @@ def descriptor() -> Generator[str]:
 
 @test()
 def test_uses_descriptor() -> None:
-    _ = load_fixture(descriptor())
+    _ = descriptor()
 """.lstrip()
         )
 
@@ -221,7 +223,7 @@ def test_run_fixture_output_does_not_corrupt_json() -> None:
             """
 from collections.abc import Generator
 
-from snektest import fixture, load_fixture, test
+from snektest import fixture, test
 
 @fixture(scope="run")
 def descriptor() -> Generator[str]:
@@ -231,7 +233,7 @@ def descriptor() -> Generator[str]:
 
 @test()
 def test_uses_descriptor() -> None:
-    _ = load_fixture(descriptor())
+    _ = descriptor()
 """.lstrip()
         )
 
@@ -254,7 +256,7 @@ import time
 from collections.abc import Generator
 from pathlib import Path
 
-from snektest import fixture, load_fixture, test
+from snektest import fixture, test
 
 SECOND_LOADED = Path({str(second_loaded)!r})
 
@@ -268,7 +270,7 @@ def second_descriptor() -> Generator[str]:
 
 @test()
 def test_first() -> None:
-    _ = load_fixture(first_descriptor())
+    _ = first_descriptor()
     deadline = time.monotonic() + 2
     while not SECOND_LOADED.exists() and time.monotonic() < deadline:
         time.sleep(0.01)
@@ -277,7 +279,7 @@ def test_first() -> None:
 
 @test()
 def test_second() -> None:
-    _ = load_fixture(second_descriptor())
+    _ = second_descriptor()
     _ = SECOND_LOADED.write_text("ready")
 """.lstrip()
         )
@@ -297,7 +299,7 @@ def test_async_run_fixture_setup_is_bounded_and_unrelated_test_continues() -> No
 import asyncio
 from collections.abc import AsyncGenerator
 
-from snektest import fixture, load_fixture, test
+from snektest import fixture, test
 
 @fixture(scope="run")
 async def hanging_descriptor() -> AsyncGenerator[str]:
@@ -306,7 +308,7 @@ async def hanging_descriptor() -> AsyncGenerator[str]:
 
 @test()
 async def test_hanging_descriptor() -> None:
-    _ = await load_fixture(hanging_descriptor())
+    _ = await hanging_descriptor()
 
 @test()
 def test_unrelated() -> None:

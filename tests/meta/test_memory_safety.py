@@ -5,7 +5,7 @@ import subprocess
 import sys
 from textwrap import dedent
 
-from snektest import Param, assert_eq, assert_lt, assert_memory, load_fixture, test
+from snektest import assert_eq, assert_lt, assert_memory, cases, test
 from snektest.collection import collect_tests_from_filters
 from snektest.models import FilterItem, TestCase
 from testutils.fixtures import tmp_dir_fixture
@@ -15,30 +15,25 @@ _KB = 1024
 _MB = 1024 * 1024
 
 
-@test(
-    [
-        Param(value=(10, 100, 4 * _MB), name="1000-cases"),
-        Param(value=(100, 100, 24 * _MB), name="10000-cases"),
-    ],
-    mark="medium",
-)
+@cases(mark="medium")
 def test_parameter_matrix_collection_stays_within_allocation_budget(
     scenario: tuple[int, int, int],
 ) -> None:
     """Collected plans have measured memory budgets at supported cardinalities."""
     first_axis_size, second_axis_size, peak_budget = scenario
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
     test_file = create_test_file(
         tmp_dir,
         dedent(f"""
-            from snektest import Param, test
+            from snektest import cases
 
-            FIRST = [Param(value=index, name=str(index)) for index in range({first_axis_size})]
-            SECOND = [Param(value=index, name=str(index)) for index in range({second_axis_size})]
-
-            @test(FIRST, SECOND)
+            @cases
             def test_case(first: int, second: int) -> None:
                 _ = first + second
+
+            for first in range({first_axis_size}):
+                for second in range({second_axis_size}):
+                    test_case.case(f"{{first}}-{{second}}", first, second)
         """),
         name=f"test_{first_axis_size}_by_{second_axis_size}_matrix",
     )
@@ -50,30 +45,34 @@ def test_parameter_matrix_collection_stays_within_allocation_budget(
     assert_eq(len(test_cases), first_axis_size * second_axis_size)
 
 
-@test(
-    [
-        Param(value=(False, 16 * _MB), name="cold-start"),
-        Param(value=(True, 8 * _MB), name="warm-run"),
-    ],
-    mark="slow",
+test_parameter_matrix_collection_stays_within_allocation_budget.case(
+    "1000-cases", (10, 100, 4 * _MB)
 )
+test_parameter_matrix_collection_stays_within_allocation_budget.case(
+    "10000-cases", (100, 100, 24 * _MB)
+)
+
+
+@cases(mark="slow")
 def test_noisy_passing_console_run_stays_within_allocation_budget(
     scenario: tuple[bool, int],
 ) -> None:
     """Bound cold initialization separately without relaxing warm-run retention."""
     warm_up, peak_budget = scenario
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
     test_file = create_test_file(
         tmp_dir,
         dedent("""
-            from snektest import Param, test
+            from snektest import cases
 
-            CASES = [Param(value=index, name=str(index)) for index in range(1000)]
             NOISE = "x" * 65536
 
-            @test(CASES)
+            @cases
             def test_noisy(index: int) -> None:
                 print(NOISE, index)
+
+            for index in range(1000):
+                test_noisy.case(str(index), index)
         """),
         name="test_noisy_passes",
     )
@@ -123,22 +122,31 @@ asyncio.run(main())
     assert_lt(peak_bytes, peak_budget)
 
 
+test_noisy_passing_console_run_stays_within_allocation_budget.case(
+    "cold-start", (False, 16 * _MB)
+)
+test_noisy_passing_console_run_stays_within_allocation_budget.case(
+    "warm-run", (True, 8 * _MB)
+)
+
+
 @test(mark="slow")
 def test_large_failing_run_stays_within_allocation_budget() -> None:
     """Failure snapshots release large frame locals while retaining diagnostics."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
     test_file = create_test_file(
         tmp_dir,
         dedent("""
-            from snektest import Param, test
+            from snektest import cases
 
-            CASES = [Param(value=index, name=str(index)) for index in range(1000)]
-
-            @test(CASES)
+            @cases
             def test_failure(index: int) -> None:
                 payload = bytearray(65536)
                 if payload:
                     raise RuntimeError(index)
+
+            for index in range(1000):
+                test_failure.case(str(index), index)
         """),
         name="test_large_failing_suite",
     )
@@ -180,7 +188,7 @@ asyncio.run(main())
 @test(mark="slow")
 def test_import_allocations_do_not_contaminate_memory_measurement() -> None:
     """Collection finishes before the backend establishes its test baseline."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
     test_file = create_test_file(
         tmp_dir,
         dedent(f"""

@@ -6,13 +6,13 @@ from typing import Any, cast, override
 from snektest import (
     AssertionFailure,
     BadRequestError,
-    Param,
     assert_eq,
     assert_false,
     assert_in,
     assert_is,
     assert_isinstance,
     assert_raises,
+    cases,
     test,
 )
 
@@ -60,14 +60,7 @@ def test_unrenderable_message_fails_without_matching_fallback_text() -> None:
     assert_in("str() raised RuntimeError", str(failure.exception))
 
 
-@test(
-    [
-        Param(value=b"message", name="bytes"),
-        Param(value=re.compile(b"message"), name="compiled-bytes"),
-        Param(value=42, name="non-pattern"),
-    ],
-    mark="fast",
-)
+@cases(mark="fast")
 def test_non_string_patterns_are_rejected_before_body(bad_match: object) -> None:
     body_ran = False
     with (
@@ -82,20 +75,14 @@ def test_non_string_patterns_are_rejected_before_body(bad_match: object) -> None
     assert_in("string regular expression", str(caught.exception))
 
 
-@test(
-    [
-        Param(value="", name="empty"),
-        Param(value="(?m)^invalid field: name$", name="inline-multiline"),
-        Param(
-            value=re.compile("^invalid field: name$", re.MULTILINE),
-            name="compiled-multiline",
-        ),
-        Param(
-            value=re.compile("INVALID FIELD", re.IGNORECASE), name="compiled-ignorecase"
-        ),
-    ],
-    mark="fast",
+test_non_string_patterns_are_rejected_before_body.case("bytes", b"message")
+test_non_string_patterns_are_rejected_before_body.case(
+    "compiled-bytes", re.compile(b"message")
 )
+test_non_string_patterns_are_rejected_before_body.case("non-pattern", 42)
+
+
+@cases(mark="fast")
 def test_match_accepts_strings_and_preserves_compiled_flags(
     pattern: str | re.Pattern[str],
 ) -> None:
@@ -106,14 +93,19 @@ def test_match_accepts_strings_and_preserves_compiled_flags(
     assert_is(caught.exception, original)
 
 
-@test(
-    [
-        Param(value=ValueError("message"), name="first-type"),
-        Param(value=TypeError("message"), name="second-type"),
-        Param(value=UnicodeError("message"), name="subclass"),
-    ],
-    mark="fast",
+test_match_accepts_strings_and_preserves_compiled_flags.case("empty", "")
+test_match_accepts_strings_and_preserves_compiled_flags.case(
+    "inline-multiline", "(?m)^invalid field: name$"
 )
+test_match_accepts_strings_and_preserves_compiled_flags.case(
+    "compiled-multiline", re.compile("^invalid field: name$", re.MULTILINE)
+)
+test_match_accepts_strings_and_preserves_compiled_flags.case(
+    "compiled-ignorecase", re.compile("INVALID FIELD", re.IGNORECASE)
+)
+
+
+@cases(mark="fast")
 def test_match_accepts_multiple_exception_types_and_subclasses(
     original: Exception,
 ) -> None:
@@ -123,13 +115,18 @@ def test_match_accepts_multiple_exception_types_and_subclasses(
     assert_is(caught.exception, original)
 
 
-@test(
-    [
-        Param(value=None, name="default-message"),
-        Param(value="custom failure", name="custom-message"),
-    ],
-    mark="fast",
+test_match_accepts_multiple_exception_types_and_subclasses.case(
+    "first-type", ValueError("message")
 )
+test_match_accepts_multiple_exception_types_and_subclasses.case(
+    "second-type", TypeError("message")
+)
+test_match_accepts_multiple_exception_types_and_subclasses.case(
+    "subclass", UnicodeError("message")
+)
+
+
+@cases(mark="fast")
 def test_message_mismatch_is_an_assertion_with_original_cause(
     message: str | None,
 ) -> None:
@@ -148,31 +145,19 @@ def test_message_mismatch_is_an_assertion_with_original_cause(
     )
 
 
-@test(
-    [
-        Param(
-            value=(None, "Expected to raise an exception but no exception was raised"),
-            name="no-exception",
-        ),
-        Param(
-            value=(
-                TypeError("matching text"),
-                "Expected to raise ValueError but raised TypeError",
-            ),
-            name="wrong-type",
-        ),
-    ],
-    [
-        Param(value=None, name="default-message"),
-        Param(value="custom failure", name="custom-message"),
-    ],
-    mark="fast",
+test_message_mismatch_is_an_assertion_with_original_cause.case("default-message", None)
+test_message_mismatch_is_an_assertion_with_original_cause.case(
+    "custom-message", "custom failure"
 )
+
+
+@cases(mark="fast")
 def test_match_preserves_missing_and_wrong_type_failures(
-    case: tuple[Exception | None, str],
-    message: str | None,
+    original: Exception | None,
+    expected_message: str,
+    *,
+    message: str | None = None,
 ) -> None:
-    original, expected_message = case
     with (
         assert_raises(AssertionFailure) as failure,
         assert_raises(ValueError, match="matching text", msg=message),
@@ -183,6 +168,26 @@ def test_match_preserves_missing_and_wrong_type_failures(
     assert_eq(str(failure.exception), message or expected_message)
     assert_is(failure.exception.actual, original)
     assert_eq(failure.exception.expected, (ValueError,))
+
+
+for _outcome, _exception, _expected in (
+    (
+        "no-exception",
+        None,
+        "Expected to raise an exception but no exception was raised",
+    ),
+    (
+        "wrong-type",
+        TypeError("matching text"),
+        "Expected to raise ValueError but raised TypeError",
+    ),
+):
+    test_match_preserves_missing_and_wrong_type_failures.case(
+        f"{_outcome}-default-message", _exception, _expected
+    )
+    test_match_preserves_missing_and_wrong_type_failures.case(
+        f"{_outcome}-custom-message", _exception, _expected, message="custom failure"
+    )
 
 
 @test(mark="fast")

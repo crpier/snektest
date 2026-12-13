@@ -5,6 +5,8 @@ lazy from collections.abc import AsyncGenerator, Callable, Coroutine
 lazy from contextlib import suppress
 lazy from dataclasses import dataclass
 lazy from inspect import AGEN_SUSPENDED, getasyncgenstate
+lazy from sys import exc_info
+lazy from types import TracebackType
 
 lazy from snektest.models import (
     DEFAULT_CLEANUP_TIMEOUT_SECONDS,
@@ -35,6 +37,7 @@ class _Value[T]:
 @dataclass(frozen=True)
 class _Failure:
     error: BaseException
+    traceback: TracebackType | None
 
 
 class AsyncFixtureDriver[T]:
@@ -86,7 +89,7 @@ class AsyncFixtureDriver[T]:
             if isinstance(error, (*cancelled_errors(), GeneratorExit)):
                 _ = self._ready.cancel()
             else:
-                self._ready.set_result(_Failure(error))
+                self._ready.set_result(_Failure(error, exc_info()[2]))
             if isinstance(error, GeneratorExit):
                 raise
             if getasyncgenstate(self.generator) != AGEN_SUSPENDED:
@@ -163,6 +166,8 @@ class AsyncFixtureDriver[T]:
             self.flush_warnings()
         self._setup_observed = True
         if isinstance(outcome, _Failure):
+            # Snapshots follow the setup task, not previous waiters' re-raises.
+            _fixture_setup_origin = outcome.traceback
             raise outcome.error
         return outcome.value
 

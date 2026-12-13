@@ -1,9 +1,9 @@
 # Runner-managed temporary directories
 
-`temporary_directory(*, base=None, retention="never") -> pathlib.Path` allocates a
-unique private directory during a Snektest test or fixture setup. It works without
-`await` in both sync and async functions. The runner owns cleanup; the returned
-value is an ordinary absolute `Path`, not a fixture handle or context manager.
+`temporary_directory(*, base=None, retention="never") -> pathlib.Path` is a sync
+fixture that allocates a unique private directory during a test or fixture setup.
+Call it directly, even in async tests. It returns an ordinary absolute `Path`;
+the runner owns cleanup.
 Print `snektest --example temporary` for a complete executable example.
 
 ## Lifetime and outcome policy
@@ -20,9 +20,9 @@ Print `snektest --example temporary` for a complete executable example.
   `asyncio.to_thread` copies this context; raw threads do not. Allocate paths before
   offloading resource work when possible. Allocation from collection, completed
   lifetimes, fixture teardown, or run-fixture setup is unsupported and rejected.
-- Run fixtures and standalone fixture context-manager use are not supported by
-  this resource. Use stdlib `TemporaryDirectory` outside the runner; command-wide
-  run-fixture ownership would need a separately designed distributed outcome policy.
+- Run fixtures cannot acquire this resource. Use stdlib `TemporaryDirectory`
+  outside the runner; command-wide run-fixture ownership would need a separate
+  distributed outcome policy.
 
 | `retention` | Behavior |
 | --- | --- |

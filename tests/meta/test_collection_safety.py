@@ -9,11 +9,10 @@ from textwrap import dedent
 from typing import Any, cast
 
 from snektest import (
-    Param,
     assert_eq,
     assert_raises,
+    cases,
     fail,
-    load_fixture,
     test,
 )
 from snektest.cli import run_tests_programmatic
@@ -22,15 +21,12 @@ from testutils.fixtures import tmp_dir_fixture
 from testutils.helpers import create_test_file
 
 
-@test(
-    [Param(value=None, name="local"), Param(value="1", name="workers")],
-    mark="slow",
-)
+@cases(mark="slow")
 def test_import_output_and_warnings_do_not_corrupt_json(
     worker_count: str | None,
 ) -> None:
     """Collection diagnostics stay outside the JSON document and test result."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
     test_file = create_test_file(
         tmp_dir,
         dedent("""
@@ -70,6 +66,10 @@ def test_import_output_and_warnings_do_not_corrupt_json(
     assert_eq(summary["tests"][0]["warnings"], [])
     assert_eq(summary["collection_output"], "import output\n")
     assert_eq(len(summary["collection_warnings"]), 1)
+
+
+test_import_output_and_warnings_do_not_corrupt_json.case("local", None)
+test_import_output_and_warnings_do_not_corrupt_json.case("workers", "1")
 
 
 @test(mark="medium")
@@ -115,7 +115,7 @@ async def test_package_relative_imports_work_for_absolute_and_relative_filters()
 @test(mark="medium")
 async def test_failed_import_can_be_corrected_and_recollected() -> None:
     """A failed module import leaves no poison in a later in-process run."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
     test_file = create_test_file(
         tmp_dir,
         'raise RuntimeError("broken import")\n',
@@ -142,7 +142,7 @@ async def test_failed_import_can_be_corrected_and_recollected() -> None:
 @test(mark="medium")
 async def test_modules_import_once_per_run_and_fresh_across_runs() -> None:
     """Overlapping filters share one import, while later runs reload the file."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
     event_file = tmp_dir / "collection-import-events"
     test_file = create_test_file(
         tmp_dir,
@@ -150,7 +150,7 @@ async def test_modules_import_once_per_run_and_fresh_across_runs() -> None:
             from collections.abc import Generator
             from pathlib import Path
 
-            from snektest import assert_eq, fixture, load_fixture, test
+            from snektest import assert_eq, fixture, test
 
             with Path({str(event_file)!r}).open("a") as events:
                 _ = events.write("imported\\n")
@@ -161,7 +161,7 @@ async def test_modules_import_once_per_run_and_fresh_across_runs() -> None:
 
             @test()
             def test_cached_per_run() -> None:
-                assert_eq(load_fixture(run_value()), 1)
+                assert_eq(run_value(), 1)
         """),
         name="test_collection_cache",
     )
@@ -178,7 +178,7 @@ async def test_modules_import_once_per_run_and_fresh_across_runs() -> None:
 @test(mark="medium")
 async def test_imported_decorated_function_is_not_collected_as_local() -> None:
     """A consumer module cannot claim a decorated function imported from a peer."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
     package_dir = tmp_dir / "function_ownership_package"
     package_dir.mkdir()
     event_file = package_dir / "source-import-events"
@@ -226,7 +226,7 @@ async def test_imported_decorated_function_is_not_collected_as_local() -> None:
 @test(mark="medium")
 async def test_all_imports_finish_before_any_test_body_runs() -> None:
     """Execution starts only after every selected module import has completed."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
     suite_dir = tmp_dir / "collection-barrier"
     suite_dir.mkdir()
     event_file = suite_dir / "events"
@@ -264,7 +264,7 @@ async def test_all_imports_finish_before_any_test_body_runs() -> None:
 @test(mark="medium")
 async def test_same_named_modules_remain_distinct_and_ordered() -> None:
     """Canonical paths isolate equal basenames and sort them deterministically."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
     suite_dir = tmp_dir / "same-named-modules"
     for directory_name, value in (("left", 1), ("right", 2)):
         directory = suite_dir / directory_name

@@ -145,9 +145,18 @@ def run[T](
         with runtime_scope(selected):
             return await async_fn()
 
-    if selected == "asyncio":
+    if selected == "trio":
+        return trio.run(root)
+    if sys.get_coroutine_origin_tracking_depth() != 0:
         return asyncio.run(root())
-    return trio.run(root)
+
+    # The standalone runner owns this thread's loop. Keep embedding callers
+    # untouched and let asyncio debug mode manage its usual, deeper tracking.
+    sys.set_coroutine_origin_tracking_depth(1)
+    try:
+        return asyncio.run(root())
+    finally:
+        sys.set_coroutine_origin_tracking_depth(0)
 
 
 async def run_sync[**P, T](

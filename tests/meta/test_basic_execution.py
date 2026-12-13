@@ -2,7 +2,7 @@
 
 from textwrap import dedent
 
-from snektest import load_fixture, test
+from snektest import test
 from snektest.assertions import assert_eq
 from testutils.fixtures import tmp_dir_fixture
 from testutils.helpers import create_test_file, run_test_subprocess
@@ -11,7 +11,7 @@ from testutils.helpers import create_test_file, run_test_subprocess
 @test()
 async def test_simple_passing_test() -> None:
     """Test that simple passing test works."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
 
     test_file = create_test_file(
         tmp_dir,
@@ -34,7 +34,7 @@ async def test_simple_passing_test() -> None:
 @test()
 async def test_simple_failing_test() -> None:
     """Test that failures are detected."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
 
     test_file = create_test_file(
         tmp_dir,
@@ -57,7 +57,7 @@ async def test_simple_failing_test() -> None:
 @test()
 async def test_multiple_tests() -> None:
     """Test running multiple tests in one file."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
 
     test_file = create_test_file(
         tmp_dir,

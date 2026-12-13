@@ -4,22 +4,16 @@ import subprocess
 import sys
 from textwrap import dedent
 
-from snektest import Param, assert_eq, assert_in, load_fixture, test
+from snektest import assert_eq, assert_in, cases
 from testutils.fixtures import tmp_dir_fixture
 from testutils.helpers import create_test_file, run_test_subprocess
 
 
-@test(
-    [
-        Param(value=(), name="local"),
-        Param(value=("--workers", "1"), name="worker"),
-    ],
-    mark="slow",
-)
+@cases(mark="slow")
 def test_message_matching_reports_failures(
     arguments: tuple[str, ...],
 ) -> None:
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
     test_file = create_test_file(
         tmp_dir,
         dedent("""
@@ -78,3 +72,7 @@ def test_message_matching_reports_failures(
     assert_in("actual message", console.stdout)
     assert_in("wanted", console.stdout)
     assert_in("str() raised RuntimeError", console.stdout)
+
+
+test_message_matching_reports_failures.case("local", ())
+test_message_matching_reports_failures.case("worker", ("--workers", "1"))

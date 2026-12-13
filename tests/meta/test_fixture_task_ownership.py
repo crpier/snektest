@@ -1,29 +1,20 @@
 """Fixture setup failures retain task ownership through reported cleanup."""
 
 import asyncio
+from itertools import product
 from textwrap import dedent
 
-from snektest import Param, assert_eq, assert_in, load_fixture, test
+from snektest import assert_eq, assert_in, cases
 from testutils.fixtures import tmp_dir_fixture
 from testutils.helpers import create_test_file, run_test_subprocess
 
 
-@test(
-    [
-        Param(("function", "async"), "async-function"),
-        Param(("function", "sync"), "sync-function"),
-        Param(("session", "async"), "async-session"),
-        Param(("session", "sync"), "sync-session"),
-        Param(("run", "async"), "async-run"),
-    ],
-    [Param((), "local"), Param(("--workers", "1"), "worker")],
-    mark="slow",
-)
+@cases(mark="slow")
 async def test_failed_setup_retains_task_diagnostics(
     setup_case: tuple[str, str], worker_args: tuple[str, ...]
 ) -> None:
     """A setup error does not hide the failed fixture's abandoned tasks."""
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     scope, setup = setup_case
     test_file = await asyncio.to_thread(
         create_test_file,
@@ -31,7 +22,7 @@ async def test_failed_setup_retains_task_diagnostics(
         dedent(f"""\
             import asyncio
             from collections.abc import AsyncGenerator, Generator
-            from snektest import fixture, load_fixture, test
+            from snektest import fixture, test
 
             background_tasks: list[asyncio.Task[object]] = []
 
@@ -43,7 +34,7 @@ async def test_failed_setup_retains_task_diagnostics(
 
             @test(mark="fast")
             async def test_setup() -> None:
-                _ = {"await " if setup == "async" else ""}load_fixture(broken())
+                _ = {"await " if setup == "async" else ""}broken()
         """),
     )
 
@@ -63,19 +54,34 @@ async def test_failed_setup_retains_task_diagnostics(
     assert_in("1 pending task", failures[0]["exception"]["message"])
 
 
-@test([Param((), "local"), Param(("--workers", "1"), "worker")], mark="slow")
+for (setup_case_id, setup_case), (worker_args_id, worker_args) in product(
+    (
+        ("async-function", ("function", "async")),
+        ("sync-function", ("function", "sync")),
+        ("async-session", ("session", "async")),
+        ("sync-session", ("session", "sync")),
+        ("async-run", ("run", "async")),
+    ),
+    (("local", ()), ("worker", ("--workers", "1"))),
+):
+    test_failed_setup_retains_task_diagnostics.case(
+        f"{setup_case_id}-{worker_args_id}", setup_case, worker_args
+    )
+
+
+@cases(mark="slow")
 async def test_pending_session_setup_outlives_cancelled_test_waiter(
     worker_args: tuple[str, ...],
 ) -> None:
     """Shared setup is fixture-owned even before its first value is ready."""
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     test_file = await asyncio.to_thread(
         create_test_file,
         directory,
         dedent("""\
             import asyncio
             from collections.abc import AsyncGenerator
-            from snektest import assert_eq, assert_raises, fixture, load_fixture, test
+            from snektest import assert_eq, assert_raises, fixture, test
 
             started = asyncio.Event()
             release = asyncio.Event()
@@ -91,7 +97,7 @@ async def test_pending_session_setup_outlives_cancelled_test_waiter(
 
             @test(mark="fast")
             async def test_cancel_waiter() -> None:
-                waiter = asyncio.ensure_future(load_fixture(shared()))
+                waiter = asyncio.ensure_future(shared())
                 await started.wait()
                 _ = waiter.cancel()
                 with assert_raises(asyncio.CancelledError):
@@ -100,7 +106,7 @@ async def test_pending_session_setup_outlives_cancelled_test_waiter(
             @test(mark="fast")
             async def test_reuse_pending_setup() -> None:
                 release.set()
-                result = await load_fixture(shared())
+                result = await shared()
                 assert_eq(result, "ready")
                 assert_eq(attempts, 1)
         """),
@@ -115,23 +121,25 @@ async def test_pending_session_setup_outlives_cancelled_test_waiter(
     assert_eq(result["returncode"], 0)
 
 
-@test(
-    [Param("function", "function"), Param("session", "session"), Param("run", "run")],
-    [Param((), "local"), Param(("--workers", "1"), "worker")],
-    mark="slow",
+test_pending_session_setup_outlives_cancelled_test_waiter.case("local", ())
+test_pending_session_setup_outlives_cancelled_test_waiter.case(
+    "worker", ("--workers", "1")
 )
+
+
+@cases(mark="slow")
 async def test_failed_setup_preserves_finalizer_errors(
     scope: str, worker_args: tuple[str, ...]
 ) -> None:
     """Forced finalization diagnostics accompany, rather than replace, setup errors."""
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     test_file = await asyncio.to_thread(
         create_test_file,
         directory,
         dedent(f"""\
             import asyncio
             from collections.abc import AsyncGenerator
-            from snektest import FixtureError, fixture, load_fixture, test
+            from snektest import FixtureError, fixture, test
 
             background_tasks: list[asyncio.Task[object]] = []
 
@@ -157,7 +165,7 @@ async def test_failed_setup_preserves_finalizer_errors(
 
             @test(mark="fast")
             async def test_setup() -> None:
-                _ = await load_fixture(broken())
+                _ = await broken()
         """),
     )
 
@@ -179,23 +187,20 @@ async def test_failed_setup_preserves_finalizer_errors(
     assert_eq(result["stderr"], "")
 
 
-@test(
-    [
-        Param(("session", ()), "session-local"),
-        Param(("session", ("--workers", "1")), "session-worker"),
-        Param(("run", ()), "run-local"),
-    ],
-    [
-        Param(None, "clean-finalizer"),
-        Param("setup finalizer failed", "broken-finalizer"),
-    ],
-    mark="slow",
-)
+for scope, (worker_args_id, worker_args) in product(
+    ("function", "session", "run"), (("local", ()), ("worker", ("--workers", "1")))
+):
+    test_failed_setup_preserves_finalizer_errors.case(
+        f"{scope}-{worker_args_id}", scope, worker_args
+    )
+
+
+@cases(mark="slow")
 async def test_pending_setup_cancellation_is_bounded(
     setup_case: tuple[str, tuple[str, ...]], finalizer_error: str | None
 ) -> None:
     """A cancelled waiter cannot leave resistant shared setup hanging at shutdown."""
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     scope, worker_args = setup_case
     test_file = await asyncio.to_thread(
         create_test_file,
@@ -203,7 +208,7 @@ async def test_pending_setup_cancellation_is_bounded(
         dedent(f"""\
             import asyncio
             from collections.abc import AsyncGenerator
-            from snektest import FixtureError, assert_raises, fixture, load_fixture, test
+            from snektest import FixtureError, assert_raises, fixture, test
 
             started = asyncio.Event()
 
@@ -223,7 +228,7 @@ async def test_pending_setup_cancellation_is_bounded(
 
             @test(mark="fast")
             async def test_cancel_waiter() -> None:
-                waiter = asyncio.ensure_future(load_fixture(shared()))
+                waiter = asyncio.ensure_future(shared())
                 await started.wait()
                 _ = waiter.cancel()
                 with assert_raises(asyncio.CancelledError):
@@ -248,19 +253,25 @@ async def test_pending_setup_cancellation_is_bounded(
     assert_eq(result["stderr"], "")
 
 
-@test(
-    [
-        Param(("session", ()), "session-local"),
-        Param(("session", ("--workers", "1")), "session-worker"),
-        Param(("run", ()), "run-local"),
-    ],
-    mark="slow",
-)
+for (setup_case_id, setup_case), (finalizer_error_id, finalizer_error) in product(
+    (
+        ("session-local", ("session", ())),
+        ("session-worker", ("session", ("--workers", "1"))),
+        ("run-local", ("run", ())),
+    ),
+    (("clean-finalizer", None), ("broken-finalizer", "setup finalizer failed")),
+):
+    test_pending_setup_cancellation_is_bounded.case(
+        f"{setup_case_id}-{finalizer_error_id}", setup_case, finalizer_error
+    )
+
+
+@cases(mark="slow")
 async def test_pending_setup_reports_cancellation_error(
     setup_case: tuple[str, tuple[str, ...]],
 ) -> None:
     """Shutdown retains errors raised while cooperative setup unwinds."""
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     scope, worker_args = setup_case
     test_file = await asyncio.to_thread(
         create_test_file,
@@ -268,7 +279,7 @@ async def test_pending_setup_reports_cancellation_error(
         dedent(f"""\
             import asyncio
             from collections.abc import AsyncGenerator
-            from snektest import FixtureError, assert_raises, fixture, load_fixture, test
+            from snektest import FixtureError, assert_raises, fixture, test
 
             started = asyncio.Event()
 
@@ -283,7 +294,7 @@ async def test_pending_setup_reports_cancellation_error(
 
             @test(mark="fast")
             async def test_cancel_waiter() -> None:
-                waiter = asyncio.ensure_future(load_fixture(shared()))
+                waiter = asyncio.ensure_future(shared())
                 await started.wait()
                 _ = waiter.cancel()
                 with assert_raises(asyncio.CancelledError):
@@ -305,23 +316,26 @@ async def test_pending_setup_reports_cancellation_error(
     assert_eq(result["stderr"], "")
 
 
-@test(
-    [Param("cooperative", "cooperative"), Param("resistant", "resistant")],
-    [Param((), "local"), Param(("--workers", "1"), "worker")],
-    mark="slow",
+test_pending_setup_reports_cancellation_error.case("session-local", ("session", ()))
+test_pending_setup_reports_cancellation_error.case(
+    "session-worker", ("session", ("--workers", "1"))
 )
+test_pending_setup_reports_cancellation_error.case("run-local", ("run", ()))
+
+
+@cases(mark="slow")
 async def test_unawaited_function_setup_is_cleaned_before_next_test(
     cancellation: str, worker_args: tuple[str, ...]
 ) -> None:
     """Ownership cannot hide unfinished function setup when its test returns."""
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     test_file = await asyncio.to_thread(
         create_test_file,
         directory,
         dedent(f"""\
             import asyncio
             from collections.abc import AsyncGenerator
-            from snektest import assert_true, fixture, load_fixture, test
+            from snektest import assert_true, fixture, test
 
             started = asyncio.Event()
             children: list[asyncio.Task[object]] = []
@@ -341,7 +355,7 @@ async def test_unawaited_function_setup_is_cleaned_before_next_test(
 
             @test(mark="fast")
             async def test_abandon_setup() -> None:
-                setups.append(asyncio.ensure_future(load_fixture(unfinished())))
+                setups.append(asyncio.ensure_future(unfinished()))
                 await started.wait()
 
             @test(mark="fast")
@@ -370,3 +384,11 @@ async def test_unawaited_function_setup_is_cleaned_before_next_test(
     assert_eq(result["tests"][1]["status"], "passed")
     assert_eq(result["returncode"], 1)
     assert_eq(result["stderr"], "")
+
+
+for cancellation, (worker_args_id, worker_args) in product(
+    ("cooperative", "resistant"), (("local", ()), ("worker", ("--workers", "1")))
+):
+    test_unawaited_function_setup_is_cleaned_before_next_test.case(
+        f"{cancellation}-{worker_args_id}", cancellation, worker_args
+    )

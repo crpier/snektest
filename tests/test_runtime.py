@@ -6,19 +6,20 @@ lazy import subprocess
 lazy import sys
 lazy import threading
 lazy from contextvars import ContextVar
+lazy from traceback import extract_tb
 
 import trio.lowlevel
 lazy import trio
 
 lazy from snektest import (
     BadRequestError,
-    Param,
     TestTimeoutError,
     assert_eq,
     assert_false,
     assert_is,
     assert_raises,
     assert_true,
+    cases,
     test,
 )
 lazy from snektest.execution import _await_test_body
@@ -32,11 +33,6 @@ lazy from snektest.runtime import (
     runtime_scope,
     timeout,
 )
-
-_BACKENDS: list[Param[Backend]] = [
-    Param(value="asyncio", name="asyncio"),
-    Param(value="trio", name="trio"),
-]
 
 
 async def _pause(backend: Backend) -> None:
@@ -99,9 +95,13 @@ def _primitive_probe(backend: Backend) -> None:
     assert_eq(context.get(), "loader")
 
 
-@test(_BACKENDS, mark="medium")
+@cases(mark="medium")
 async def test_native_runtime_primitives(backend: Backend) -> None:
     await asyncio.to_thread(_primitive_probe, backend)
+
+
+test_native_runtime_primitives.case("asyncio", "asyncio")
+test_native_runtime_primitives.case("trio", "trio")
 
 
 def _body_probe(backend: Backend) -> None:
@@ -116,6 +116,25 @@ def _body_probe(backend: Backend) -> None:
         with assert_raises(TimeoutError, match="application timeout"):
             await _await_test_body(user_timeout(), 10)
 
+        async def grouped_cancel() -> None:
+            try:
+                await _pause(backend)
+            except cancelled_errors() as error:
+                message = "grouped cancellation"
+                raise BaseExceptionGroup(message, [error]) from None
+
+        if backend == "asyncio":
+            with assert_raises(BaseExceptionGroup, match="grouped cancellation"):
+                await _await_test_body(grouped_cancel(), 0.005)
+        else:
+            with assert_raises(TestTimeoutError) as grouped_timeout:
+                await _await_test_body(grouped_cancel(), 0.005)
+            # Trio can consume the whole group; no direct cancellation reached us.
+            frames = extract_tb(grouped_timeout.exception.__traceback__)
+            assert_eq(
+                [frame.name for frame in frames], ["exercise", "_await_test_body"]
+            )
+
         async def no_limit() -> None:
             assert_eq(current_backend(), backend)
 
@@ -124,11 +143,15 @@ def _body_probe(backend: Backend) -> None:
     run(exercise, backend=backend)
 
 
-@test(_BACKENDS, mark="medium")
+@cases(mark="medium")
 async def test_body_timeout_preserves_native_runtime_and_user_errors(
     backend: Backend,
 ) -> None:
     await asyncio.to_thread(_body_probe, backend)
+
+
+test_body_timeout_preserves_native_runtime_and_user_errors.case("asyncio", "asyncio")
+test_body_timeout_preserves_native_runtime_and_user_errors.case("trio", "trio")
 
 
 def _cancellation_probe(backend: Backend) -> None:
@@ -137,20 +160,20 @@ def _cancellation_probe(backend: Backend) -> None:
         if backend == "asyncio":
 
             async def cancel_parent() -> None:
-                async with limit:
-                    task = asyncio.current_task()
-                    if task is not None:
-                        _ = task.cancel()
-                    await asyncio.sleep(0)
+                task = asyncio.current_task()
+                if task is not None:
+                    _ = task.cancel()
+                await asyncio.sleep(0)
 
             with assert_raises(asyncio.CancelledError):
-                await cancel_parent()
+                async with limit:
+                    await _await_test_body(cancel_parent(), 60)
         else:
             with trio.CancelScope() as parent:
                 parent.cancel()
                 try:
                     async with limit:
-                        await trio.lowlevel.checkpoint()
+                        await _await_test_body(_pause(backend), 60)
                 except trio.Cancelled:
                     assert_false(limit.expired())
                     raise
@@ -160,9 +183,13 @@ def _cancellation_probe(backend: Backend) -> None:
     run(exercise, backend=backend)
 
 
-@test(_BACKENDS, mark="medium")
+@cases(mark="medium")
 async def test_parent_cancellation_is_not_a_body_timeout(backend: Backend) -> None:
     await asyncio.to_thread(_cancellation_probe, backend)
+
+
+test_parent_cancellation_is_not_a_body_timeout.case("asyncio", "asyncio")
+test_parent_cancellation_is_not_a_body_timeout.case("trio", "trio")
 
 
 @test(mark="medium")

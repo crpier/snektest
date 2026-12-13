@@ -22,7 +22,7 @@ roots need explicit owner-checked cleanup; no automatic historical pruning occur
 lazy from collections.abc import Generator
 lazy from pathlib import Path
 
-lazy from snektest import assert_eq, fixture, load_fixture, temporary_directory, test
+lazy from snektest import assert_eq, fixture, temporary_directory, test
 
 
 @fixture
@@ -47,12 +47,12 @@ def session_workspace() -> Generator[Path]:
 
 @test(mark="medium")
 def test_file_resource() -> None:
-    report = load_fixture(open_report())
+    report = open_report()
     assert_eq(report.read_text(encoding="utf-8"), "ready")
 
 
 @test(mark="medium")
 async def test_session_workspace() -> None:
-    root = load_fixture(session_workspace())
+    root = session_workspace()
     _ = (root / "input.txt").write_text("payload", encoding="utf-8")
     assert_eq((root / "input.txt").read_text(encoding="utf-8"), "payload")

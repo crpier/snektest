@@ -1,5 +1,6 @@
 """Stage stand-alone projects from the repository root, not the live package."""
 
+lazy import argparse
 import itertools
 import json
 import random
@@ -8,6 +9,7 @@ import shutil
 import sys
 from pathlib import Path
 
+lazy from benchmarks.interface_design._author_guidance import AuthorGuidance
 from benchmarks.interface_design.prepare import CONFIG, MODELS, ROOT, TEST
 
 HERE = ROOT / "assertions"
@@ -79,8 +81,9 @@ def install(folder, arm):
         )
 
 
-def stage(work):
+def stage(work: Path, *, historical: bool = False) -> None:
     work.mkdir(parents=True, exist_ok=False)
+    guidance = AuthorGuidance(work, historical=historical)
     prompt = (HERE / "author.md").read_text()
     prompts = []
     for i, (task, model, arm) in enumerate(assignments()):
@@ -115,11 +118,16 @@ exit $((type_rc || run_rc))
             {
                 "id": folder.name,
                 "model": MODELS[model],
-                "task": prompt.format(folder=folder),
+                "task": guidance.task(folder, f"assertions-{arm}", prompt.format(folder=folder)),
             }
         )
+    guidance.record()
     (work / "jobs.json").write_text(json.dumps(prompts, indent=2))
 
 
 if __name__ == "__main__":
-    stage(Path(sys.argv[1]).resolve())
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("work", type=Path)
+    parser.add_argument("--historical", action="store_true", help="use original author guidance")
+    opt = parser.parse_args()
+    stage(opt.work.resolve(), historical=opt.historical)

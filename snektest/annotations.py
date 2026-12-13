@@ -1,12 +1,11 @@
 """Shared type aliases, fixture handles, and validated path annotations."""
 
-lazy import contextlib
 lazy from collections.abc import AsyncGenerator, Callable, Generator
 lazy from collections.abc import Coroutine as _Coroutine
 lazy from dataclasses import dataclass
 lazy from enum import StrEnum
+lazy from functools import cache
 lazy from pathlib import Path
-lazy from types import TracebackType
 lazy from typing import Annotated, Any, NewType, override
 
 lazy from pydantic import (
@@ -36,13 +35,7 @@ type FixtureScope = Scope
 
 
 class Fixture[T]:
-    """Handle for a sync fixture, produced by calling a `@fixture`-decorated function.
-
-    Pass it to `load_fixture` inside a test to let the runner manage scope and
-    teardown, or use it directly as a context manager in standalone scripts:
-    `with user_fixture() as user: ...`. In standalone use there is no runner, so
-    `scope` is ignored and each `with` block does its own setup/teardown.
-    """
+    """Internal recipe for a sync fixture's registry-managed setup."""
 
     def __init__(
         self,
@@ -55,31 +48,10 @@ class Fixture[T]:
         self.scope = scope
         self.key = key
         self.name = name
-        self._gen: Generator[T] | None = None
-
-    def __enter__(self) -> T:
-        self._gen = self.make()
-        return next(self._gen)
-
-    def __exit__(
-        self,
-        exc_type: type[BaseException] | None,
-        exc: BaseException | None,
-        tb: TracebackType | None,
-    ) -> None:
-        if self._gen is not None:
-            with contextlib.suppress(StopIteration):
-                _ = next(self._gen)
 
 
 class AsyncFixture[T]:
-    """Handle for an async fixture, produced by calling a `@fixture`-decorated function.
-
-    Pass it to `load_fixture` (awaited) inside an async test, or use it directly
-    as an async context manager in standalone scripts:
-    `async with config() as cfg: ...`. In standalone use there is no runner, so
-    `scope` is ignored and each block does its own setup/teardown.
-    """
+    """Internal recipe for an async fixture's registry-managed setup."""
 
     def __init__(
         self,
@@ -92,21 +64,6 @@ class AsyncFixture[T]:
         self.scope = scope
         self.key = key
         self.name = name
-        self._agen: AsyncGenerator[T] | None = None
-
-    async def __aenter__(self) -> T:
-        self._agen = self.make()
-        return await anext(self._agen)
-
-    async def __aexit__(
-        self,
-        exc_type: type[BaseException] | None,
-        exc: BaseException | None,
-        tb: TracebackType | None,
-    ) -> None:
-        if self._agen is not None:
-            with contextlib.suppress(StopAsyncIteration):
-                _ = await anext(self._agen)
 
 
 @dataclass
@@ -145,4 +102,13 @@ class PyFileType:
 
 PyFile = NewType("PyFile", Path)
 PyFilePath = Annotated[PyFile, PyFileType()]
-validate_PyFilePath = TypeAdapter[PyFilePath](PyFilePath).validate_python
+
+
+@cache
+def _python_file_adapter() -> TypeAdapter[PyFilePath]:
+    return TypeAdapter[PyFilePath](PyFilePath)
+
+
+def validate_PyFilePath(value: object, /, **options: Any) -> PyFilePath:  # noqa: N802 -- keep the existing validator name
+    """Use Pydantic's full path validation only on explicit request."""
+    return _python_file_adapter().validate_python(value, **options)

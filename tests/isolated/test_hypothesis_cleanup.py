@@ -3,7 +3,7 @@
 import asyncio
 import threading
 
-from snektest import Param, assert_eq, assert_raises, fail, test
+from snektest import assert_eq, assert_raises, cases, fail, test
 from snektest.decorators import _AsyncExampleState, _run_async_example
 from snektest.models import DEFAULT_CLEANUP_TIMEOUT_SECONDS
 from snektest.runtime import threadsafe_scheduler
@@ -36,7 +36,7 @@ async def test_cancelled_property_rejects_next_example() -> None:
     assert_eq((len(state.active_tasks), len(state.handoffs)), (0, 0))
 
 
-@test([Param(None, "default"), Param(0.125, "configured")], mark="fast")
+@cases(mark="fast")
 def test_adapter_cleanup_budget_tracks_run_timeout(timeout: float | None) -> None:
     """Disabling body limits retains the independent default cleanup ceiling."""
     previous = cleanup_budget.get()
@@ -46,3 +46,7 @@ def test_adapter_cleanup_budget_tracks_run_timeout(timeout: float | None) -> Non
             DEFAULT_CLEANUP_TIMEOUT_SECONDS if timeout is None else timeout,
         )
     assert_eq(cleanup_budget.get(), previous)
+
+
+test_adapter_cleanup_budget_tracks_run_timeout.case("default", None)
+test_adapter_cleanup_budget_tracks_run_timeout.case("configured", 0.125)

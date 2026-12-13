@@ -17,6 +17,21 @@ snektest --full-traceback --collect-only tests/test_example.py
 snektest --full-traceback --workers 2 tests/test_example.py
 ```
 
+## Selector misses
+
+A missing function or case ID in an explicit file can carry `Did you mean:`
+notes with nearby exact selectors from that file. Without a close match, a
+`List tests:` or `List cases:` note may offer `--collect-only --no-mark` with
+that file or function. Put the suggested arguments after your Snektest launcher
+in the same directory; use `-v` on the listing to see source locations. Hints
+are bounded and may be absent. They never substitute a selector or make the
+original command succeed, even with `--allow-empty`.
+
+If positional selectors validate but their intersection with `-k` and `--mark`
+is empty, the error names the keyword expression and the effective marker.
+List the same positional selection without keyword or marker narrowing to see
+what you can select; use `--no-mark` to override a configured marker.
+
 ## Context and limits
 
 Both modes preserve explicit causes, unsuppressed implicit context, nested
@@ -28,10 +43,15 @@ heading. User-raised `CollectionError` messages are retained rather than mistake
 for Snektest's outer collection wrapper. Named `ModuleNotFoundError`s include a
 hint to check the import name and the environment running Snektest. The hint
 does not infer a package distribution name or change import resolution.
+A failed import of `Param`, `load_fixture`, `Fixture` or `AsyncFixture` from
+`snektest` points to the replacement declaration or fixture call. These
+hints use import metadata and leave the structured exception unchanged.
 
-Bad `Param` construction keeps its original `TypeError` and adds corrective
-`Param(value=..., name=...)` / tuple-value guidance. Bare decorators retain the
-existing `@test()` correction. No constructor or validation rules are relaxed.
+Both `@test` and `@test()` declare a single invocation. For `@cases`, check
+that `.case(...)` calls in the declaring module supply unique IDs and bind to
+the test signature; an empty table is a declaration error even with
+`--allow-empty`. If a fixture call fails during collection, move it into the
+test body or, for a schema URL or headers, pass the fixture function instead.
 Message formatters that raise use a safe `<str failed: ErrorType>` fallback
 without replacing the original exception type or collection exit status.
 
@@ -63,7 +83,8 @@ The fixture host formats both bounded console variants before sending a
 collection failure to the coordinator. These strings are private transport data,
 not new JSON fields. They preserve syntax details and child-process framework
 frames that cannot be reconstructed from a parent traceback. Normalized exception
-snapshots remain independent and unchanged.
+snapshots remain independent of console rendering. Selector hints, when
+available, travel as ordinary exception notes in JSON.
 
 When changing reporting, test through the real console/JSON subprocess seams in
 `tests/meta/test_collection_diagnostics.py`, including local and worker mode,

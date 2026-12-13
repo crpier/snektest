@@ -1,6 +1,7 @@
 lazy from rich.console import Console
 lazy from rich.text import Text
 
+lazy from snektest._rerun import DEFAULT_RERUN_INVOCATION, RerunInvocation
 lazy from snektest.models import (
     BenchmarkComparison,
     BenchmarkMeasurement,
@@ -11,11 +12,11 @@ lazy from snektest.models import (
     PassedResult,
     RunResult,
     SkippedResult,
-    TeardownFailure,
     TestResult,
     UnexpectedPassResult,
 )
-lazy from snektest.presenter.errors import print_failures as _print_failures
+lazy from snektest.presenter.errors import print_run_teardowns as _print_run_teardowns
+lazy from snektest.presenter.errors import print_test_details
 lazy from snektest.presenter.summary import print_slowest_tests as _print_slowest_tests
 lazy from snektest.presenter.summary import print_summary as _print_summary
 
@@ -139,57 +140,54 @@ def print_error(exc: str, *, soft_wrap: bool = False) -> None:
     console.print(exc, markup=False, style="red", soft_wrap=soft_wrap)
 
 
-def print_test_result_to_console(console: Console, result: TestResult) -> None:
-    elapsed = f"({result.duration:.2f}s)"
+def print_test_result_to_console(
+    console: Console,
+    result: TestResult,
+    *,
+    rerun: RerunInvocation = DEFAULT_RERUN_INVOCATION,
+) -> None:
+    outcome = result.result
     teardown_failed = bool(result.fixture_teardown_failures)
-    match result.result:
-        case PassedResult(
-            measurements=measurements,
-            benchmarks=benchmarks,
-            benchmark_comparisons=benchmark_comparisons,
-        ):
-            label = "BODY PASSED" if teardown_failed else "OK"
-            status = f"{label} {elapsed}{_format_measurements(measurements)}{_format_benchmarks(benchmarks, benchmark_comparisons)}"
-            color = "default" if teardown_failed else "green"
+    reason = ""
+    measurements = ""
+    match outcome:
+        case PassedResult():
+            label, color = (
+                ("BODY PASSED", "default") if teardown_failed else ("OK", "green")
+            )
+            measurements = _format_measurements(outcome.measurements)
         case SkippedResult(reason=reason):
-            status, color = f"SKIP {elapsed} - {reason}", "cyan"
+            label, color = "SKIP", "cyan"
         case ExpectedFailureResult(reason=reason):
-            status, color = f"XFAIL {elapsed} - {reason}", "yellow"
+            label, color = "XFAIL", "yellow"
         case UnexpectedPassResult(reason=reason):
-            status, color = f"XPASS {elapsed} - {reason}", "red"
-        case FailedResult(benchmarks=benchmarks, benchmark_comparisons=comparisons):
-            status = f"FAIL {elapsed}{_format_benchmarks(benchmarks, comparisons)}"
-            color = "red"
-        case ErrorResult(benchmarks=benchmarks, benchmark_comparisons=comparisons):
-            status = f"ERROR {elapsed}{_format_benchmarks(benchmarks, comparisons)}"
-            color = "dark_orange"
+            label, color = "XPASS", "red"
+        case FailedResult():
+            label, color = "FAIL", "red"
+        case ErrorResult():
+            label, color = "ERROR", "dark_orange"
+    benchmarks = _format_benchmarks(outcome.benchmarks, outcome.benchmark_comparisons)
+    status = f"{label} ({result.duration:.2f}s){measurements}{benchmarks}"
+    if reason:
+        status += f" - {reason}"
     line = Text.assemble(str(result.name), " ... ", (status, color))
     if teardown_failed:
         line.append(" - FIXTURE TEARDOWN FAILED", style="bold red")
     console.print(line, soft_wrap=True)
+    if result.is_actionable_failure or result.background_failures:
+        print_test_details(console, result, rerun)
 
 
-def print_test_result(result: TestResult) -> None:
-    """Print the result of a single test."""
-    print_test_result_to_console(console, result)
-
-
-def print_failures(
-    test_results: list[TestResult],
-    run_teardown_failures: list[TeardownFailure] | None = None,
-    run_teardown_output: str | None = None,
-    session_teardown_failures: list[TeardownFailure] | None = None,
-    session_teardown_output: str | None = None,
+def print_test_result(
+    result: TestResult, *, rerun: RerunInvocation = DEFAULT_RERUN_INVOCATION
 ) -> None:
-    """Print all failures."""
-    _print_failures(
-        console,
-        test_results,
-        run_teardown_failures=run_teardown_failures,
-        run_teardown_output=run_teardown_output,
-        session_teardown_failures=session_teardown_failures,
-        session_teardown_output=session_teardown_output,
-    )
+    """Print the status and diagnostics of a single test."""
+    print_test_result_to_console(console, result, rerun=rerun)
+
+
+def print_run_teardowns(run_result: RunResult) -> None:
+    """Print session and run fixture teardown diagnostics."""
+    _print_run_teardowns(console, run_result)
 
 
 def print_slowest_tests(run_result: RunResult, *, count: int) -> None:
@@ -206,7 +204,7 @@ __all__ = [
     "console",
     "humanize_bytes",
     "print_error",
-    "print_failures",
+    "print_run_teardowns",
     "print_slowest_tests",
     "print_summary",
     "print_test_result",

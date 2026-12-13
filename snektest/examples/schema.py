@@ -2,6 +2,8 @@
 
 Redirect console output to keep reproduction commands on their original lines.
 Rerun the failing selector if its fixture-backed endpoint has already stopped.
+`base_url` and `headers` accept literals or zero-argument sync/async providers.
+For a fixture-backed endpoint, pass the fixture function, not a call.
 """
 
 lazy from typing import Any

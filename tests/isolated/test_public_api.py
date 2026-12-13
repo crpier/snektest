@@ -3,17 +3,19 @@
 from __future__ import annotations
 
 import ast
-from collections.abc import Generator
+import asyncio
+from collections.abc import AsyncGenerator, Generator
+from contextvars import Context
 from pathlib import Path
 from typing import cast
 
 import snektest
 from snektest import (
-    Scope,
+    FixtureError,
     assert_eq,
     assert_false,
-    assert_is,
     assert_isinstance,
+    assert_raises,
     assert_true,
     fixture,
     test,
@@ -74,14 +76,39 @@ def test_public_errors_share_conventional_hierarchy() -> None:
 
 
 @test(mark="fast")
-def test_fixture_handles_use_public_scope_representation() -> None:
-    """Static decorator values and runtime handles share the public enum."""
+def test_fixture_calls_require_an_active_registry() -> None:
+    """A decorated generator does not acquire a standalone lifetime."""
 
-    @fixture(scope=Scope.SESSION)
+    @fixture
     def scoped_value() -> Generator[int]:
         yield 1
 
-    assert_is(scoped_value().scope, Scope.SESSION)
+    with assert_raises(FixtureError):
+        _ = Context().run(scoped_value)
+
+
+@test(mark="fast")
+async def test_async_fixture_calls_require_an_active_registry() -> None:
+    """Calling and awaiting a fixture both require the owning lifetime."""
+
+    @fixture
+    async def scoped_value() -> AsyncGenerator[int]:
+        yield 1
+
+    with assert_raises(FixtureError):
+        _ = Context().run(scoped_value)
+
+    task = Context().run(asyncio.create_task, scoped_value())
+    with assert_raises(FixtureError):
+        _ = await task
+
+
+@test(mark="fast")
+def test_retired_fixture_and_parameter_types_are_not_public() -> None:
+    for name in ("Param", "Fixture", "AsyncFixture", "load_fixture"):
+        assert_false(hasattr(snektest, name))
+        assert_false(name in snektest.__all__)
+    assert_true("cases" in snektest.__all__)
 
 
 @test(mark="fast")

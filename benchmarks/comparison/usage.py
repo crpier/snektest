@@ -4,11 +4,18 @@ lazy import argparse
 lazy import json
 lazy import re
 lazy from collections import Counter
+lazy from dataclasses import dataclass, field
 lazy from datetime import datetime
 lazy from pathlib import Path
 lazy from typing import Any
 
-lazy from benchmarks.comparison.report_data import USAGE_KEYS, nonnegative, read_jobs
+lazy from benchmarks.comparison.guidance_manifest import fingerprint, validate_guidance
+lazy from benchmarks.comparison.report_data import (
+    GUIDANCE_REQUESTS,
+    USAGE_KEYS,
+    nonnegative,
+    read_jobs,
+)
 
 TOKEN_FIELDS = tuple(field for field in USAGE_KEYS.values() if field != "cost.total")
 FIELDS = (*TOKEN_FIELDS, "cost.total", "cost.totalFromProvider")
@@ -105,11 +112,11 @@ class SessionStats:
         )
         self.calls["tool_calls"] += tools
         values = usage_values(message)
-        for field in FIELDS:
-            if field in values:
-                self.totals[field] = self.totals.get(field, 0) + values[field]
+        for key in FIELDS:
+            if key in values:
+                self.totals[key] = self.totals.get(key, 0) + values[key]
             else:
-                self.missing[field] += 1
+                self.missing[key] += 1
         return stop == "stop" and not tools
 
     def summarize(self, elapsed: float | None, *, terminal: bool) -> dict[str, Any]:
@@ -133,13 +140,81 @@ class SessionStats:
         }
 
 
-def collect(path: Path) -> dict[str, Any]:
+@dataclass
+class GuidanceRequests:
+    work: Path
+    files: set[str]
+    sha256: str
+    local_cwd: bool = False
+    counts: Counter[str] = field(default_factory=Counter)
+
+    def classify_read(self, raw: str) -> str | None:
+        path = Path(raw)
+        if path.is_absolute():
+            if not path.is_relative_to(self.work):
+                return None
+            path = path.relative_to(self.work)
+        name = path.as_posix()
+        if name not in self.files:
+            return None
+        if name.startswith(".agents/skills/") and path.name == "SKILL.md":
+            return "skill_read"
+        if name.startswith("docs/examples/"):
+            return "examples_read"
+        if name == "GUIDE.md" or name.startswith("docs/") or "/references/" in name:
+            return "docs_read"
+        return None
+
+    def classify(self, block: dict[str, Any]) -> str | None:
+        args = block.get("arguments")
+        if not isinstance(args, dict):
+            return None
+        if block.get("name") == "read" and isinstance(raw := args.get("path"), str):
+            return self.classify_read(raw)
+        if (
+            self.local_cwd
+            and "snektest" in self.files
+            and block.get("name") == "bash"
+            and isinstance(cmd := args.get("command"), str)
+            and (
+                match := re.fullmatch(
+                    r"\./snektest[ \t]+(--agent-docs(?:[ \t]+[\w-]+)?|--examples|--example[ \t]+[\w-]+)",
+                    cmd.strip(),
+                )
+            )
+        ):
+            return "docs_cli" if match[1].startswith("--agent-docs") else "examples_cli"
+        return None
+
+    def observe(self, message: dict[str, Any]) -> None:
+        content = message.get("content")
+        if isinstance(content, list):
+            for block in content:
+                if (
+                    isinstance(block, dict)
+                    and block.get("type") == "toolCall"
+                    and (label := self.classify(block)) is not None
+                ):
+                    self.counts[label] += 1
+
+
+def collect(path: Path, guidance: GuidanceRequests | None = None) -> dict[str, Any]:
     stats = SessionStats()
     seen: set[tuple[str, ...]] = set()
     start = end = None
     has_user = terminal = False
     with path.open("rb") as stream:
-        for line in stream:
+        for index, line in enumerate(stream):
+            if index == 0 and guidance is not None:
+                try:
+                    header = json.loads(line)
+                except ValueError:
+                    header = None
+                guidance.local_cwd = (
+                    isinstance(header, dict)
+                    and header.get("type") == "session"
+                    and header.get("cwd") == str(guidance.work)
+                )
             if (parsed := message_record(line, stats.flags)) is None:
                 continue
             entry, message = parsed
@@ -153,13 +228,25 @@ def collect(path: Path) -> dict[str, Any]:
                 stats.calls["duplicate_assistant_entries"] += 1
             else:
                 terminal = stats.observe(message)
+                if guidance is not None and guidance.local_cwd:
+                    guidance.observe(message)
                 end = timestamp(entry.get("timestamp"))
     elapsed = (
         (end - start).total_seconds()
         if start is not None and end is not None and end >= start
         else None
     )
-    return stats.summarize(elapsed, terminal=terminal and has_user)
+    result = stats.summarize(elapsed, terminal=terminal and has_user)
+    if (
+        guidance is not None
+        and guidance.local_cwd
+        and set(result["flags"]) <= {"missing_usage", "elapsed_unavailable"}
+    ):
+        result["guidance_requests"] = {
+            "sha256": guidance.sha256,
+            "counts": {name: guidance.counts[name] for name in GUIDANCE_REQUESTS},
+        }
+    return result
 
 
 def identifier(value: object) -> str:
@@ -227,8 +314,22 @@ def main() -> int:
     if out.exists():
         parser.error("usage.json already exists; move it before collecting again")
     try:
-        paths = session_paths(args.session, {job.id for job in read_jobs(args.run)})
-        usage = {job: collect(path) for job, path in paths.items()}
+        run = args.run.resolve()
+        paths = session_paths(args.session, {job.id for job in read_jobs(run)})
+        guidance = validate_guidance(run)
+        usage = {
+            job: collect(
+                path,
+                GuidanceRequests(
+                    run / "work" / job,
+                    set(guidance["jobs"][job]["files"]),
+                    fingerprint(guidance),
+                )
+                if guidance is not None
+                else None,
+            )
+            for job, path in paths.items()
+        }
         payload = json.dumps(usage, indent=2, allow_nan=False) + "\n"
         with out.open("x", encoding="utf-8") as handle:
             handle.write(payload)

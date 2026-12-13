@@ -12,7 +12,6 @@ from typing import Any, cast
 from xml.etree import ElementTree
 
 from snektest import (
-    Param,
     __version__,
     assert_eq,
     assert_in,
@@ -21,7 +20,7 @@ from snektest import (
     assert_lt,
     assert_not_in,
     assert_true,
-    load_fixture,
+    cases,
     test,
 )
 from snektest.cli import run_tests_programmatic
@@ -47,7 +46,7 @@ class _RecordingReporter:
 @test(mark="medium")
 async def test_programmatic_runner_returns_reported_normalized_run() -> None:
     """Programmatic callers and reporting adapters receive one run object."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
     test_file = create_test_file(
         tmp_dir,
         dedent("""
@@ -75,7 +74,7 @@ async def test_programmatic_runner_returns_reported_normalized_run() -> None:
 @test(mark="slow")
 def test_json_run_declares_contract_identity_and_duration() -> None:
     """A successful run identifies both schema and framework versions."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
     test_file = create_test_file(
         tmp_dir,
         dedent("""
@@ -108,7 +107,7 @@ def test_json_run_declares_contract_identity_and_duration() -> None:
 @test(mark="slow")
 def test_json_test_entry_retains_execution_metadata() -> None:
     """Each test entry retains output, warnings, duration, and markers."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
     test_file = create_test_file(
         tmp_dir,
         dedent("""
@@ -189,7 +188,7 @@ def test_json_filter_error_uses_versioned_envelope() -> None:
 @test(mark="slow")
 def test_json_system_exit_preserves_requested_exit_code() -> None:
     """A test-raised process exit still produces one structured error document."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
     test_file = create_test_file(
         tmp_dir,
         dedent("""
@@ -218,18 +217,12 @@ def test_json_system_exit_preserves_requested_exit_code() -> None:
     assert_eq(document["error"]["type"], "SystemExit")
 
 
-@test(
-    [
-        Param(value=(), name="local"),
-        Param(value=("--workers", "1"), name="workers"),
-    ],
-    mark="slow",
-)
+@cases(mark="slow")
 def test_json_collection_error_retains_user_traceback(
     worker_args: tuple[str, ...],
 ) -> None:
     """Local and worker import failures retain their source diagnostics."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
     test_file = create_test_file(
         tmp_dir,
         dedent("""
@@ -280,18 +273,16 @@ def test_json_collection_error_retains_user_traceback(
     )
 
 
-@test(
-    [
-        Param(value="", name="captured"),
-        Param(value="-s", name="capture-disabled"),
-    ],
-    mark="slow",
-)
+test_json_collection_error_retains_user_traceback.case("local", ())
+test_json_collection_error_retains_user_traceback.case("workers", ("--workers", "1"))
+
+
+@cases(mark="slow")
 def test_json_stdout_remains_one_document_with_raw_user_output(
     capture_flag: str,
 ) -> None:
     """Python, descriptor, and child output cannot prefix the JSON document."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
     test_file = create_test_file(
         tmp_dir,
         dedent("""
@@ -358,16 +349,22 @@ def test_json_stdout_remains_one_document_with_raw_user_output(
         )
 
 
+test_json_stdout_remains_one_document_with_raw_user_output.case("captured", "")
+test_json_stdout_remains_one_document_with_raw_user_output.case(
+    "capture-disabled", "-s"
+)
+
+
 @test(mark="slow")
 def test_json_counts_each_function_teardown_failure() -> None:
     """The function teardown count uses failure records rather than test cases."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
     test_file = create_test_file(
         tmp_dir,
         dedent("""
             from collections.abc import Generator
 
-            from snektest import fixture, load_fixture, test
+            from snektest import fixture, test
 
             @fixture
             def first_resource() -> Generator[None]:
@@ -381,8 +378,8 @@ def test_json_counts_each_function_teardown_failure() -> None:
 
             @test()
             def test_uses_both() -> None:
-                load_fixture(first_resource())
-                load_fixture(second_resource())
+                first_resource()
+                second_resource()
         """),
         name="test_function_teardown_count",
     )
@@ -404,7 +401,7 @@ def test_json_counts_each_function_teardown_failure() -> None:
 @test(mark="slow")
 def test_json_expected_failure_retains_assertion_traceback() -> None:
     """Static expected failures retain the assertion that triggered XFAIL."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
     test_file = create_test_file(
         tmp_dir,
         dedent("""
@@ -436,13 +433,13 @@ def test_json_expected_failure_retains_assertion_traceback() -> None:
 @test(mark="slow")
 def test_console_counts_each_function_teardown_failure() -> None:
     """The human summary uses the same function teardown unit as JSON."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
     test_file = create_test_file(
         tmp_dir,
         dedent("""
             from collections.abc import Generator
 
-            from snektest import fixture, load_fixture, test
+            from snektest import fixture, test
 
             @fixture
             def first_resource() -> Generator[None]:
@@ -456,8 +453,8 @@ def test_console_counts_each_function_teardown_failure() -> None:
 
             @test()
             def test_uses_both() -> None:
-                load_fixture(first_resource())
-                load_fixture(second_resource())
+                first_resource()
+                second_resource()
         """),
         name="test_console_teardown_count",
     )
@@ -474,18 +471,12 @@ def test_console_counts_each_function_teardown_failure() -> None:
     assert_in("2 fixture teardown failed", completed.stdout)
 
 
-@test(
-    [
-        Param(value=(), name="local"),
-        Param(value=("--workers", "1"), name="workers"),
-    ],
-    mark="slow",
-)
+@cases(mark="slow")
 def test_json_retains_collection_output_and_warnings(
     worker_args: tuple[str, ...],
 ) -> None:
     """Collection diagnostics remain available in local and worker runs."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
     test_file = create_test_file(
         tmp_dir,
         dedent("""
@@ -525,16 +516,14 @@ def test_json_retains_collection_output_and_warnings(
     assert_in("UserWarning: import warning", document["collection_warnings"][0])
 
 
-@test(
-    [
-        Param(value=(), name="local"),
-        Param(value=("--workers", "2"), name="workers"),
-    ],
-    mark="slow",
-)
+test_json_retains_collection_output_and_warnings.case("local", ())
+test_json_retains_collection_output_and_warnings.case("workers", ("--workers", "1"))
+
+
+@cases(mark="slow")
 def test_junit_maps_every_test_status(worker_args: tuple[str, ...]) -> None:
     """JUnit classifies every outcome in local and process execution."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
     test_file = create_test_file(
         tmp_dir,
         dedent("""
@@ -612,10 +601,14 @@ def test_junit_maps_every_test_status(worker_args: tuple[str, ...]) -> None:
     assert_eq(error.attrib["type"], "RuntimeError")
 
 
+test_junit_maps_every_test_status.case("local", ())
+test_junit_maps_every_test_status.case("workers", ("--workers", "2"))
+
+
 @test(mark="slow")
 def test_json_junit_write_error_uses_configuration_envelope() -> None:
     """An unwritable JUnit path cannot replace JSON stdout with human text."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
     test_file = create_test_file(
         tmp_dir,
         dedent("""
@@ -653,14 +646,11 @@ def test_json_junit_write_error_uses_configuration_envelope() -> None:
     assert_in("Could not write JUnit output", document["error"]["message"])
 
 
-@test(
-    [Param(value=(), name="local"), Param(value=("--workers", "1"), name="worker")],
-    mark="slow",
-)
+@cases(mark="slow")
 def test_junit_keeps_nested_error_details_without_changing_test_counts(
     worker_args: tuple[str, ...],
 ) -> None:
-    directory = load_fixture(tmp_dir_fixture())
+    directory = tmp_dir_fixture()
     path = create_test_file(
         directory,
         dedent("""
@@ -728,16 +718,22 @@ def test_junit_keeps_nested_error_details_without_changing_test_counts(
     assert_lt(len(large), 17_000)
 
 
+test_junit_keeps_nested_error_details_without_changing_test_counts.case("local", ())
+test_junit_keeps_nested_error_details_without_changing_test_counts.case(
+    "worker", ("--workers", "1")
+)
+
+
 @test(mark="slow")
 def test_junit_represents_every_fixture_teardown_failure() -> None:
     """Each function, session, and run teardown failure gets an error case."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
     test_file = create_test_file(
         tmp_dir,
         dedent("""
             from collections.abc import Generator
 
-            from snektest import fixture, load_fixture, test
+            from snektest import fixture, test
 
             @fixture
             def first_resource() -> Generator[None]:
@@ -761,10 +757,10 @@ def test_junit_represents_every_fixture_teardown_failure() -> None:
 
             @test()
             def test_uses_resources() -> None:
-                load_fixture(first_resource())
-                load_fixture(second_resource())
-                load_fixture(session_resource())
-                load_fixture(run_resource())
+                first_resource()
+                second_resource()
+                session_resource()
+                run_resource()
         """),
         name="test_junit_teardown",
     )
@@ -812,7 +808,7 @@ def test_junit_represents_every_fixture_teardown_failure() -> None:
 @test(mark="slow")
 async def test_junit_sanitization_keeps_json_originals() -> None:
     """The XML adapter replaces forbidden characters without mutating run output."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
     test_file = await asyncio.to_thread(
         create_test_file,
         tmp_dir,
@@ -833,19 +829,12 @@ async def test_junit_sanitization_keeps_json_originals() -> None:
     assert_eq(output.text, "before\ufffdafter\n")
 
 
-@test(
-    [Param((), "local"), Param(("--workers", "1"), "worker")],
-    [
-        Param("FixtureError('broken formatter')", "error"),
-        Param("SystemExit(7)", "exit"),
-    ],
-    mark="slow",
-)
+@cases(mark="slow")
 async def test_warning_formatter_failure_keeps_json_complete(
     arguments: tuple[str, ...], formatter_error: str
 ) -> None:
     """Exit-time warning formatting cannot hide the document or later test."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
     test_file = await asyncio.to_thread(
         create_test_file,
         tmp_dir,
@@ -887,3 +876,17 @@ async def test_warning_formatter_failure_keeps_json_complete(
     assert_in("<str failed:", result["tests"][0]["warnings"][0])
     assert_eq(result["tests"][1]["captured_output"], "later body ran\n")
     assert_eq(result["stderr"], "")
+
+
+test_warning_formatter_failure_keeps_json_complete.case(
+    "local-error", (), "FixtureError('broken formatter')"
+)
+test_warning_formatter_failure_keeps_json_complete.case(
+    "local-exit", (), "SystemExit(7)"
+)
+test_warning_formatter_failure_keeps_json_complete.case(
+    "worker-error", ("--workers", "1"), "FixtureError('broken formatter')"
+)
+test_warning_formatter_failure_keeps_json_complete.case(
+    "worker-exit", ("--workers", "1"), "SystemExit(7)"
+)

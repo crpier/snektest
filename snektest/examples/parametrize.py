@@ -1,83 +1,69 @@
-"""Param(value=..., name=...) passes one named value per test argument.
+"""Register one named invocation per .case(...) call with @cases.
 
-Use a tuple value for related inputs and expected output; use separate lists
-for separate arguments and their Cartesian product (at most 10,000 cases).
-Names are explicit stable selector IDs, never inferred from value reprs.
-Param("sqlite") and Param(value="sqlite") both lack a name. For a pair, write
-Param(value=(1, 2), name="pair"), not Param(1, 2, name="pair").
-Positional construction with both required fields remains supported.
+Register rows below the declaration. Pass a unique ID, then the test's normal
+arguments. Register data, not fixture calls: arguments are evaluated at import.
+Use explicit loops for Cartesian products.
 
-Print the guide with `snektest --agent-docs` and this example with
-`snektest --example parametrize`.
+Save as test_parametrize.py. Find the loop's registration line with verbose
+collection, then copy and quote one exact selector:
+    snektest --collect-only -v test_parametrize.py::test_cartesian_product
+    snektest 'test_parametrize.py::test_cartesian_product[hello-world]'
 
-Select cases by their nonempty names; `test_cases[]` is an argument error,
-even with workers, collect-only, or `--allow-empty`.
+The rows share a Case: location, not a selector. Compare local run orders
+without touching failure history, and preview the reordered selection:
+    snektest --no-cache test_parametrize.py
+    snektest --no-cache --shuffle 42 test_parametrize.py
+    snektest --collect-only --shuffle 42 test_parametrize.py
 
-Save this example as test_parametrize.py, then try:
-    snektest 'test_parametrize.py::test_tuple_value[small]'
-    snektest 'test_parametrize.py::test_cartesian_product[hello, world]'
-    snektest test_parametrize.py -k 'uppercase or mixed' --collect-only
-    snektest test_parametrize.py -k 'fast and not uppercase' --workers 2
-
-`-k` / `--keyword` searches names, bracketed case IDs, markers, and project-relative
-file/directory components using case-insensitive substrings. Lowercase `not`,
-`and`, `or` and parentheses combine terms. Use `-k '"hello, world"'`
-to match this multi-axis case label as one literal phrase. It intersects with `--mark`; an empty
-final selection needs `--allow-empty`. Syntax errors precede imports, but matching
-still requires collection. Exact selectors remain the precise rerun interface.
+Try --reverse in place of --shuffle 42. See `snektest --agent-docs cases` for
+registration rules and `snektest --agent-docs cli` for order replay.
 """
 
 lazy from typing import Literal
 
-lazy from snektest import Param, assert_eq, assert_in, test
+lazy from snektest import cases
 
 
-@test(
-    [
-        Param(value="hello", name="lowercase"),
-        Param(value="WORLD", name="uppercase"),
-        Param(value="MiXeD", name="mixed"),
-    ],
-    mark="fast",
-)
+@cases(mark="fast")
 def test_string_length(value: str) -> None:
-    """Each Param creates one test case with a readable name."""
-    assert_eq(len(value), 5)
+    expected_length = 5
+    assert len(value) == expected_length  # noqa: S101 -- demonstrate a test statement
 
 
-@test(
-    [
-        Param(value=(2, 3, 5), name="small"),
-        Param(value=(100, 200, 300), name="large"),
-    ],
-    mark="fast",
-)
-def test_tuple_value(case: tuple[int, int, int]) -> None:
-    """One Param passes one tuple argument, not three separate arguments."""
-    left, right, expected = case
-    assert_eq(left + right, expected)
+test_string_length.case("lowercase", "hello")
+test_string_length.case("uppercase", "WORLD")
+test_string_length.case("mixed", "MiXeD")
 
 
-@test(
-    [Param(value="hello", name="hello"), Param(value="hi", name="hi")],
-    [Param(value=" world", name="world"), Param(value=" there", name="there")],
-    mark="fast",
-)
+@cases(mark="fast")
+def test_price(name: str, amount: int, *, expected: str, currency: str = "USD") -> None:
+    result = f"{name}: {amount} {currency}"
+    assert result == expected  # noqa: S101 -- demonstrate a test statement
+
+
+# The positional-only case ID does not conflict with the test's `name` keyword.
+test_price.case("small", name="notebook", amount=2, expected="notebook: 2 USD")
+test_price.case("large", "shelf", 200, expected="shelf: 200 EUR", currency="EUR")
+
+
+@cases(mark="fast")
 def test_cartesian_product(greeting: str, target: str) -> None:
-    """Multiple parameter lists are combined as a Cartesian product."""
-    combined = greeting + target
-    assert_eq(combined[: len(greeting)], greeting)
+    combined = f"{greeting} {target}"
+    assert combined.split() == [greeting, target]  # noqa: S101 -- demonstrate a test statement
 
 
-# Give the axis its literal-union type instead of widening values to str.
+for greeting in ("hello", "hi"):
+    for target in ("world", "there"):
+        test_cartesian_product.case(f"{greeting}-{target}", greeting, target)
+
+
 type Backend = Literal["sqlite", "mariadb"]
 
-BACKENDS: list[Param[Backend]] = [
-    Param(value="sqlite", name="sqlite"),
-    Param(value="mariadb", name="mariadb"),
-]
 
-
-@test(BACKENDS, mark="fast")
+@cases
 def test_literal_backend(backend: Backend) -> None:
-    assert_in(backend, ("sqlite", "mariadb"))
+    assert backend.islower()  # noqa: S101 -- demonstrate a test statement
+
+
+test_literal_backend.case("sqlite", "sqlite")
+test_literal_backend.case("mariadb", "mariadb")

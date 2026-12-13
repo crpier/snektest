@@ -7,7 +7,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from textwrap import dedent
 
-from snektest import Param, assert_eq, test
+from snektest import assert_eq, cases, test
 
 
 def _interrupt_setup(
@@ -29,7 +29,7 @@ def _interrupt_setup(
             import asyncio
             from collections.abc import AsyncGenerator, Generator
             from pathlib import Path
-            from snektest import fixture, load_fixture, test
+            from snektest import fixture, test
 
             @fixture(scope="run")
             def dependency() -> Generator[None]:
@@ -38,13 +38,13 @@ def _interrupt_setup(
 
             @fixture(scope="run")
             {"async " if setup == "async" else ""}def resource() -> {"AsyncGenerator" if setup == "async" else "Generator"}[None]:
-                _ = load_fixture(dependency())
+                _ = dependency()
                 {interruption}
                 yield None
 
             @test(mark="fast")
             {"async " if setup == "async" else ""}def test_interrupted() -> None:
-                _ = {"await " if setup == "async" else ""}load_fixture(resource())
+                _ = {"await " if setup == "async" else ""}resource()
 
             @test(mark="medium")
             def test_later() -> None:
@@ -95,16 +95,7 @@ def _interrupt_setup(
         )
 
 
-@test(
-    [
-        Param(("SystemExit(7)", "sync"), "sync-exit"),
-        Param(("SystemExit(7)", "async"), "async-exit"),
-        Param(("KeyboardInterrupt", "sync"), "sync-interrupt"),
-        Param(("KeyboardInterrupt", "async"), "async-interrupt"),
-    ],
-    [Param((), "local"), Param(("--workers", "1"), "worker")],
-    mark="slow",
-)
+@cases(mark="slow")
 async def test_run_setup_interruption_stops_after_cleanup(
     setup_case: tuple[str, str], arguments: tuple[str, ...]
 ) -> None:
@@ -113,6 +104,18 @@ async def test_run_setup_interruption_stops_after_cleanup(
     assert_eq(
         observed, (7 if setup_case[0] == "SystemExit(7)" else 2, "cleaned", False, "")
     )
+
+
+for _setup_case_id, _setup_case in (
+    ("sync-exit", ("SystemExit(7)", "sync")),
+    ("async-exit", ("SystemExit(7)", "async")),
+    ("sync-interrupt", ("KeyboardInterrupt", "sync")),
+    ("async-interrupt", ("KeyboardInterrupt", "async")),
+):
+    for _arguments_id, _arguments in (("local", ()), ("worker", ("--workers", "1"))):
+        test_run_setup_interruption_stops_after_cleanup.case(
+            f"{_setup_case_id}-{_arguments_id}", _setup_case, _arguments
+        )
 
 
 @test(mark="slow")

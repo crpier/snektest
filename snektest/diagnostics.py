@@ -7,11 +7,14 @@ lazy import traceback as traceback_module
 lazy from collections.abc import Generator
 lazy from contextlib import contextmanager
 lazy from contextvars import ContextVar
-lazy from dataclasses import dataclass, field
+lazy from dataclasses import dataclass, field, replace
+lazy from opcode import opmap
 lazy from pathlib import Path
 lazy from subprocess import CalledProcessError, TimeoutExpired
 lazy from types import TracebackType
+lazy from typing import cast
 
+lazy from snektest._exception_groups import group_children
 lazy from snektest.models import (
     AssertionDiagnostic,
     AssertionFailure,
@@ -48,6 +51,27 @@ _MAX_SUBPROCESS_STDERR = 512
 """Most bytes or characters copied from a standard subprocess exception."""
 
 _PACKAGE_PATH = Path(__file__).resolve().parent
+_MAX_FIXTURE_SETUP_STEPS = 12
+_MAX_FIXTURE_NAME = 64
+_RAISE_VARARGS = opmap["RAISE_VARARGS"]
+
+
+@dataclass(frozen=True, slots=True)
+class FixtureSetupStep:
+    """Setup provenance carried by framework traceback frames, not exceptions."""
+
+    name: str
+    scope: str
+
+    def label(self) -> str:
+        name = (
+            str.__getitem__(self.name, slice(_MAX_FIXTURE_NAME))
+            .replace("\r", r"\r")
+            .replace("\n", r"\n")
+        )
+        if str.__len__(self.name) > _MAX_FIXTURE_NAME:
+            name += "…"
+        return f"{name} ({self.scope})"
 
 
 def _bounded_text(text: str) -> str:
@@ -201,8 +225,59 @@ def _qualified_type_name(exception_type: type[BaseException]) -> str:
     return f"{exception_type.__module__}.{exception_type.__qualname__}"
 
 
-def _exception_notes(exception: BaseException) -> tuple[str, ...]:
+def _fixture_setup_note(traceback: TracebackType | None) -> str | None:
+    steps: list[FixtureSetupStep] = []
+    current = traceback
+    for _ in range(_MAX_TRACEBACK_FRAMES):
+        if current is None:
+            break
+        frame = current.tb_frame
+        module: object = frame.f_globals.get("__name__")
+        if type(module) is str and module == "snektest.fixtures":
+            step: object = frame.f_locals.get("_fixture_setup_step")
+            if isinstance(step, FixtureSetupStep):
+                steps.append(step)
+        elif (
+            type(module) is str
+            and module == "snektest.async_fixtures"
+            and frame.f_code.co_name == "wait_setup"
+        ):
+            origin: object = frame.f_locals.get("_fixture_setup_origin")
+            if isinstance(origin, TracebackType):
+                current = origin
+                continue
+        # An explicit raise prepends new frames to a reused exception's old
+        # traceback. Do not recover setup metadata from that previous raise.
+        # Bare `raise` preserves the active propagation and needs no barrier.
+        offset = current.tb_lasti
+        code = frame.f_code.co_code
+        if (
+            0 <= offset < len(code) - 1
+            and code[offset] == _RAISE_VARARGS
+            and code[offset + 1]
+        ):
+            break
+        current = current.tb_next
+    if not steps:
+        return None
+    if len(steps) > _MAX_FIXTURE_SETUP_STEPS:
+        labels = [step.label() for step in steps[: _MAX_FIXTURE_SETUP_STEPS - 1]]
+        labels.extend(("…", steps[-1].label()))
+    else:
+        labels = [step.label() for step in steps]
+    return f"Fixture setup: {' -> '.join(labels)}"
+
+
+def _exception_notes(
+    exception: BaseException, traceback: TracebackType | None
+) -> tuple[str, ...]:
     notes = tuple(_safe_string(note) for note in getattr(exception, "__notes__", ()))
+    if (
+        issubclass(type(exception), Exception)
+        and (setup_note := _fixture_setup_note(traceback)) is not None
+        and setup_note not in notes
+    ):
+        notes = (*notes, setup_note)
     if (
         type(exception) is not CalledProcessError
         and type(exception) is not TimeoutExpired
@@ -244,19 +319,35 @@ def _snapshot_exception(
         )
 
     seen.add(id(exception))
-    cause = exception.__cause__
-    context = exception.__context__
-    grouped = exception.exceptions if isinstance(exception, BaseExceptionGroup) else ()
+    # Read the stored links rather than a subclass's view of the exception graph.
+    cause = cast(
+        "BaseException | None", BaseException.__dict__["__cause__"].__get__(exception)
+    )
+    context = cast(
+        "BaseException | None", BaseException.__dict__["__context__"].__get__(exception)
+    )
+    suppress_context = cast(
+        "bool", BaseException.__dict__["__suppress_context__"].__get__(exception)
+    )
+    grouped = (
+        group_children(cast("BaseExceptionGroup[BaseException]", exception))
+        if issubclass(type(exception), BaseExceptionGroup)
+        else ()
+    )
 
     def snapshot_related(related: BaseException) -> ExceptionDiagnostic:
+        related_traceback = cast(
+            "TracebackType | None",
+            BaseException.__dict__["__traceback__"].__get__(related),
+        )
         return _snapshot_exception(
-            type(related), related, related.__traceback__, depth=depth + 1, seen=seen
+            type(related), related, related_traceback, depth=depth + 1, seen=seen
         )
 
     # The same exception may be both a group member and the suppressed context.
     # Give visible branches first access to the full snapshot, not just its stub.
     cause_snapshot = snapshot_related(cause) if cause is not None else None
-    context_is_visible = cause is None and not exception.__suppress_context__
+    context_is_visible = cause is None and not suppress_context
     context_snapshot = (
         snapshot_related(context)
         if context is not None and context_is_visible
@@ -274,15 +365,15 @@ def _snapshot_exception(
         qualified_type_name=_qualified_type_name(exception_type),
         type_name=exception_type.__name__,
         assertion=(
-            snapshot_assertion_failure(exception)
-            if isinstance(exception, AssertionFailure)
+            snapshot_assertion_failure(cast("AssertionFailure", exception))
+            if issubclass(type(exception), AssertionFailure)
             else None
         ),
         cause=cause_snapshot,
         context=context_snapshot,
         exceptions=member_snapshots,
-        notes=_exception_notes(exception),
-        suppress_context=exception.__suppress_context__,
+        notes=_exception_notes(exception, traceback),
+        suppress_context=suppress_context,
     )
 
 
@@ -305,6 +396,18 @@ def snapshot_exception(
         else:
             traceback_module.clear_frames(traceback)
     return diagnostic
+
+
+def append_diagnostic_notes(
+    diagnostic: ExceptionDiagnostic, notes: tuple[str, ...]
+) -> ExceptionDiagnostic:
+    """Add framework notes without mutating the exception or losing its PDB frame."""
+    updated = replace(diagnostic, notes=(*diagnostic.notes, *notes))
+    if (store := _live_diagnostic_store.get()) is not None and (
+        traceback := store.tracebacks.pop(id(diagnostic), None)
+    ) is not None:
+        store.tracebacks[id(updated)] = traceback
+    return updated
 
 
 @dataclass

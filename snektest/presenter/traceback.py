@@ -1,9 +1,19 @@
 lazy from rich.console import Console
-lazy from rich.markup import escape
 lazy from rich.syntax import Syntax
 lazy from rich.text import Text
 
 lazy from snektest.models import ExceptionDiagnostic
+
+
+def _render_source_line(console: Console, source: str) -> None:
+    if console.color_system is not None and not console.no_color:
+        # Use the lexer and theme without the width-dependent Syntax layout.
+        text = Syntax(source, "python", theme="ansi_dark").highlight(source)
+        text.remove_suffix("\n")  # The lexer adds a final newline.
+    else:
+        text = Text(source, tab_size=4)
+    text.pad_left(4)
+    console.print(text, soft_wrap=True)
 
 
 def _render_single_traceback(
@@ -13,7 +23,10 @@ def _render_single_traceback(
     show_exception_line: bool,
 ) -> None:
     if exception.frames:
-        console.print("[bold]Traceback[/bold] [dim](most recent call last):[/dim]")
+        console.print(
+            "[bold]Traceback[/bold] [dim](most recent call last):[/dim]",
+            soft_wrap=True,
+        )
 
     for frame in exception.frames:
         console.print(
@@ -26,20 +39,12 @@ def _render_single_traceback(
             soft_wrap=True,
         )
         if frame.source_line is not None:
-            console.print(
-                Syntax(
-                    frame.source_line,
-                    "python",
-                    theme="ansi_dark",
-                    line_numbers=False,
-                    padding=(0, 0, 0, 4),
-                    word_wrap=True,
-                )
-            )
+            _render_source_line(console, frame.source_line)
 
     if show_exception_line:
         console.print(
-            f"[red bold]{exception.type_name}[/red bold]: {escape(exception.message)}"
+            Text.assemble((exception.type_name, "red bold"), ": ", exception.message),
+            soft_wrap=True,
         )
         render_exception_notes(console, exception)
 
@@ -47,7 +52,14 @@ def _render_single_traceback(
 def render_exception_notes(console: Console, exception: ExceptionDiagnostic) -> None:
     """Print exception notes literally, including Hypothesis's shrunk example."""
     for note in exception.notes:
-        console.print(note, style="red", markup=False, highlight=False, soft_wrap=True)
+        console.print(
+            note,
+            style="red",
+            markup=False,
+            emoji=False,
+            highlight=False,
+            soft_wrap=True,
+        )
 
 
 def render_traceback(
@@ -57,18 +69,32 @@ def render_traceback(
     show_exception_line: bool = True,
 ) -> None:
     """Render immutable exception chains and groups with captured source."""
+    _render_traceback(console, exception, show_exception_line=show_exception_line)
+
+
+def _render_traceback(
+    console: Console,
+    exception: ExceptionDiagnostic,
+    *,
+    show_exception_line: bool = True,
+    member_path: str = "",
+) -> None:
     if exception.cause is not None:
-        render_traceback(console, exception.cause)
+        _render_traceback(console, exception.cause, member_path=member_path)
         console.print()
         console.print(
-            "[dim]The above exception was the direct cause of the following exception:[/dim]"
+            "The above exception was the direct cause of the following exception:",
+            style="dim",
+            soft_wrap=True,
         )
         console.print()
     elif exception.context is not None and not exception.suppress_context:
-        render_traceback(console, exception.context)
+        _render_traceback(console, exception.context, member_path=member_path)
         console.print()
         console.print(
-            "[dim]During handling of the above exception, another exception occurred:[/dim]"
+            "During handling of the above exception, another exception occurred:",
+            style="dim",
+            soft_wrap=True,
         )
         console.print()
 
@@ -78,9 +104,12 @@ def render_traceback(
         show_exception_line=show_exception_line,
     )
     for index, grouped_exception in enumerate(exception.exceptions, start=1):
+        path = f"{member_path}.{index}" if member_path else str(index)
         console.print()
-        console.rule(
-            f"Exception group member {index}",
-            style="dim red",
-        )
-        render_traceback(console, grouped_exception)
+        title = f"Exception group member {path}"
+        # A centered Rich rule reserves four columns outside its title.
+        if len(title) + 4 <= console.width:
+            console.rule(title, style="dim red")
+        else:
+            console.print(title, style="dim red", soft_wrap=True)
+        _render_traceback(console, grouped_exception, member_path=path)

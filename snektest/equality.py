@@ -1,38 +1,60 @@
-"""Bounded, failure-only explanations for the public equality assertion.
+"""Bounded, failure-only explanations for equality helpers and test statements.
 
 Only exact builtins are inspected: diagnostics never invoke user repr, equality,
-iteration, or indexing hooks. The assertion itself still owns the original !=.
+iteration, or indexing hooks. Callers own the original comparison.
 """
 
-lazy from dataclasses import dataclass
-lazy from difflib import unified_diff
+lazy import re
+lazy from dataclasses import dataclass, field
 lazy from itertools import islice
 lazy from typing import cast
 
+lazy from snektest._set_diff import set_details
+lazy from snektest._text_diff import MAX_STRING_SCAN, multiline_diff, string_details
+
 _MAX_TEXT = 8_000
-_MAX_STRING_SCAN = 100_000
 _MAX_ITEMS = 50
-_MAX_DEPTH = 5
+_MAX_DEPTH = 8
 _MAX_NODES = 1_000
+_MAX_PREVIEW_DEPTH = 5
 _MAX_PREVIEW_NODES = 100
 _MAX_PREVIEW_ITEMS = 6
 _MAX_PREVIEW_TEXT = 160
 _MAX_INT_BITS = 2_048
 _MAX_KEY_TEXT = 256
-_MAX_DIFF_LINES = 80
-_MAX_INPUT_LINES = 200
-_STRING_CONTEXT = 40
+_BYTE_CONTEXT = 40
+_MAX_NOTICES = 6
 _SCALARS = (str, bytes, int, float, bool, type(None))
+# The separators recognized by str.splitlines(), including bare CR.
+_LINE_BREAK = re.compile(r"[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]")
 
 
-class _InspectionStoppedError(Exception):
-    """An explanation cannot safely inspect the rest of a comparison."""
+class _PrefixLimitError(Exception):
+    """A text prefix comparison did not reach a proven mismatch or equality."""
+
+
+@dataclass
+class _PreviewBudget:
+    nodes: int = _MAX_PREVIEW_NODES
 
 
 @dataclass
 class _Budget:
     nodes: int = _MAX_NODES
-    preview_nodes: int = _MAX_PREVIEW_NODES
+    preview: _PreviewBudget = field(default_factory=_PreviewBudget)
+    prefix_units: int = field(default_factory=lambda: 4 * MAX_STRING_SCAN)
+    multiline_units: int = field(default_factory=lambda: 2 * MAX_STRING_SCAN)
+    multiline_calls: int = 4
+    has_multiline_detail: bool = False
+    compare_fields: bool = False
+
+
+@dataclass
+class _Details:
+    # Notices alone don't establish a difference. Prioritize proven facts when
+    # both kinds of information would not fit in the final message.
+    facts: list[str] = field(default_factory=list)
+    notices: list[str] = field(default_factory=list)
 
 
 def _clip(text: str, limit: int = _MAX_TEXT) -> str:
@@ -44,8 +66,20 @@ def _is_scalar(value: object) -> bool:
     return any(type(value) is kind for kind in _SCALARS)
 
 
-def _is_container(value: object) -> bool:
-    return type(value) is list or type(value) is tuple or type(value) is dict
+def _is_set(value: object) -> bool:
+    return type(value) is set or type(value) is frozenset
+
+
+def _container_heading(value: object) -> str | None:
+    if type(value) is dict:
+        return "Dictionaries differ"
+    if type(value) is list:
+        return "Lists differ"
+    if type(value) is tuple:
+        return "Tuples differ"
+    if _is_set(value):
+        return "Sets differ"
+    return None
 
 
 def _opaque(value: object) -> str:
@@ -56,10 +90,13 @@ def _opaque(value: object) -> str:
 
 
 def _preview(  # noqa: C901, PLR0911
-    value: object, budget: _Budget, depth: int = 0, seen: frozenset[int] = frozenset()
+    value: object,
+    budget: _PreviewBudget,
+    depth: int = 0,
+    seen: frozenset[int] = frozenset(),
 ) -> str:
-    budget.preview_nodes -= 1
-    if budget.preview_nodes < 0 or depth >= _MAX_DEPTH:
+    budget.nodes -= 1
+    if budget.nodes < 0 or depth >= _MAX_PREVIEW_DEPTH:
         return "..."
     if type(value) is str or type(value) is bytes:
         text = value
@@ -95,35 +132,44 @@ def _preview(  # noqa: C901, PLR0911
     return _opaque(value)
 
 
-def _prefix_index[T: (str, bytes)](actual: T, expected: T) -> int | None:
-    limit = min(len(actual), len(expected), _MAX_STRING_SCAN)
+def _value_preview(value: object, budget: _PreviewBudget | None = None) -> str:
+    # Preserve bounded scalar leaves even if a different branch needed a preview.
+    if budget is None or _is_scalar(value):
+        budget = _PreviewBudget()
+    return _clip(_preview(value, budget), 640)
+
+
+def _prefix_index[T: (str, bytes)](
+    actual: T, expected: T, path: str, budget: _Budget
+) -> int | None:
+    shorter = min(len(actual), len(expected))
+    # The node budget already bounds short comparisons. A few very long
+    # siblings should not exhaust the scan for a later small scalar.
+    shared_scan = shorter > _MAX_PREVIEW_TEXT
+    limit = (
+        min(shorter, MAX_STRING_SCAN, budget.prefix_units) if shared_scan else shorter
+    )
     index = 0
     while index < limit and actual[index] == expected[index]:
         index += 1
+    if shared_scan:
+        budget.prefix_units -= index + (index < limit)
     if index < limit:
         return index
-    if min(len(actual), len(expected)) > _MAX_STRING_SCAN:
+    if shorter > limit:
         unit = "characters" if type(actual) is str else "bytes"
-        msg = f"Comparison truncated after {_MAX_STRING_SCAN} {unit}."
-        raise _InspectionStoppedError(msg)
+        location = "" if path == "$" else f" at {path}"
+        suffix = " (shared text scan limit reached)" if limit < MAX_STRING_SCAN else ""
+        msg = f"Comparison truncated{location} after {limit} {unit}{suffix}."
+        raise _PrefixLimitError(msg)
     return None if len(actual) == len(expected) else index
-
-
-def _string_details(actual: str, expected: str, index: int) -> str:
-    start = max(index - _STRING_CONTEXT, 0)
-    end = index + _STRING_CONTEXT + 1
-    return (
-        f"First difference at character {index} (0-based):\n"
-        f"  actual[{start}:{end}]: {actual[start:end]!r}\n"
-        f"  expected[{start}:{end}]: {expected[start:end]!r}"
-    )
 
 
 def _byte_details(actual: bytes, expected: bytes, index: int) -> str:
     left = f"0x{actual[index]:02x}" if index < len(actual) else "<end>"
     right = f"0x{expected[index]:02x}" if index < len(expected) else "<end>"
-    start = max(index - _STRING_CONTEXT, 0)
-    end = index + _STRING_CONTEXT + 1
+    start = max(index - _BYTE_CONTEXT, 0)
+    end = index + _BYTE_CONTEXT + 1
     return (
         f"First difference at byte offset {index} (0-based): {left} != {right}\n"
         f"  actual[{start}:{end}]: {actual[start:end]!r}\n"
@@ -131,50 +177,62 @@ def _byte_details(actual: bytes, expected: bytes, index: int) -> str:
     )
 
 
-def _multiline_details(actual: str, expected: str, index: int) -> str:
-    actual_lines = [
-        line[:_MAX_KEY_TEXT]
-        for line in actual[:_MAX_STRING_SCAN].splitlines()[:_MAX_INPUT_LINES]
-    ]
-    expected_lines = [
-        line[:_MAX_KEY_TEXT]
-        for line in expected[:_MAX_STRING_SCAN].splitlines()[:_MAX_INPUT_LINES]
-    ]
-    lines = list(
-        islice(
-            unified_diff(
-                expected_lines,
-                actual_lines,
-                fromfile="expected",
-                tofile="actual",
-                n=2,
-                lineterm="",
-            ),
-            _MAX_DIFF_LINES + 1,
+def _string_comparison(
+    actual: str, expected: str, index: int, path: str, budget: _Budget
+) -> list[str]:
+    # Charge for bounded input scanning as well as diff invocations (even many
+    # short lines can be expensive). Fall back to the proven character offset.
+    units = min(len(actual), MAX_STRING_SCAN) + min(len(expected), MAX_STRING_SCAN)
+    scanned = units <= budget.multiline_units
+    multiline = False
+    diff = None
+    if scanned:
+        budget.multiline_units -= units
+        multiline = (
+            _LINE_BREAK.search(actual, 0, MAX_STRING_SCAN) is not None
+            or _LINE_BREAK.search(expected, 0, MAX_STRING_SCAN) is not None
         )
-    )
-    truncated = (
-        len(lines) > _MAX_DIFF_LINES
-        or len(actual) > _MAX_STRING_SCAN
-        or len(expected) > _MAX_STRING_SCAN
-        or actual.count("\n", 0, _MAX_STRING_SCAN) >= _MAX_INPUT_LINES
-        or expected.count("\n", 0, _MAX_STRING_SCAN) >= _MAX_INPUT_LINES
-        or any(
-            len(line) > _MAX_KEY_TEXT
-            for line in actual[:_MAX_STRING_SCAN].splitlines()[:_MAX_INPUT_LINES]
+        if multiline and budget.multiline_calls:
+            budget.multiline_calls -= 1
+            diff = multiline_diff(actual, expected, index)
+            budget.has_multiline_detail |= diff is not None
+    if multiline or not scanned or max(len(actual), len(expected)) > _MAX_PREVIEW_TEXT:
+        heading = f"At {path}:"
+        if path == "$":
+            heading = (
+                "Multiline strings differ"
+                if multiline
+                else f"Strings differ (actual length {len(actual)}, expected length {len(expected)})"
+            )
+        return [
+            heading,
+            string_details(actual, expected, index) if diff is None else diff,
+        ]
+    if path == "$":
+        return []
+    return [f"At {path}: {actual!r} != {expected!r}"]
+
+
+def _text_details[T: (str, bytes)](
+    actual: T, expected: T, path: str, budget: _Budget
+) -> _Details:
+    try:
+        index = _prefix_index(actual, expected, path, budget)
+    except _PrefixLimitError as stopped:
+        return _Details(notices=[str(stopped)])
+    if index is None:
+        return _Details()
+    if type(actual) is bytes and type(expected) is bytes:
+        heading = (
+            f"Bytes differ (actual length {len(actual)}, expected length {len(expected)})"
+            if path == "$"
+            else f"At {path}:"
         )
-        or any(
-            len(line) > _MAX_KEY_TEXT
-            for line in expected[:_MAX_STRING_SCAN].splitlines()[:_MAX_INPUT_LINES]
+        return _Details([heading, _byte_details(actual, expected, index)])
+    return _Details(
+        _string_comparison(
+            cast("str", actual), cast("str", expected), index, path, budget
         )
-    )
-    result = (
-        "\n".join(lines[:_MAX_DIFF_LINES])
-        if lines
-        else _string_details(actual, expected, index)
-    )
-    return result + (
-        "\nComparison truncated: multiline diff limits reached." if truncated else ""
     )
 
 
@@ -194,44 +252,49 @@ def _dict_details(
     path: str,
     depth: int,
     budget: _Budget,
-) -> list[str]:
+) -> _Details:
     # Inspect all keys before any lookup: a colliding custom key could invoke
     # equality even when the requested key itself is a safe builtin.
     if max(len(actual), len(expected)) > _MAX_ITEMS:
-        msg = f"Comparison truncated at {path}: dictionary exceeds 50 items."
-        raise _InspectionStoppedError(msg)
+        return _Details(
+            notices=[f"Comparison truncated at {path}: dictionary exceeds 50 items."]
+        )
     if not all(_key_is_safe(key) for key in actual) or not all(
         _key_is_safe(key) for key in expected
     ):
-        msg = f"Details unavailable at {path}: custom or oversized dictionary keys are not inspected."
-        raise _InspectionStoppedError(msg)
+        return _Details(
+            notices=[
+                f"Details unavailable at {path}: custom or oversized dictionary keys are not inspected."
+            ]
+        )
     missing = [key for key in expected if key not in actual]
     extra = [key for key in actual if key not in expected]
     differing: list[object] = []
-    children: list[str] = []
+    children = _Details()
     for key, expected_value in expected.items():
         if key in actual:
+            key_text = _clip(_value_preview(key), 128)
             nested = _details(
-                actual[key],
-                expected_value,
-                f"{path}[{_preview(key, budget)}]",
-                depth + 1,
-                budget,
+                actual[key], expected_value, f"{path}[{key_text}]", depth + 1, budget
             )
-            if nested:
+            if nested.facts:
                 differing.append(key)
-                children.extend(nested)
+                children.facts.extend(nested.facts)
+            children.notices.extend(nested.notices)
+            if budget.nodes < 0:
+                break
     lines: list[str] = []
     location = "" if path == "$" else f" at {path}"
-    if missing:
-        lines.append(
-            f"Missing keys (expected only){location}: {_preview(missing, budget)}"
-        )
-    if extra:
-        lines.append(f"Extra keys (actual only){location}: {_preview(extra, budget)}")
-    if differing:
-        lines.append(f"Differing keys{location}: {_preview(differing, budget)}")
-    return lines + children
+    for label, keys in (
+        ("Missing keys (expected only)", missing),
+        ("Extra keys (actual only)", extra),
+    ):
+        if keys:
+            lines.append(f"{label}{location}: {_value_preview(keys)}")
+    # Child facts already give the path when only one nested key differs.
+    if differing and (path == "$" or len(differing) > 1):
+        lines.append(f"Differing keys{location}: {_value_preview(differing)}")
+    return _Details(lines + children.facts, children.notices)
 
 
 def _sequence_details(
@@ -240,33 +303,81 @@ def _sequence_details(
     path: str,
     depth: int,
     budget: _Budget,
-) -> list[str]:
+) -> _Details:
     for index, (left, right) in enumerate(
         islice(zip(actual, expected, strict=False), _MAX_ITEMS)
     ):
         nested = _details(left, right, f"{path}[{index}]", depth + 1, budget)
-        if nested:
-            return [f"First differing index at {path}: {index}", *nested]
-    if min(len(actual), len(expected)) > _MAX_ITEMS:
-        msg = f"Comparison truncated at {path}: sequence scan exceeds 50 items."
-        raise _InspectionStoppedError(msg)
+        if nested.facts:
+            nested.facts.insert(0, f"First differing index at {path}: {index}")
+        if nested.facts or nested.notices:
+            return nested
+    index = min(len(actual), len(expected))
+    if index > _MAX_ITEMS:
+        return _Details(
+            notices=[f"Comparison truncated at {path}: sequence scan exceeds 50 items."]
+        )
     if len(actual) != len(expected):
-        index = min(len(actual), len(expected))
-        return [
-            f"First differing index at {path}: {index} (length mismatch: actual {len(actual)}, expected {len(expected)})"
+        longer = expected if len(actual) < len(expected) else actual
+        side = (
+            "Missing item (expected only)"
+            if longer is expected
+            else "Extra item (actual only)"
+        )
+        return _Details(
+            [
+                f"First differing index at {path}: {index} (length mismatch: actual {len(actual)}, expected {len(expected)})",
+                f"{side} at {path}[{index}]: {_value_preview(longer[index], budget.preview)}",
+            ]
+        )
+    return _Details()
+
+
+def _leaf_details(
+    actual: object, expected: object, path: str, budget: _Budget
+) -> _Details:
+    suffix = ""
+    actual_scalar, expected_scalar = _is_scalar(actual), _is_scalar(expected)
+    actual_known = actual_scalar or _container_heading(actual) is not None
+    expected_known = expected_scalar or _container_heading(expected) is not None
+    if actual_scalar and expected_scalar:
+        if (type(actual) is int and actual.bit_length() > _MAX_INT_BITS) or (
+            type(expected) is int and expected.bit_length() > _MAX_INT_BITS
+        ):
+            return _Details(
+                notices=[f"Details unavailable at {path}: oversized integer."]
+            )
+        if actual == expected:
+            return _Details()
+    elif actual_known and expected_known and type(actual) is not type(expected):
+        suffix = " (types differ)"
+    else:
+        if (
+            not actual_known
+            and not expected_known
+            and _opaque(actual) == _opaque(expected)
+        ):
+            budget.compare_fields = True
+        return _Details(
+            notices=[f"Details unavailable at {path}: custom values are not inspected."]
+        )
+    return _Details(
+        [
+            f"At {path}: {_value_preview(actual, budget.preview)} != {_value_preview(expected, budget.preview)}{suffix}"
         ]
-    return []
+    )
 
 
-def _details(  # noqa: C901, PLR0911, PLR0912
+def _details(  # noqa: PLR0911
     actual: object, expected: object, path: str, depth: int, budget: _Budget
-) -> list[str]:
+) -> _Details:
     budget.nodes -= 1
-    if budget.nodes < 0 or depth >= _MAX_DEPTH:
-        msg = f"Comparison truncated at {path}: node or depth limit reached."
-        raise _InspectionStoppedError(msg)
+    if budget.nodes < 0 or depth > _MAX_DEPTH:
+        return _Details(
+            notices=[f"Comparison truncated at {path}: node or depth limit reached."]
+        )
     if actual is expected:
-        return []
+        return _Details()
     if type(actual) is dict and type(expected) is dict:
         return _dict_details(
             cast("dict[object, object]", actual),
@@ -285,75 +396,90 @@ def _details(  # noqa: C901, PLR0911, PLR0912
             depth,
             budget,
         )
+    if _is_set(actual) and _is_set(expected):
+        facts = set_details(actual, expected, path)
+        if facts is None:
+            return _Details(
+                notices=[
+                    f"Comparison truncated at {path}: set size or member inspection limits reached."
+                ]
+            )
+        return _Details(facts)
     if type(actual) is str and type(expected) is str:
-        index = _prefix_index(actual, expected)
-        if index is None:
-            return []
-        if max(len(actual), len(expected)) > _MAX_PREVIEW_TEXT:
-            return [f"At {path}:", _string_details(actual, expected, index)]
-    elif type(actual) is bytes and type(expected) is bytes:
-        index = _prefix_index(actual, expected)
-        return (
-            []
-            if index is None
-            else [f"At {path}:", _byte_details(actual, expected, index)]
-        )
-    elif _is_scalar(actual) and _is_scalar(expected):
-        if type(actual) is int and actual.bit_length() > _MAX_INT_BITS:
-            msg = f"Details unavailable at {path}: oversized integer."
-            raise _InspectionStoppedError(msg)
-        if type(expected) is int and expected.bit_length() > _MAX_INT_BITS:
-            msg = f"Details unavailable at {path}: oversized integer."
-            raise _InspectionStoppedError(msg)
-        if actual == expected:
-            return []
-    elif (
-        (_is_scalar(actual) or _is_container(actual))
-        and (_is_scalar(expected) or _is_container(expected))
-        and type(actual) is not type(expected)
-    ):
-        return [
-            f"At {path}: {_preview(actual, budget)} != {_preview(expected, budget)} (types differ)"
-        ]
-    else:
-        msg = f"Details unavailable at {path}: custom values are not inspected."
-        raise _InspectionStoppedError(msg)
-    return [f"At {path}: {_preview(actual, budget)} != {_preview(expected, budget)}"]
+        return _text_details(actual, expected, path, budget)
+    if type(actual) is bytes and type(expected) is bytes:
+        return _text_details(actual, expected, path, budget)
+    return _leaf_details(actual, expected, path, budget)
 
 
 def _describe_inequality(actual: object, expected: object) -> str:
     """Explain an already-established mismatch without invoking user hooks."""
     budget = _Budget()
-    summary = f"{_clip(_preview(actual, budget), 640)} != {_clip(_preview(expected, budget), 640)}"
+    heading = _container_heading(actual)
+    other_heading = _container_heading(expected)
+    same_text_type = (type(actual) is str and type(expected) is str) or (
+        type(actual) is bytes and type(expected) is bytes
+    )
+    details = _Details()
+    if heading is not None or other_heading is not None or same_text_type:
+        details = _details(actual, expected, "$", 0, budget)
+    if same_text_type and details.facts:
+        return _clip("\n".join(details.facts))
+
+    if heading is not None and budget.has_multiline_detail:
+        summary = heading
+    else:
+        left = _value_preview(actual)
+        right = _value_preview(expected)
+        summary = f"{left} != {right}"
+        if left == right:
+            if heading is not None and heading == other_heading:
+                summary = heading
+            elif (
+                heading is None and not _is_scalar(actual) and not _is_scalar(expected)
+            ):
+                budget.compare_fields = True
+    notices = details.notices[:_MAX_NOTICES]
+    if len(details.notices) > _MAX_NOTICES:
+        notices.append("Additional comparison details truncated.")
+    if budget.compare_fields and not details.facts:
+        notices.append("Compare the relevant fields directly for more detail.")
+    return _clip("\n".join([summary, *details.facts, *notices]))
+
+
+def describe_statement(
+    expression: str,
+    operator: str,
+    left: object,
+    right: object,
+    *context: object,
+    clause: str | None = None,
+) -> str:
+    """Explain a false assertion without retaining or re-evaluating its operands."""
+    headline = f"assert {expression}" if clause is None else f"Failed clause: {clause}"
+    lines: list[str] = []
     try:
-        if type(actual) is bytes and type(expected) is bytes:
-            index = _prefix_index(actual, expected)
-            if index is not None:
-                return (
-                    f"Bytes differ (actual length {len(actual)}, expected length {len(expected)})\n"
-                    + _byte_details(actual, expected, index)
+        if context:
+            value = context[0]
+            lines.append(
+                _clip(
+                    value if type(value) is str else _preview(value, _PreviewBudget()),
+                    1000,
                 )
-        if type(actual) is str and type(expected) is str:
-            index = _prefix_index(actual, expected)
-            if index is not None:
-                if (
-                    "\n" in actual[:_MAX_STRING_SCAN]
-                    or "\n" in expected[:_MAX_STRING_SCAN]
-                ):
-                    return _clip(
-                        "Multiline strings differ\n"
-                        + _multiline_details(actual, expected, index)
-                    )
-                if max(len(actual), len(expected)) > _MAX_PREVIEW_TEXT:
-                    return (
-                        f"Strings differ (actual length {len(actual)}, expected length {len(expected)})\n"
-                        + _string_details(actual, expected, index)
-                    )
-        if type(actual) is dict or type(actual) is list or type(actual) is tuple:
-            summary += "\n" + "\n".join(_details(actual, expected, "$", 0, budget))
-    except _InspectionStoppedError as stopped:
-        summary += "\n" + str(stopped)
-    return _clip(summary)
+            )
+        lines.append(headline)
+        if operator == "==":
+            lines.append(describe_inequality(left, right))
+        elif operator:
+            budget = _PreviewBudget()
+            lines.append(
+                f"Comparison failed: {_clip(_preview(left, budget), 2000)} {operator} {_clip(_preview(right, budget), 2000)}"
+            )
+        if clause is not None:
+            lines.append(f"In assertion: assert {expression}")
+    except Exception:
+        return f"{headline} (diagnostics unavailable)"
+    return _clip("\n".join(lines))
 
 
 def describe_inequality(actual: object, expected: object) -> str:

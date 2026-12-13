@@ -93,10 +93,44 @@ typing and behavior, not type safety of adapter internals.
 uv run --locked python -m benchmarks.interface_design.prepare "$lab/work" "$lab/extras"
 ```
 
-Give each entry in `$lab/work/jobs.json` to a **fresh** coding agent using
-its specified model, medium thinking. Do not send the results, other
-solutions, witnesses or mutations. Use the same tool access for all. The
-agent writes only `test_solution.py`, runs `./check` and may revise once.
+New author staging defaults to **candidate-skill-v1**. Each workspace gets
+one `.agents/skills/<candidate>/SKILL.md`. Its description lets a compatible
+harness discover it; the author chooses whether to load its body. The job prompt
+permits read-only use of local guidance, including hidden project skills, but
+neither names a skill nor injects its body. `AGENTS.md` recommends the assigned
+skill by candidate name and points to `GUIDE.md` for exact syntax, worked
+examples and any study-specific advice, including advice-only treatments.
+Maintenance starts with `./start`, which prints `TICKET.md`, before consulting
+the assigned skill. Edit permissions and check budgets are unchanged.
+Use the staged framework or prototype, not the current Snektest API.
+
+This applies to `prepare` (including `--hybrid`), `guides stage`,
+`async_study stage`, `fresh_study stage`, `contract_study stage`, `maintain`,
+and the [assertions staging driver](assertions/stage.py.txt). Add
+`--historical` to any of these commands to stage the original author prompts
+and workspace contents without a skill or pointer. Use that option when
+recreating the original guide ablations: a skill changes which guidance
+receives attention, even though no arm receives another arm's example,
+helper, or treatment. Treat skill-enabled runs as a new protocol, not a
+replication of the archived author evidence. Frozen replays and controls
+still use their original workspaces.
+
+Keep `guidance.json` from the run directory with the evidence. It records
+protocol, candidate, and SHA-256 digests of the exact staged guidance and
+effective author prompt for each job. It is separate from `jobs.json` and the
+frozen attempt and result formats; it records what was offered, not what the
+harness discovered or the author loaded. To add a prototype, register its
+skill advice in [`_author_guidance.py`](_author_guidance.py) and invoke the adapter after its
+local guide and examples have been staged. Refer only to that candidate's
+material and keep the original author prompt available for historical runs.
+
+Start a fresh, isolated coding session per entry in `$lab/work/jobs.json`,
+rooted at that job's workspace, using its specified model and medium thinking.
+Use the same tool access and project-skill discovery settings for all jobs.
+Keep parent project instructions, unrelated skills, prior conversations,
+results, other solutions, witnesses and mutations out of the session. Pass
+only the job prompt; do not activate the skill on the author's behalf. In the
+pilot the agent writes only `test_solution.py`, runs `./check` and may revise once.
 The script uses GNU timeout (15 s per command), strict ty and the assigned
 runner. Each invocation with source records a snapshot and two exit codes.
 Keep first failures, do not fix submissions or silently reroll failed jobs.

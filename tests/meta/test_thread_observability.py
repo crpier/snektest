@@ -3,20 +3,14 @@
 import asyncio
 from textwrap import dedent
 
-from snektest import Param, assert_eq, assert_in, assert_true, load_fixture, test
+from snektest import assert_eq, assert_in, assert_true, cases, test
 from testutils.fixtures import tmp_dir_fixture
 from testutils.helpers import create_test_file, run_test_subprocess
 
 
-@test(
-    [
-        Param(value=(), name="local"),
-        Param(value=("--workers", "1"), name="worker"),
-    ],
-    mark="slow",
-)
+@cases(mark="slow")
 def test_joined_thread_exception_is_an_error(arguments: tuple[str, ...]) -> None:
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
     test_file = create_test_file(
         tmp_dir,
         dedent("""
@@ -55,9 +49,13 @@ def test_joined_thread_exception_is_an_error(arguments: tuple[str, ...]) -> None
     assert_eq(background["exception"]["traceback"][-1]["function"], "break_in_thread")
 
 
+test_joined_thread_exception_is_an_error.case("local", ())
+test_joined_thread_exception_is_an_error.case("worker", ("--workers", "1"))
+
+
 @test(mark="slow")
 def test_unraisable_exception_is_an_error() -> None:
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
     test_file = create_test_file(
         tmp_dir,
         dedent("""
@@ -95,7 +93,7 @@ def test_unraisable_exception_is_an_error() -> None:
 
 @test(mark="slow")
 def test_live_non_daemon_thread_fails_test_without_hanging_runner() -> None:
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
     test_file = create_test_file(
         tmp_dir,
         dedent("""
@@ -127,7 +125,7 @@ def test_live_non_daemon_thread_fails_test_without_hanging_runner() -> None:
 
 @test(mark="slow")
 def test_supported_thread_lifecycles_do_not_fail() -> None:
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
     test_file = create_test_file(
         tmp_dir,
         dedent("""
@@ -136,7 +134,7 @@ def test_supported_thread_lifecycles_do_not_fail() -> None:
             import threading
             import time
 
-            from snektest import assert_eq, fixture, load_fixture, test
+            from snektest import assert_eq, fixture, test
 
 
             @fixture
@@ -146,7 +144,7 @@ def test_supported_thread_lifecycles_do_not_fail() -> None:
 
             @test(mark="medium")
             async def test_to_thread_context() -> None:
-                loaded = await asyncio.to_thread(lambda: load_fixture(value()))
+                loaded = await asyncio.to_thread(value)
                 assert_eq(loaded, 42)
 
 
@@ -176,14 +174,14 @@ def test_supported_thread_lifecycles_do_not_fail() -> None:
 
 @test(mark="slow")
 def test_raw_thread_fixture_error_is_visible() -> None:
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
     test_file = create_test_file(
         tmp_dir,
         dedent("""
             from collections.abc import Generator
             import threading
 
-            from snektest import fixture, load_fixture, test
+            from snektest import fixture, test
 
 
             @fixture
@@ -195,7 +193,7 @@ def test_raw_thread_fixture_error_is_visible() -> None:
             def test_raw_thread_context() -> None:
                 worker = threading.Thread(
                     name="raw-fixture-worker",
-                    target=lambda: load_fixture(value()),
+                    target=value,
                 )
                 worker.start()
                 worker.join()
@@ -213,7 +211,7 @@ def test_raw_thread_fixture_error_is_visible() -> None:
 
 @test(mark="slow")
 def test_late_failure_from_prior_leak_is_not_misattributed() -> None:
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
     test_file = create_test_file(
         tmp_dir,
         dedent("""
@@ -256,7 +254,7 @@ def test_late_failure_from_prior_leak_is_not_misattributed() -> None:
 
 @test(mark="slow")
 def test_body_failure_keeps_structured_background_failure() -> None:
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
     test_file = create_test_file(
         tmp_dir,
         dedent("""
@@ -295,16 +293,12 @@ def test_body_failure_keeps_structured_background_failure() -> None:
     assert_true("secondary boom" in background["exception"]["message"])
 
 
-@test(
-    [Param("thread", "thread"), Param("unraisable", "unraisable")],
-    [Param((), "local"), Param(("--workers", "1"), "worker")],
-    mark="slow",
-)
+@cases(mark="slow")
 async def test_broken_exception_message_remains_an_error(
     origin: str, arguments: tuple[str, ...]
 ) -> None:
     """User exception formatting cannot suppress thread or finalizer failures."""
-    tmp_dir = load_fixture(tmp_dir_fixture())
+    tmp_dir = tmp_dir_fixture()
     test_file = await asyncio.to_thread(
         create_test_file,
         tmp_dir,
@@ -348,3 +342,15 @@ async def test_broken_exception_message_remains_an_error(
     assert_eq(diagnostic["type"], "BrokenMessage")
     assert_in("<str failed: FixtureError>", diagnostic["message"])
     assert_eq(result["tests"][0]["background_failures"][0]["origin"], origin)
+
+
+test_broken_exception_message_remains_an_error.case("thread-local", "thread", ())
+test_broken_exception_message_remains_an_error.case(
+    "thread-worker", "thread", ("--workers", "1")
+)
+test_broken_exception_message_remains_an_error.case(
+    "unraisable-local", "unraisable", ()
+)
+test_broken_exception_message_remains_an_error.case(
+    "unraisable-worker", "unraisable", ("--workers", "1")
+)

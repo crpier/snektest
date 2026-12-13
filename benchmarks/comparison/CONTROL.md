@@ -1,4 +1,4 @@
-# Scoring controls
+# Comparison controls
 
 Run from the checkout root on Linux with CPython 3.15:
 
@@ -7,7 +7,9 @@ uv run --locked --with pytest==9.2.0 --with pytest-asyncio==1.5.0 \
   python -m benchmarks.comparison.check
 ```
 
-This command needs no study directory, agent launcher, or frozen submissions.
+This command needs no existing study directory or agent launcher. It uses
+only repository fixtures, including archived submissions for the frozen
+staging control; it does not execute those submissions.
 It runs trusted benchmark code with the current checkout and the `uv` interpreter,
 uses `ty` on `PATH` for the scoring smoke test, and removes its temporary
 workspaces on exit. A discrepancy exits nonzero and identifies the failed
@@ -33,6 +35,17 @@ control. This is a replay check, not a sandbox.
   latter remains scored with zero detections and independently fails the type
   check and lifecycle audit. Earlier scores are preserved, an unrequested job
   is ignored, and the synthetic `work/` files remain byte-for-byte unchanged.
+- **Guidance CLI:** Stage all five fresh modes, including the default, and check
+  the skills and their pointers in both arms. Invoke the offline Snektest docs
+  and examples shim and check that it rejects unsupported arguments. Reports
+  distinguish unavailable observations from mapped request counts; a synthetic
+  session checks duplicate handling and the absence of raw session data in
+  outputs. Extra or edited staged inputs are rejected rather than scored or
+  reported. Frozen flags reject guidance overrides; on redesign, first and
+  final replays retain the archived input and attempt data without fresh
+  provenance. Classic uses its full guide without topics and refuses replay.
+  These controls do not establish that an author read, activated or benefited
+  from the staged guidance.
 
 On the pre-redesign checkout, the synthetic Snektest controls use `@test()`
 with helpers, `Param`, and `load_fixture`; pure groups are then incidental in

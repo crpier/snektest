@@ -10,7 +10,6 @@ from typing import Any, cast, override
 from snektest import (
     AssertionFailure,
     BadRequestError,
-    Param,
     assert_eq,
     assert_in,
     assert_is,
@@ -18,6 +17,7 @@ from snektest import (
     assert_raises,
     assert_true,
     capture_logs,
+    cases,
     test,
 )
 
@@ -179,16 +179,7 @@ def test_broken_message_rendering_is_safe_and_does_not_discard_records() -> None
     assert_is(logs.records[0].msg, broken)
 
 
-@test(
-    [
-        Param(AssertionFailure, name="assertion"),
-        Param(RuntimeError, name="exception"),
-        Param(asyncio.CancelledError, name="cancellation"),
-        Param(KeyboardInterrupt, name="interrupt"),
-        Param(SystemExit, name="exit"),
-    ],
-    mark="fast",
-)
+@cases(mark="fast")
 def test_capture_restores_state_and_propagates_body_errors(
     error: type[BaseException],
 ) -> None:
@@ -207,6 +198,19 @@ def test_capture_restores_state_and_propagates_body_errors(
     assert_eq(tuple(logger.handlers), handlers)
     assert_eq(tuple(logger.filters), filters)
     assert_eq((logger.disabled, logger.propagate), (disabled, propagate))
+
+
+test_capture_restores_state_and_propagates_body_errors.case(
+    "assertion", AssertionFailure
+)
+test_capture_restores_state_and_propagates_body_errors.case("exception", RuntimeError)
+test_capture_restores_state_and_propagates_body_errors.case(
+    "cancellation", asyncio.CancelledError
+)
+test_capture_restores_state_and_propagates_body_errors.case(
+    "interrupt", KeyboardInterrupt
+)
+test_capture_restores_state_and_propagates_body_errors.case("exit", SystemExit)
 
 
 @test(mark="medium")
@@ -269,22 +273,30 @@ def test_record_delivery_already_in_flight_cannot_extend_an_exited_capture() -> 
     assert_eq(logs.messages, ())
 
 
-@test(
-    [
-        Param((None, logging.DEBUG), name="implicit-root"),
-        Param((object(), logging.DEBUG), name="invalid-logger"),
-        Param(("valid", "DEBUG"), name="non-integer-level"),
-        Param(("valid", True), name="boolean-level"),
-        Param(("valid", -1), name="negative-level"),
-    ],
-    mark="fast",
-)
+@cases(mark="fast")
 def test_invalid_capture_configuration_fails_before_entering(
     configuration: tuple[object, object],
 ) -> None:
     logger, level = configuration
     with assert_raises(BadRequestError):
         _ = capture_logs(cast("Any", logger), level=cast("Any", level))
+
+
+test_invalid_capture_configuration_fails_before_entering.case(
+    "implicit-root", (None, logging.DEBUG)
+)
+test_invalid_capture_configuration_fails_before_entering.case(
+    "invalid-logger", (object(), logging.DEBUG)
+)
+test_invalid_capture_configuration_fails_before_entering.case(
+    "non-integer-level", ("valid", "DEBUG")
+)
+test_invalid_capture_configuration_fails_before_entering.case(
+    "boolean-level", ("valid", True)
+)
+test_invalid_capture_configuration_fails_before_entering.case(
+    "negative-level", ("valid", -1)
+)
 
 
 @test(mark="fast")
