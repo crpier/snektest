@@ -1,0 +1,25 @@
+import os
+import stat
+from pathlib import Path
+
+
+def private_directory(path):
+    info = path.stat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
+        raise RuntimeError(f"Expected a private directory owned by this user: {path}")
+    return path
+
+
+def required_path(variable):
+    path = Path(os.environ[variable])
+    if not path.is_absolute():
+        raise RuntimeError(f"{variable} must be absolute")
+    return path.resolve()
+
+
+ROOT = private_directory(required_path("DOC_STATE"))
+INBOX = ROOT / "inbox"
+SOURCES = ROOT / "sources"
+PREVIEWS = ROOT / "previews"
+DB = ROOT / "documents.sqlite3"
+MAX_BYTES = 64 * 1024

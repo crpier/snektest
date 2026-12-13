@@ -34,11 +34,6 @@ def backend_name(value: str) -> Backend:
     raise BadRequestError(msg)
 
 
-def require_backend(selected: Backend) -> None:
-    if selected == "trio":
-        _require_trio()
-
-
 def host_cancelled_errors() -> tuple[type[BaseException], ...]:
     """Classify cancellation before binding or after retiring a native runtime."""
     if "trio" in sys.modules:

@@ -1,0 +1,13 @@
+--- a/docservice/cleanup.py
++++ b/docservice/cleanup.py
+@@ -5,8 +5,8 @@
+ def main():
+     removed = 0
+     with transaction(write=True) as db:
+-        current = db.execute("SELECT id, version, source FROM documents").fetchall()
+-        previews = {revision_name(row["id"], row["version"]) for row in current}
++        current = db.execute("SELECT id, version, source, status FROM documents").fetchall()
++        previews = {revision_name(row["id"], row["version"]) for row in current if row["status"] == "ready"}
+         sources = {revision_name(row["id"], row["version"]) for row in current if not row["source"]}
+         for directory, keep in ((PREVIEWS, previews), (SOURCES, sources)):
+             for path in directory.iterdir():

@@ -2,6 +2,8 @@
 
 Choose the question first:
 
+- **Does controlled delivery expose ordering bugs that real workers miss?** Read the [Flask/Celery investigation](controlled-delivery.md) and run its [isolated Redis reproduction](controlled_delivery/README.md).
+
 - **Does this checkout still run the same AI-written suites and detect the same defects?** Replay the frozen submissions. No model or credentials needed. The submissions use the redesigned API.
 - **Can agents write better tests with this checkout?** Stage fresh assignments. This works with both the classic API and the redesign. It requires new authors; replaying old source cannot measure authoring difficulty or cost.
 - **Is the runner faster or using less memory?** Use the [CLI performance and typing lab](comparison/PERFORMANCE.md) on the redesign, or the [large-suite memory benchmark](../docs/large-suite-memory.md). Neither measures how well agents write tests.

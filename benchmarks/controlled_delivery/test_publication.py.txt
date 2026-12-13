@@ -1,0 +1,99 @@
+"""Only a current, published revision is visible; replacement still finishes."""
+
+from io import BytesIO
+from shutil import rmtree
+from typing import Literal
+
+from flask.testing import FlaskClient
+from hypothesis import settings
+from hypothesis import strategies as st
+from kombu.simple import SimpleQueue
+
+from docservice.api import app
+from docservice.cleanup import main as cleanup
+from docservice.jobs import celery
+from docservice.settings import DB, INBOX, PREVIEWS, SOURCES
+from docservice.store import initialize
+from snektest import test_hypothesis
+
+
+type Action = Literal["cleanup", "replace", "publish"]
+ACTIONS: tuple[Action, ...] = ("cleanup", "replace", "publish")
+
+
+def deliver(queue: SimpleQueue, name: str) -> None:
+    message = queue.get_nowait()
+    task_name = f"docservice.jobs.{name}"
+    assert message.headers["task"] == task_name
+    args, kwargs, _ = message.payload
+    celery.tasks[task_name].apply(args=args, kwargs=kwargs, throw=True)
+
+
+def check_document(
+    client: FlaskClient, url: str, version: int, preview: str | None
+) -> None:
+    status = client.get(url)
+    assert status.status_code == 200
+    assert status.get_json() == {
+        "id": url.rsplit("/", 1)[1],
+        "version": version,
+        "status": "pending" if preview is None else "ready",
+    }
+    response = client.get(f"{url}/preview")
+    if preview is None:
+        assert response.status_code == 409
+    else:
+        assert response.status_code == 200
+        assert response.get_data(as_text=True) == preview
+
+
+@settings(derandomize=True, deadline=None, max_examples=20)
+@test_hypothesis(st.permutations(ACTIONS))
+def test_publication_order(order: list[Action]) -> None:
+    client = app.test_client()
+    with (
+        celery.connection_for_read() as connection,
+        connection.SimpleQueue("documents", no_ack=True, accept=["json"]) as builds,
+        connection.SimpleQueue("previews", no_ack=True, accept=["json"]) as previews,
+    ):
+        try:
+            initialize()
+            created = client.post(
+                "/documents", data={"file": (BytesIO(b"first   revision"), "first.txt")}
+            )
+            assert created.status_code == 202
+            url = created.headers["Location"]
+            deliver(builds, "build_preview")
+            deliver(previews, "render_preview")
+            check_document(client, url, 1, None)
+
+            version, visible = 1, None
+            for action in order:
+                match action:
+                    case "cleanup":
+                        cleanup()
+                    case "replace":
+                        replaced = client.put(
+                            url, data={"file": (BytesIO(b"second   revision"), "second.txt")}
+                        )
+                        assert replaced.status_code == 202
+                        version, visible = 2, None
+                    case "publish":
+                        deliver(previews, "publish_preview")
+                        if version == 1:
+                            visible = "first revision"
+                check_document(client, url, version, visible)
+
+            deliver(builds, "build_preview")
+            deliver(previews, "render_preview")
+            check_document(client, url, 2, None)
+            deliver(previews, "publish_preview")
+            check_document(client, url, 2, "second revision")
+        finally:
+            # One private broker per command; no messages or files survive an example.
+            builds.clear()
+            previews.clear()
+            for directory in (INBOX, SOURCES, PREVIEWS):
+                if directory.exists():
+                    rmtree(directory)
+            DB.unlink(missing_ok=True)

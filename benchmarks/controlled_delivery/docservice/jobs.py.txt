@@ -1,0 +1,91 @@
+import errno
+import os
+import stat
+from urllib.parse import quote
+
+from celery import Celery
+from kombu import Queue
+
+from .settings import INBOX, MAX_BYTES, PREVIEWS, ROOT, SOURCES, required_path
+from .store import atomic_write, get_document, is_current_job, revision_name, transaction
+
+if any(name.startswith("CELERY_") for name in os.environ):
+    raise RuntimeError("Clear external CELERY_* settings before starting the service")
+redis_socket = required_path("DOC_REDIS_SOCKET")
+if redis_socket.parent != ROOT:
+    raise RuntimeError("DOC_REDIS_SOCKET must point directly inside DOC_STATE")
+
+celery = Celery("docservice", broker=f"redis+socket://{quote(str(redis_socket), safe='/')}?virtual_host=0")
+celery.conf.update(
+    task_queues=(Queue("documents"), Queue("previews")),
+    task_create_missing_queues=False,
+    task_default_queue="documents",
+    task_ignore_result=True,
+    task_serializer="json",
+    accept_content=["json"],
+    task_publish_retry=False,
+    worker_prefetch_multiplier=1,
+    worker_enable_remote_control=False,
+    broker_connection_timeout=3,
+)
+
+
+@celery.task(queue="documents")
+def build_preview(document_id, version):
+    with transaction() as db:
+        if not is_current_job(get_document(db, document_id), version):
+            return
+    render_preview.delay(document_id, version)
+
+
+def _read_source(path):
+    # The producer contract is a regular, atomically delivered file. Do not
+    # follow links out of its inbox or block a worker on a named pipe.
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except OSError as exc:
+        if exc.errno == errno.ELOOP:
+            return b""
+        raise
+    with os.fdopen(fd, "rb") as stream:
+        if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+            return b""
+        return stream.read(MAX_BYTES + 1)
+
+
+@celery.task(bind=True, queue="previews", max_retries=4)
+def render_preview(self, document_id, version):
+    with transaction() as db:
+        row = get_document(db, document_id)
+        if not is_current_job(row, version):
+            return
+    name = revision_name(document_id, version)
+    target = PREVIEWS / name
+    if not target.is_file():
+        source = INBOX / row["source"] if row["source"] else SOURCES / name
+        try:
+            raw = _read_source(source)
+        except FileNotFoundError as exc:
+            raise self.retry(exc=exc, countdown=2) from exc
+        try:
+            text = raw.decode("utf-8")
+            preview = " ".join(text.split())[:240]
+        except UnicodeDecodeError:
+            preview = ""
+        with transaction(write=True) as db:
+            if not is_current_job(get_document(db, document_id), version):
+                return
+            if len(raw) > MAX_BYTES or not preview:
+                db.execute("UPDATE documents SET status='invalid' WHERE id=?", (document_id,))
+                return
+            if not target.is_file():
+                atomic_write(target, preview.encode("utf-8"))
+    publish_preview.delay(document_id, version)
+
+
+@celery.task(queue="previews")
+def publish_preview(document_id, version):
+    with transaction(write=True) as db:
+        row = get_document(db, document_id)
+        if is_current_job(row, version) and (PREVIEWS / revision_name(document_id, version)).is_file():
+            db.execute("UPDATE documents SET status='ready' WHERE id=?", (document_id,))

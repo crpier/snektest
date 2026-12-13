@@ -12,6 +12,7 @@ description: Write, maintain, review, or debug Python tests in projects using Sn
    - Setup and cleanup: `--agent-docs fixtures`; for rollback and partial setup, `--example transactions`.
    - Async coordination and deadlines: `--agent-docs async`.
    - Generated inputs and shrinking: `--agent-docs properties`, `--example async`.
+   - When behavior depends on action order or delayed work: `--agent-docs stateful`, `--example stateful`. Start just before the order matters. Reset state inside each example; fixture teardown waits for the whole property.
    - Collection and replay: `--agent-docs cli`; result and teardown diagnostics: `--agent-docs reports`.
    - For other features, use the topic index or `--examples`.
 

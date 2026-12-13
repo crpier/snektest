@@ -160,7 +160,9 @@ snektest 'test_parametrize.py::test_price[small]'
 ```
 
 List example names with `snektest --examples`. Use `--example basic` for
-assertions, `--example async` for properties, and `--example anyio` for backends.
+assertions, `--example async` for properties, `--example stateful` for
+[controlled delivery orders](#controlled-stateful-testing), and `--example anyio`
+for backends.
 `--llms [TOPIC]` is an alias for `--agent-docs [TOPIC]`. Use `--agent-docs all`
 (or `--llms all`) for the quick start and every topic in one Markdown reference.
 These informational commands do not collect tests.
@@ -282,8 +284,10 @@ teardown.
 `scope=` also accepts the corresponding `Scope` enum members. For
 parameter-dependent setup, use a function fixture or have a cached fixture
 return a factory. Session and run fixtures must declare no parameters, even
-optional ones. Snektest checks the function's call shape without evaluating its
-annotations.
+optional ones. Static typing checks that you can call the fixture without
+arguments; a function with defaults can still pass that check. Snektest checks
+the stricter declaration rule without evaluating annotations (at decoration
+for run fixtures, on load for session fixtures).
 
 ```python
 from collections.abc import AsyncGenerator
@@ -512,7 +516,10 @@ clauses, not to comparisons, nested `or`/`not`, or arbitrary awaitables. See
 A false statement in a collected test is an `AssertionFailure` and honors
 `xfail=`. An application `AssertionError` or an explicit `raise AssertionError`
 is still an error. Rewriting is scoped to test modules during collection;
-use explicit helpers for reusable checks in ordinary imported modules. Catch
+if you see a blank `AssertionError:` under `ERROR`, open the last traceback
+location. For a test expectation in an ordinary imported module, return the
+observation and assert in the test, or use a Snektest helper. For an application
+invariant, investigate the application. Catch
 only the exceptions you expect so a broad `except Exception` does not hide a
 failed assertion.
 Use `assert_raises` for expected exceptions. Collection refuses optimized
@@ -1329,7 +1336,10 @@ junit_output = "reports/snektest.xml"
 Explicit test filters replace `test_paths`. `--backend`, `--timeout`, `--no-timeout`,
 `--mark`, `--no-mark`, `-s`, `--capture-output`, `--json-output`,
 `--no-json-output`, `--junit-output`, and `--no-junit-output` override matching
-project values. Unknown keys and invalid values are configuration errors.
+project values. The last `--json-output` or `--no-json-output` wins, including
+for usage errors. If neither flag is present, a valid `json_output` default
+also applies when the progress file cannot be opened. Informational commands
+bypass project configuration. Unknown keys and invalid values are configuration errors.
 
 Empty parameter-case brackets such as `test_cases[]` are invalid, even with `--allow-empty`, in local, worker, and collect-only modes.
 
@@ -1452,7 +1462,9 @@ comparison. They clear an overridden project marker filter instead of replaying
 the original selection filters. They run in console mode without writing reports,
 progress sidecars, or baseline updates, even if the project configures JUnit.
 They do not recreate suite state, launch the debugger, or replay arbitrary
-Python startup options.
+Python startup options. If a project launcher provisions a private broker,
+database or other required environment, pass the selector through that
+launcher instead. A bare rerun command cannot recreate those resources.
 
 ### Troubleshoot order-sensitive failures
 
@@ -1862,6 +1874,52 @@ Keep one `@settings`; when also using `@seed`, put the seed above settings to
 retain the seed decorator's native disabling of the example database.
 See `snektest --example async` for an async property and `st.data().draw()`.
 
+### Controlled stateful testing
+
+If only delivery order matters, keep pending work as values and apply it
+synchronously. Use `st.permutations()` when each example attempts the same
+fixed set of actions exactly once. The bundled publication property starts
+with a rendered but unpublished preview, then reorders cleanup, replacement,
+and delivery of the original publication. It checks visibility after each
+step and verifies that the replacement can still publish. Hypothesis explores
+orders, not necessarily every permutation; shrinking does not remove actions
+from the generated order.
+
+Use `st.data()` when the available choices depend on earlier draws or effects.
+The bundled replica property draws a delivery count and chooses from the
+still-pending deliveries at each step. It uses real tasks because the responses
+must already be in flight. Draw in the example or a directly awaited helper,
+not a spawned task. Create fresh state and enter cleanup contexts inside each
+attempt: Snektest tears down function fixtures at the end of the whole property,
+not after each example. For instance, a SQLite writer transaction opened in a
+fixture can still hold its lock when the next example tries to write. Share a
+connection factory, not the transaction; enter `with` or `async with` in the
+property so each attempt releases its lock even during shrinking.
+
+Wait for evidence of readiness before releasing a task and evidence of
+completion before asserting its effect. A gate opening is not completion, and
+if an operation only enqueues another job, wait for that job separately. Wait
+for the action or a later observation boundary, not for the expected answer:
+assert the observed result so a wrong value fails as an assertion rather than
+a timeout.
+
+Hypothesis shrinks generated inputs, not event-loop scheduling or uncontrolled
+I/O. A `Rerun:` selector runs the property again, not a particular trace. Pin a
+specific sequence as its own plain `@test` when it needs an exact selector.
+See the [controlled stateful testing cookbook](docs/controlled-stateful-testing.md)
+for the approaches and their limits.
+
+```bash
+uv run snektest --agent-docs stateful
+scratch=$(mktemp -d)
+uv run snektest --example stateful > "$scratch/test_stateful.py"
+uv run snektest --collect-only --backend asyncio --no-cache "$scratch/test_stateful.py"
+uv run snektest --backend asyncio --no-cache \
+  "$scratch/test_stateful.py::test_publication_order" \
+  "$scratch/test_stateful.py::test_replica_converges" \
+  "$scratch/test_stateful.py::test_stale_delivery"
+```
+
 ### Type Safety
 
 For one to six positional strategies, the checker matches the strategy output
@@ -2144,7 +2202,10 @@ from snektest import SchemaFilter, SchemaOperationSelector, test_schema
 async def test_invalid_requests() -> None: ...
 ```
 
-`expected_statuses` defaults to every 4xx status and must be a non-empty
+`expected_statuses` is only valid with `generation="negative"`. Passing it
+with the default positive mode is a collection error, not a way to check a
+successful response. Unknown generation modes also fail collection.
+In negative mode it defaults to every 4xx status and must be a non-empty
 collection containing only 4xx integers. Response-schema checks, auth, custom
 checks, operation filters, fixtures, and Hypothesis shrinking continue to apply.
 Negative cases are named like

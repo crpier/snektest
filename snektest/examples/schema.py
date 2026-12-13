@@ -48,6 +48,7 @@ async def test_api_contract() -> None:
     base_url="http://127.0.0.1:8000",
     checks=[require_request_id],
     generation="negative",
+    # Negative mode only. Omit expected_statuses to allow any documented 4xx.
     expected_statuses={400, 422},
     operations=PUBLIC_OPERATIONS,
     request_timeout=5.0,

@@ -20,7 +20,9 @@ test easy to write, type-check, rerun, and diagnose; it does not grade test styl
   a private method is rearranged.
 - Use literals or typed named case rows for boundary examples. Add a property
   when a rule should hold across many inputs; keep a named regression when a
-  specific boundary deserves an exact selector and a readable failure.
+  specific boundary deserves an exact selector and a readable failure. When
+  order matters, [generate the next legal action](controlled-stateful-testing.md)
+  and check its effect before choosing another.
 
 | Scenario | Poor evidence | Better evidence |
 | --- | --- | --- |
@@ -69,6 +71,18 @@ A controlled fake can make failures deterministic at a dependency boundary;
 it is not evidence that the actual dependency behaves the same way. Interaction
 counts matter when the interaction itself is a contract, not as proxies for
 unobserved effects.
+
+An HTTP 500 alone may mean either the intended error or a crashed handler.
+Check the error code or body the client relies on and the resulting state.
+If the status is the only public distinction, a scoped `capture_logs` check
+can expose an unexpected in-process handler exception. A logged exception
+can also be part of a successful retry; don't treat every error log as a failure.
+
+Wait for evidence that processing has advanced, then assert what happened.
+If a task should retry in two seconds, wait for the retry to be scheduled and
+check its delay. Waiting specifically for a two-second retry turns an observed
+180-second delay into a misleading timeout. A successful worker exit doesn't
+prove the application stored the right result. Check the user-visible effect.
 
 Await the work whose result you check; synchronize through readiness or
 completion signals rather than elapsed sleeps. Own background tasks and shut

@@ -32,6 +32,7 @@ _TOPIC_NAMES = (
     "async",
     "outcomes",
     "properties",
+    "stateful",
     "cli",
     "reports",
     "workers",
@@ -107,6 +108,7 @@ def test_example_links_resolve_to_bundled_python() -> None:
         ("assertions", "basic"),
         ("async", "anyio"),
         ("properties", "async"),
+        ("stateful", "stateful"),
         ("fixtures", "fixtures"),
         ("fixtures", "transactions"),
         ("outcomes", "outcomes"),
@@ -197,3 +199,25 @@ def test_quick_start_exact_selector_collects_and_runs_the_named_case() -> None:
     run = json.loads(executed.stdout)
     assert_eq([row["name"] for row in run["tests"]], [_SELECTOR])
     assert_eq(run["passed"], 1)
+
+
+@test(mark="slow")
+def test_printed_stateful_example_collects_and_runs_each_selector() -> None:
+    project = temporary_directory()
+    consumer = project / "test_stateful.py"
+    source = _cli(project, "--example", "stateful").stdout
+    _ = consumer.write_text(source, encoding="utf-8")
+    selectors = [
+        f"{consumer.name}::test_publication_order",
+        f"{consumer.name}::test_replica_converges",
+        f"{consumer.name}::test_stale_delivery",
+    ]
+    options = ("--no-cache", "--json-output", "--backend", "asyncio")
+
+    collected = _cli(project, consumer.name, "--collect-only", *options)
+    assert_eq([row["name"] for row in json.loads(collected.stdout)["tests"]], selectors)
+    for workers in ((), ("--workers", "1")):
+        executed = _cli(project, *selectors, *options, *workers)
+        run = json.loads(executed.stdout)
+        assert_eq([row["name"] for row in run["tests"]], selectors)
+        assert_eq(run["passed"], len(selectors))

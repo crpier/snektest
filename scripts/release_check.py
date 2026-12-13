@@ -8,6 +8,7 @@ import sys
 import tempfile
 from collections.abc import Mapping, Sequence
 from pathlib import Path
+from time import monotonic
 
 _RELEASE_STAGES = (
     "lock",
@@ -30,12 +31,15 @@ async def _run_command(
 ) -> int:
     """Run one gate command without a shell so every platform sees the same argv."""
     print(f"==> {stage}", flush=True)
+    started_at = monotonic()
     process = await asyncio.create_subprocess_exec(
         *command,
         cwd=_ROOT,
         env=environment,
     )
-    return await process.wait()
+    exit_code = await process.wait()
+    print(f"<== {stage} ({monotonic() - started_at:.2f}s)", flush=True)
+    return exit_code
 
 
 async def _run_release_gate() -> int:
@@ -103,6 +107,8 @@ async def _run_release_gate() -> int:
                 "-m",
                 "snektest",
                 "tests",
+                "--durations",
+                "10",
             ),
         ),
         (
@@ -132,6 +138,8 @@ async def _run_release_gate() -> int:
             "-m",
             "snektest",
             "tests",
+            "--durations",
+            "10",
         ),
         environment={**os.environ, "PYTHON_LAZY_IMPORTS": "all"},
     )

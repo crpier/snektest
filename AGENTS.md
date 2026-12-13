@@ -37,7 +37,9 @@ skill or interpret replay as a fresh authoring measurement.
 uv run --locked python scripts/release_check.py
 ```
 
-This is the one release-health command locally and in GitHub Actions. It checks
+This is the one release-health command locally and in GitHub Actions. Review
+stage wall times and the ten slowest selectors in each test pass before
+changing the CI budget. It checks
 the lock, Ruff formatting and lint, ty, production dependency advisories, the
 complete canonical `tests/` suite under coverage and again with forced lazy imports,
 the 90% core-package threshold,
@@ -254,8 +256,8 @@ context parameter.
   keyed by the decorated function, created on first use, reused
   across tests assigned to that process, torn down when it exits. Concurrent first-awaits of an
   async session fixture share one setup coroutine. Session fixtures must not
-  accept parameters (enforced statically via the `@fixture(scope="session")`
-  overload and at load time by the registry); use function fixtures for
+  declare parameters. The overload checks zero-argument callability; the registry
+  rejects even optional parameters on load. Use function fixtures for
   parameter-dependent setup, or return a factory/cache from a zero-argument
   session fixture. Use the shared `_call_shape.py` seam for cached fixture
   signature checks, including at setup. Worker replacement creates a new
@@ -607,6 +609,17 @@ for selectors, then run a shell-quoted selector locally and with workers.
 
 ### Property declarations
 
+For controlled action sequences, read `uv run --locked snektest --agent-docs stateful`
+and print `--example stateful`. See [the cookbook](docs/controlled-stateful-testing.md)
+for pending jobs vs overlapping operations. Exercise `test_publication_order`
+for fixed permutations; use `st.data()` for changing choices in the example task,
+not child tasks. Keep legal choices stable and distinguish readiness, release and
+observable completion. Function fixtures tear down after the property, not between
+examples; put per-attempt state and cleanup inside the body. The bundled asyncio
+example needs no extra or custom scheduler. When changing it, exercise the printed
+property and pinned selector and remove the version guard in a disposable copy:
+both should fail by stale-version assertion, not timeout.
+
 `@test_hypothesis` collects one sync or async test, including all generated and
 explicit examples. Use native `@example` for regressions in the same property,
 and `@cases` for individually selectable rows. Accept one or more actual
@@ -702,6 +715,9 @@ iterator rather than its unfiltered mapping interface. Empty operation selection
 and workflow selections that retain no complete producer-consumer link raise
 `BadRequestError` during collection.
 
+Reject unknown generation modes and non-`None` `expected_statuses` outside
+negative generation before loading the optional engine or schema. Never infer
+negative requests from a status restriction.
 `test_schema(generation="negative")` passes Schemathesis's negative generation
 mode into each selected operation strategy. It enables
 `negative_data_rejection` and `status_code_conformance` in addition to the
@@ -777,7 +793,10 @@ and `stopped_early` distinguish the selected plan from cases that ran.
 
 `configuration.py` finds the nearest `pyproject.toml` and validates
 `[tool.snektest]`. It accepts `test_paths`, `backend`, `timeout`, `mark`, `capture_output`,
-`json_output`, and `junit_output`; unknown keys fail. Relative paths use the
+`json_output`, and `junit_output`; unknown keys fail. Keep parsing separate from
+applying project defaults. Use the final actual output flag even for CLI errors;
+valid configured JSON also applies if progress setup fails before the normal
+config read. Keep informational actions independent of config. Relative paths use the
 project directory. CLI filters and flags, including inverse output and marker
 flags, override configured values. `--output-schema-versions` lists supported
 JSON schema versions.

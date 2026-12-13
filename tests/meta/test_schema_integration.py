@@ -280,6 +280,7 @@ def _server_test_source(  # noqa: PLR0913
 @cases(mark="slow")
 def test_schema_operation_passes_with_fixture_target(
     worker_args: tuple[str, ...],
+    decorator_arguments: str = "",
 ) -> None:
     """URL and header providers resolve on-loop in order, once for multiple draws."""
     tmp_dir = temporary_directory()
@@ -298,11 +299,12 @@ def test_schema_operation_passes_with_fixture_target(
             status=200,
             response_body='{"id": 1}',
             fixture_target=True,
+            decorator_arguments=decorator_arguments,
         ),
         name="test_schema_pass",
     )
 
-    result = run_test_subprocess(test_file, *worker_args, timeout=15)
+    result = run_test_subprocess(test_file, "--no-cache", *worker_args, timeout=15)
 
     assert_eq(result["passed"], 1)
     assert_eq(result["failed"], 0)
@@ -318,7 +320,90 @@ def test_schema_operation_passes_with_fixture_target(
 
 
 test_schema_operation_passes_with_fixture_target.case("local", ())
-test_schema_operation_passes_with_fixture_target.case("worker", ("--workers", "1"))
+test_schema_operation_passes_with_fixture_target.case(
+    "worker", ("--workers", "1"), 'generation="positive", expected_statuses=None,'
+)
+
+
+@cases(mark="slow")
+def test_schema_rejects_invalid_generation_options_during_collection(
+    worker_args: tuple[str, ...],
+    decorator_arguments: str,
+    expected_guidance: str,
+    *,
+    schema_present: bool = False,
+) -> None:
+    """Invalid options fail before loading the engine, schema, or URL provider."""
+    directory = temporary_directory()
+    imported_engine = directory / "imported-engine"
+    called_provider = directory / "called-provider"
+    schema = (
+        _write_schema(directory, {"type": "object"})
+        if schema_present
+        else directory / "missing-openapi.json"
+    )
+    test_file = create_test_file(
+        directory,
+        dedent(f"""
+            import sys
+            from pathlib import Path
+
+            from snektest import test_schema
+
+            def endpoint() -> str:
+                Path({str(called_provider)!r}).touch()
+                return "http://127.0.0.1:1"
+
+            mode = dict(mode="negativ")["mode"]
+            try:
+                @test_schema(
+                    {str(schema)!r},
+                    base_url=endpoint,
+                    {decorator_arguments}
+                )
+                def test_contract() -> None:
+                    ...
+            finally:
+                if "schemathesis" in sys.modules:
+                    Path({str(imported_engine)!r}).touch()
+        """),
+    )
+
+    result = run_test_subprocess(test_file, "--no-cache", *worker_args, timeout=15)
+
+    assert_eq(result["returncode"], 2)
+    assert_eq(result["error"]["category"], "collection")
+    cause = result["error"]["cause"]
+    assert_eq(
+        cause["type"],
+        "BadRequestError",
+        msg=f"Unexpected collection cause: {cause['type']}: {cause['message']}",
+    )
+    assert_in(expected_guidance, cause["message"])
+    assert_eq(imported_engine.exists(), False)
+    assert_eq(called_provider.exists(), False)
+
+
+for runner, worker_args in (("local", ()), ("worker", ("--workers", "1"))):
+    test_schema_rejects_invalid_generation_options_during_collection.case(
+        f"{runner}-default-positive",
+        worker_args,
+        "expected_statuses={422},",
+        'generation="negative"',
+        schema_present=True,
+    )
+    test_schema_rejects_invalid_generation_options_during_collection.case(
+        f"{runner}-explicit-positive",
+        worker_args,
+        'generation="positive", expected_statuses=(),',
+        "omit expected_statuses",
+    )
+    test_schema_rejects_invalid_generation_options_during_collection.case(
+        f"{runner}-invalid-mode",
+        worker_args,
+        "generation=mode,",
+        'generation must be "positive" or "negative"',
+    )
 
 
 @cases(mark="slow")
@@ -666,8 +751,10 @@ test_schema_workflow_follows_openapi_link.case(
 )
 
 
-@test(mark="slow")
-async def test_schema_negative_generation_accepts_documented_4xx() -> None:
+@cases(mark="slow")
+def test_schema_negative_generation_accepts_documented_4xx(
+    worker_args: tuple[str, ...], decorator_arguments: str
+) -> None:
     """A documented allowed client error passes a negative operation test."""
     tmp_dir = temporary_directory()
     schema_path = _write_negative_schema(tmp_dir, (422,))
@@ -678,12 +765,12 @@ async def test_schema_negative_generation_accepts_documented_4xx() -> None:
             status=422,
             response_body='{"error": "invalid"}',
             fixture_target=False,
-            decorator_arguments='generation="negative",',
+            decorator_arguments=decorator_arguments,
         ),
         name="test_schema_negative_rejected",
     )
 
-    result = run_test_subprocess(test_file, timeout=5)
+    result = run_test_subprocess(test_file, "--no-cache", *worker_args, timeout=15)
 
     assert_eq(result["passed"], 1)
     assert_eq(result["failed"], 0)
@@ -692,6 +779,16 @@ async def test_schema_negative_generation_accepts_documented_4xx() -> None:
         result["tests"][0]["name"],
         f"{test_file}::test_api_contract[negative POST /users]",
     )
+
+
+test_schema_negative_generation_accepts_documented_4xx.case(
+    "local-default-statuses", (), 'generation="negative",'
+)
+test_schema_negative_generation_accepts_documented_4xx.case(
+    "worker-explicit-statuses",
+    ("--workers", "1"),
+    'generation="negative", expected_statuses={422},',
+)
 
 
 @test(mark="slow")
