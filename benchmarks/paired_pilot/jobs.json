@@ -1,0 +1,58 @@
+[
+  {
+    "framework": "pytest",
+    "guidance": "product",
+    "id": "job00",
+    "rep": 1,
+    "task": "repo"
+  },
+  {
+    "framework": "snektest",
+    "guidance": "product",
+    "id": "job01",
+    "rep": 1,
+    "task": "repo"
+  },
+  {
+    "framework": "snektest",
+    "guidance": "product",
+    "id": "job02",
+    "rep": 1,
+    "task": "updates"
+  },
+  {
+    "framework": "pytest",
+    "guidance": "product",
+    "id": "job03",
+    "rep": 1,
+    "task": "updates"
+  },
+  {
+    "framework": "pytest",
+    "guidance": "product",
+    "id": "job04",
+    "rep": 2,
+    "task": "updates"
+  },
+  {
+    "framework": "snektest",
+    "guidance": "product",
+    "id": "job05",
+    "rep": 2,
+    "task": "updates"
+  },
+  {
+    "framework": "snektest",
+    "guidance": "product",
+    "id": "job06",
+    "rep": 2,
+    "task": "repo"
+  },
+  {
+    "framework": "pytest",
+    "guidance": "product",
+    "id": "job07",
+    "rep": 2,
+    "task": "repo"
+  }
+]

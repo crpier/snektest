@@ -43,6 +43,7 @@ _REQUIRED_EXAMPLES = {
     "snektest/examples/outcomes.py",
     "snektest/examples/parametrize.py",
     "snektest/examples/schema.py",
+    "snektest/examples/stateful.py",
     "snektest/examples/transactions.py",
     "snektest/examples/type_contracts.py",
 }
@@ -484,6 +485,7 @@ def _assert_installed_guidance(
     for args, marker in (
         (["--agent-docs"], "# Snektest quick start"),
         (["--agent-docs", "cases"], "parametrize"),
+        (["--agent-docs", "stateful"], "--example stateful"),
         (["--examples"], "Bundled snektest examples:"),
     ):
         guide = subprocess.run(
@@ -498,8 +500,9 @@ def _assert_installed_guidance(
         assert_eq(guide.returncode, 0, msg=guide.stdout + guide.stderr)
         assert_in(marker, guide.stdout)
         guides.append(guide.stdout)
-    quick_start, cases_guide, examples = guides
+    quick_start, cases_guide, stateful_guide, examples = guides
     assert_ne(quick_start, cases_guide)
+    assert_in("st.permutations(actions)", stateful_guide)
     _assert_library_skill_contract(quick_start, examples)
 
     printed = subprocess.run(
@@ -548,6 +551,38 @@ def _assert_installed_guidance(
     )
     assert_eq(executed.returncode, 0, msg=executed.stdout + executed.stderr)
     assert_eq(json.loads(executed.stdout)["passed"], 2)
+    _assert_installed_stateful(executable=executable, cwd=cwd, environment=environment)
+
+
+def _assert_installed_stateful(
+    *, executable: Path, cwd: Path, environment: dict[str, str]
+) -> None:
+    def cli(*args: str) -> str:
+        result = subprocess.run(
+            [str(executable), "--no-cache", *args],
+            cwd=cwd,
+            env=environment,
+            capture_output=True,
+            check=False,
+            encoding="utf-8",
+            timeout=_TIMEOUT_SECONDS,
+        )
+        assert_eq(result.returncode, 0, msg=result.stdout + result.stderr)
+        return result.stdout
+
+    consumer = cwd / "test_stateful.py"
+    _ = consumer.write_text(cli("--example", "stateful"), encoding="utf-8")
+    selectors = [
+        f"{consumer.name}::test_publication_order",
+        f"{consumer.name}::test_replica_converges",
+        f"{consumer.name}::test_stale_delivery",
+    ]
+    output = ("--json-output", "--backend", "asyncio")
+    collected = json.loads(cli(*output, "--collect-only", consumer.name))
+    assert_eq([row["name"] for row in collected["tests"]], selectors)
+    executed = json.loads(cli(*output, "--workers", "1", *selectors))
+    assert_eq([row["name"] for row in executed["tests"]], selectors)
+    assert_eq(executed["passed"], len(selectors))
 
 
 def _assert_library_skill_contract(quick_start: str, example_listing: str) -> None:

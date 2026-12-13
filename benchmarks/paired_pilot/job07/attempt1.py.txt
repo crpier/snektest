@@ -1,0 +1,97 @@
+"""Starter: keep existing coverage and fixtures; add new tests below."""
+
+from collections.abc import Generator
+
+import pytest
+
+from subject import Store
+
+
+def create_user(store: Store, email: str) -> int:
+    return store.create(email)
+
+
+@pytest.fixture(scope="session")
+def store() -> Generator[Store]:
+    storage = Store()
+    try:
+        yield storage
+    finally:
+        storage.close()
+
+
+@pytest.fixture
+def transaction(store: Store) -> Generator[Store]:
+    store.begin()
+    try:
+        yield store
+    finally:
+        store.rollback()
+
+
+def test_round_trip_accepts_spaced_lookup(transaction: Store) -> None:
+    store = transaction
+    recorded = create_user(store, "  Ada@Example.org  ")
+    assert store.find("  ADA@example.ORG  ") == recorded
+
+
+# Append to the suite below this line.
+
+from subject import Duplicate
+
+
+@pytest.mark.parametrize(
+    "email, inserted, queried",
+    [
+        pytest.param(
+            "ada@example.org", "  Ada@Example.org  ", "\tADA@example.ORG\n", id="ada"
+        ),
+        pytest.param(
+            "grace@example.net", "\tGRACE@Example.net ", " Grace@EXAMPLE.net\t", id="grace"
+        ),
+        pytest.param(
+            "linus@example.com", " Linus@Example.COM\n", "\nLINUS@Example.com ", id="linus"
+        ),
+    ],
+)
+def test_round_trip_normalizes_email(
+    transaction: Store, email: str, inserted: str, queried: str
+) -> None:
+    assert transaction.find(email) is None
+
+    user_id = create_user(transaction, inserted)
+
+    assert transaction.find(email) == user_id
+    assert transaction.find(queried) == user_id
+
+
+def test_duplicate_preserves_original_and_allows_more_writes(transaction: Store) -> None:
+    assert transaction.find("ada@example.org") is None
+    assert transaction.find("grace@example.net") is None
+    original_id = create_user(transaction, "ada@example.org")
+    other_id = create_user(transaction, "grace@example.net")
+
+    with pytest.raises(Duplicate) as caught:
+        create_user(transaction, "  ADA@Example.ORG  ")
+
+    assert type(caught.value) is Duplicate
+    assert str(caught.value) == "email taken"
+    assert transaction.find("ada@example.org") == original_id
+    assert transaction.find("grace@example.net") == other_id
+
+    new_id = create_user(transaction, "linus@example.com")
+    assert transaction.find("linus@example.com") == new_id
+    assert transaction.find("ada@example.org") == original_id
+
+
+def test_delete_removes_only_the_requested_user(transaction: Store) -> None:
+    assert transaction.find("ada@example.org") is None
+    assert transaction.find("grace@example.net") is None
+    removed_id = create_user(transaction, "ada@example.org")
+    kept_id = create_user(transaction, "grace@example.net")
+    assert removed_id != kept_id
+
+    transaction.delete(removed_id)
+
+    assert transaction.find("ada@example.org") is None
+    assert transaction.find("grace@example.net") == kept_id

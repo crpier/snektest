@@ -4,6 +4,16 @@ Notable user-facing changes are recorded here.
 
 ## Unreleased
 
+- Reject unknown OpenAPI generation modes and `expected_statuses` outside
+  negative generation at collection instead of silently ignoring an expectation.
+- Honor the last JSON/console flag on CLI errors, including usage errors, and
+  the valid project reporting default when progress output cannot be created.
+- Skip expression-only subtrees when looking for native assertion statements.
+
+- Add `--agent-docs stateful`, a runnable `--example stateful` and a
+  [cookbook](docs/controlled-stateful-testing.md) for generating action orders,
+  isolating Hypothesis attempts and pinning a delayed-delivery regression using
+  the existing testing API.
 - Document Snektest's testing philosophy: check observable behavior, effects,
   and recovery; keep expectations visible and give resources explicit lifetimes.
   The guide and basic example now demonstrate these checks. Bundle an opt-in

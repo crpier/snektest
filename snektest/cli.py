@@ -2,12 +2,11 @@ lazy import asyncio
 lazy import json
 lazy import sys
 lazy from collections.abc import Callable, Coroutine, Generator
-lazy from contextlib import contextmanager, nullcontext, suppress
-lazy from contextvars import ContextVar
-lazy from dataclasses import dataclass
+lazy from contextlib import closing, contextmanager, nullcontext, suppress
+lazy from dataclasses import dataclass, replace
 lazy from math import isfinite
 lazy from pathlib import Path
-lazy from typing import Literal, cast
+lazy from typing import Literal, Never, cast
 
 lazy from snektest._case_order import MAX_SHUFFLE_SEED, CaseOrder
 lazy from snektest._failure_history import History
@@ -62,7 +61,6 @@ lazy from snektest.runtime import (
     cancelled_errors,
     host_cancelled_errors,
     host_run_sync,
-    require_backend,
     run,
     run_sync,
     runtime_scope,
@@ -232,22 +230,6 @@ Example commands:
 """
 
 
-def _consume_flag_value(
-    argv: list[str], index: int, flag: str
-) -> tuple[str, int] | ParseError:
-    """Read the value following a value-taking flag at `index`.
-
-    Returns the value with the index it was consumed from, or a ParseError when
-    the value is missing or looks like another option (a leading dash).
-    """
-    if index + 1 >= len(argv):
-        return ParseError(f"Missing value for {flag}")
-    value = argv[index + 1]
-    if value.startswith("-"):
-        return ParseError(f"Missing value for {flag}")
-    return value, index + 1
-
-
 # Args that select a CLI action, both as `--flags` and as bare positional words.
 _ACTION_ARGS: dict[str, CliAction] = {
     "--agent-docs": "agent_docs",
@@ -263,23 +245,37 @@ _ACTION_ARGS: dict[str, CliAction] = {
 }
 
 
-def _parse_mark_flag(
-    argv: list[str], index: int, *, mark_option_seen: bool
-) -> tuple[str, int] | ParseError:
-    """Parse `--mark` and its value, rejecting repeats and unknown markers.
+class _InvalidOptionError(Exception):
+    """Reject one argument while keeping its consumed position for recovery."""
 
-    Returns the marker with the index its value was consumed from, or a
-    ParseError. Lives apart from the main loop so the dispatch stays flat.
-    """
-    if mark_option_seen:
-        return ParseError("Only one --mark value is supported")
-    consumed = _consume_flag_value(argv, index, "--mark")
-    if isinstance(consumed, ParseError):
-        return consumed
-    mark_value, value_index = consumed
-    if not _is_valid_mark_value(mark_value):
-        return ParseError(_invalid_mark_message(mark_value))
-    return mark_value, value_index
+
+def _invalid_option(message: str) -> Never:
+    raise _InvalidOptionError(message)
+
+
+@dataclass
+class _CliArguments:
+    argv: list[str]
+    index: int = 0
+
+    def peek(self) -> str | None:
+        return self.argv[self.index] if self.index < len(self.argv) else None
+
+    def value(
+        self, flag: str, *, duplicate: str | None = None, allow_dash: bool = False
+    ) -> str:
+        value = self.peek()
+        if value is not None and (allow_dash or not value.startswith("-")):
+            self.index += 1
+        else:
+            value = None
+        if duplicate is not None:
+            _invalid_option(duplicate)
+        if value is None:
+            if allow_dash:  # --backend reports its accepted names.
+                _invalid_option("--backend requires asyncio or trio")
+            _invalid_option(f"Missing value for {flag}")
+        return value
 
 
 def _project_timeout(project_config: ProjectConfig | None) -> float | None:
@@ -291,98 +287,61 @@ def _project_timeout(project_config: ProjectConfig | None) -> float | None:
     )
 
 
-def _parse_timeout_flag(
-    argv: list[str], index: int, *, timeout_option_seen: bool
-) -> tuple[float, int] | ParseError:
-    """Parse `--timeout`, rejecting repeats and non-finite or non-positive values.
-
-    Returns the timeout in seconds with the index its value was consumed from, or
-    a ParseError.
-    """
-    if timeout_option_seen:
-        return ParseError("Only one --timeout or --no-timeout option is supported")
-    consumed = _consume_flag_value(argv, index, "--timeout")
-    if isinstance(consumed, ParseError):
-        return consumed
-    raw_value, value_index = consumed
+def _parse_timeout(raw_value: str) -> float:
     try:
         timeout = float(raw_value)
     except ValueError:
-        return ParseError(f"Invalid --timeout value: `{raw_value}`. Expected seconds.")
+        _invalid_option(f"Invalid --timeout value: `{raw_value}`. Expected seconds.")
     if not isfinite(timeout):
-        return ParseError(f"Invalid --timeout value: `{raw_value}`. Must be finite.")
+        _invalid_option(f"Invalid --timeout value: `{raw_value}`. Must be finite.")
     if timeout <= 0:
-        return ParseError(f"Invalid --timeout value: `{raw_value}`. Must be positive.")
-    return timeout, value_index
+        _invalid_option(f"Invalid --timeout value: `{raw_value}`. Must be positive.")
+    return timeout
 
 
-def _parse_durations_flag(
-    argv: list[str], index: int, *, durations_option_seen: bool
-) -> tuple[int, int] | ParseError:
-    """Parse one positive count for the slowest-test report."""
-    if durations_option_seen:
-        return ParseError("Only one --durations option is supported")
-    consumed = _consume_flag_value(argv, index, "--durations")
-    if isinstance(consumed, ParseError):
-        return consumed
-    raw_value, value_index = consumed
+def _parse_durations(raw_value: str) -> int:
     try:
         count = int(raw_value)
     except ValueError:
-        return ParseError(
+        _invalid_option(
             f"Invalid --durations value: `{raw_value}`. Expected a positive integer."
         )
     if count <= 0:
-        return ParseError(
+        _invalid_option(
             f"Invalid --durations value: `{raw_value}`. Must be a positive integer."
         )
-    return count, value_index
+    return count
 
 
-def _parse_shuffle_flag(argv: list[str], index: int) -> tuple[int, int] | ParseError:
-    consumed = _consume_flag_value(argv, index, "--shuffle")
-    if isinstance(consumed, ParseError):
-        return consumed
-    raw_seed, value_index = consumed
-    invalid = ParseError(
-        "--shuffle requires an ASCII decimal seed from 0 to 4294967295"
-    )
+def _parse_shuffle(raw_seed: str) -> int:
+    message = "--shuffle requires an ASCII decimal seed from 0 to 4294967295"
     if not raw_seed.isascii() or not raw_seed.isdecimal():
-        return invalid
+        _invalid_option(message)
     # Only leading zeros can precede the bounded conversion suffix.
     max_digits = len(str(MAX_SHUFFLE_SEED))
     prefix_length = len(raw_seed) - max_digits
     if prefix_length > 0 and raw_seed.count("0", 0, prefix_length) != prefix_length:
-        return invalid
+        _invalid_option(message)
     seed = int(raw_seed[-max_digits:])
     if seed > MAX_SHUFFLE_SEED:
-        return invalid
-    return seed, value_index
+        _invalid_option(message)
+    return seed
 
 
-def _parse_workers_flag(
-    argv: list[str], index: int, *, workers_option_seen: bool
-) -> tuple[WorkerCount, int] | ParseError:
-    """Parse one positive worker count or the exact value `auto`."""
-    if workers_option_seen:
-        return ParseError("Only one -n or --workers option is supported")
-    consumed = _consume_flag_value(argv, index, argv[index])
-    if isinstance(consumed, ParseError):
-        return consumed
-    raw_value, value_index = consumed
+def _parse_workers(raw_value: str) -> WorkerCount:
     if raw_value == "auto":
-        return "auto", value_index
+        return "auto"
     try:
         workers = int(raw_value)
     except ValueError:
-        return ParseError(
+        _invalid_option(
             f"Invalid --workers value: `{raw_value}`. Expected a positive integer or auto."
         )
     if workers <= 0:
-        return ParseError(
+        _invalid_option(
             f"Invalid --workers value: `{raw_value}`. Must be a positive integer."
         )
-    return workers, value_index
+    return workers
 
 
 def _print_cli_action(options: CliOptions) -> int:
@@ -415,11 +374,16 @@ def _print_cli_action(options: CliOptions) -> int:
     return 0
 
 
-def parse_cli_args(  # noqa: C901, PLR0911, PLR0912, PLR0915
-    argv: list[str],
-    *,
-    project_config: ProjectConfig | None = None,
+def parse_cli_args(
+    argv: list[str], *, project_config: ProjectConfig | None = None
 ) -> CliOptions | ParseError:
+    invocation = _CliInvocation(argv, config=project_config)
+    return invocation.configure(invocation.parse())
+
+
+def _parse_cli_args(  # noqa: C901, PLR0911, PLR0912, PLR0915
+    invocation: _CliInvocation,
+) -> _CliOverrides | ParseError:
     """Parse argv into CliOptions, or a ParseError on invalid usage.
 
     Pure: never prints. The caller renders any ParseError once. Value-taking
@@ -437,18 +401,16 @@ def parse_cli_args(  # noqa: C901, PLR0911, PLR0912, PLR0915
     agent_docs_topic: str | None = None
     allow_empty = False
     benchmark_baseline: str | None = None
-    capture_output = project_config.capture_output if project_config else True
+    capture_output: bool | None = None
     collect_only = False
     example_name: str | None = None
     fail_fast = False
     failed = False
     full_traceback = False
-    json_output = project_config.json_output if project_config else False
-    json_option_seen = False
-    junit_output = project_config.junit_output if project_config else None
+    junit_output: str | None = None
     junit_option_seen = False
     keyword: str | None = None
-    mark = project_config.mark if project_config else None
+    mark: str | None = None
     mark_option_seen = False
     no_cache = False
     order: CaseOrder | None = None
@@ -456,217 +418,229 @@ def parse_cli_args(  # noqa: C901, PLR0911, PLR0912, PLR0915
     progress_output: str | None = None
     progress_interval = 5.0
     progress_interval_seen = False
-    timeout = _project_timeout(project_config)
+    timeout: float | None = None
     timeout_option_seen = False
     typing_config: str | None = None
     update_benchmark_baseline: str | None = None
     verbose = False
     workers: WorkerCount | None = None
-    workers_option_seen = False
-    backend = project_config.backend if project_config else "asyncio"
-    backend_option_seen = False
+    backend: Backend | None = None
     filters: list[str] = []
-    duplicate_action = ParseError("Only one informational command is supported")
     durations: int | None = None
-    durations_option_seen = False
 
-    index = 0
-    while index < len(argv):
-        arg = argv[index]
-        chosen_action = _ACTION_ARGS.get(arg)
-        if chosen_action is not None:
-            if action is not None:
-                return duplicate_action
-            action = chosen_action
-            if chosen_action == "show_example":
-                consumed = _consume_flag_value(argv, index, "--example")
-                if isinstance(consumed, ParseError):
-                    return consumed
-                example_name, index = consumed
-            elif chosen_action == "agent_docs" and index + 1 < len(argv):
-                candidate = argv[index + 1]
-                if not candidate.startswith("-") and candidate not in _ACTION_ARGS:
-                    agent_docs_topic = candidate
-                    index += 1
-        elif arg == "-s":
-            capture_output = False
-        elif arg == "--capture-output":
-            capture_output = True
-        elif arg == "--json-output":
-            json_output = True
-            json_option_seen = True
-        elif arg == "--no-json-output":
-            json_output = False
-            json_option_seen = True
-        elif arg in {"-v", "--verbose"}:
-            if verbose:
-                return ParseError("Only one -v or --verbose option is supported")
-            verbose = True
-        elif arg in {"--progress-output", "--progress-interval"}:
-            if (arg == "--progress-output" and progress_output is not None) or (
-                arg == "--progress-interval" and progress_interval_seen
-            ):
-                return ParseError(f"Only one {arg} value is supported")
-            consumed = _consume_flag_value(argv, index, arg)
-            if isinstance(consumed, ParseError):
-                return consumed
-            value, index = consumed
-            if arg == "--progress-output":
-                if value == "-":
-                    return ParseError(
-                        "--progress-output requires a file path, not stdout"
-                    )
-                progress_output = value
-            else:
-                try:
-                    progress_interval = float(value)
-                except ValueError:
-                    return ParseError(
-                        "--progress-interval must be finite seconds >= 0.05"
-                    )
-                if (
-                    not isfinite(progress_interval)
-                    or progress_interval < _MIN_PROGRESS_INTERVAL
-                ):
-                    return ParseError(
-                        "--progress-interval must be finite seconds >= 0.05"
-                    )
-                progress_interval_seen = True
-        elif arg == "--collect-only":
-            collect_only = True
-        elif arg == "--full-traceback":
-            full_traceback = True
-        elif arg == "--junit-output":
-            if junit_option_seen:
-                return ParseError("Only one --junit-output value is supported")
-            consumed = _consume_flag_value(argv, index, arg)
-            if isinstance(consumed, ParseError):
-                return consumed
-            junit_output, index = consumed
-            junit_option_seen = True
-        elif arg == "--no-junit-output":
-            if junit_option_seen:
-                return ParseError(
-                    "Only one --junit-output or --no-junit-output option is supported"
+    arguments = _CliArguments(invocation.arguments)
+    first_error: ParseError | None = None
+    while (arg := arguments.peek()) is not None:
+        arguments.index += 1
+        if arg == "--":
+            first_error = first_error or ParseError("Invalid option: `--`")
+            break
+        try:
+            chosen_action = _ACTION_ARGS.get(arg)
+            if chosen_action is not None:
+                duplicate = (
+                    "Only one informational command is supported" if action else None
                 )
-            junit_output = None
-            junit_option_seen = True
-        elif arg == "--allow-empty":
-            allow_empty = True
-        elif arg in {"--reverse", "--shuffle"}:
-            if order is not None:
-                return ParseError("Only one --reverse or --shuffle option is supported")
-            if arg == "--reverse":
-                order = "reverse"
-            else:
-                parsed_shuffle = _parse_shuffle_flag(argv, index)
-                if isinstance(parsed_shuffle, ParseError):
-                    return parsed_shuffle
-                order, index = parsed_shuffle
-        elif arg == "--failed":
-            if failed:
-                return ParseError("Only one --failed option is supported")
-            failed = True
-        elif arg == "--no-cache":
-            if no_cache:
-                return ParseError("Only one --no-cache option is supported")
-            no_cache = True
-        elif arg in {"--benchmark-baseline", "--update-benchmark-baseline"}:
-            if benchmark_baseline is not None or update_benchmark_baseline is not None:
-                return ParseError(
+                action = chosen_action
+                if chosen_action == "show_example":
+                    example_name = arguments.value("--example", duplicate=duplicate)
+                elif duplicate is not None:
+                    _invalid_option(duplicate)
+                elif chosen_action == "agent_docs":
+                    candidate = arguments.peek()
+                    if (
+                        candidate is not None
+                        and not candidate.startswith("-")
+                        and candidate not in _ACTION_ARGS
+                    ):
+                        agent_docs_topic = candidate
+                        arguments.index += 1
+            elif arg == "-s":
+                capture_output = False
+            elif arg == "--capture-output":
+                capture_output = True
+            elif arg in {"--json-output", "--no-json-output"}:
+                invocation.json_override = arg == "--json-output"
+            elif arg in {"-v", "--verbose"}:
+                if verbose:
+                    _invalid_option("Only one -v or --verbose option is supported")
+                verbose = True
+            elif arg in {"--progress-output", "--progress-interval"}:
+                repeated = (
+                    progress_output is not None
+                    if arg == "--progress-output"
+                    else progress_interval_seen
+                )
+                value = arguments.value(
+                    arg,
+                    duplicate=f"Only one {arg} value is supported"
+                    if repeated
+                    else None,
+                )
+                if arg == "--progress-output":
+                    if value == "-":
+                        _invalid_option(
+                            "--progress-output requires a file path, not stdout"
+                        )
+                    progress_output = value
+                else:
+                    try:
+                        progress_interval = float(value)
+                    except ValueError:
+                        _invalid_option(
+                            "--progress-interval must be finite seconds >= 0.05"
+                        )
+                    if (
+                        not isfinite(progress_interval)
+                        or progress_interval < _MIN_PROGRESS_INTERVAL
+                    ):
+                        _invalid_option(
+                            "--progress-interval must be finite seconds >= 0.05"
+                        )
+                    progress_interval_seen = True
+            elif arg == "--collect-only":
+                collect_only = True
+            elif arg == "--full-traceback":
+                full_traceback = True
+            elif arg == "--junit-output":
+                junit_output = arguments.value(
+                    arg,
+                    duplicate="Only one --junit-output value is supported"
+                    if junit_option_seen
+                    else None,
+                )
+                junit_option_seen = True
+            elif arg == "--no-junit-output":
+                if junit_option_seen:
+                    _invalid_option(
+                        "Only one --junit-output or --no-junit-output option is supported"
+                    )
+                junit_output = None
+                junit_option_seen = True
+            elif arg == "--allow-empty":
+                allow_empty = True
+            elif arg in {"--reverse", "--shuffle"}:
+                duplicate = (
+                    "Only one --reverse or --shuffle option is supported"
+                    if order is not None
+                    else None
+                )
+                if arg == "--reverse":
+                    if duplicate:
+                        _invalid_option(duplicate)
+                    order = "reverse"
+                else:
+                    order = _parse_shuffle(arguments.value(arg, duplicate=duplicate))
+            elif arg == "--failed":
+                if failed:
+                    _invalid_option("Only one --failed option is supported")
+                failed = True
+            elif arg == "--no-cache":
+                if no_cache:
+                    _invalid_option("Only one --no-cache option is supported")
+                no_cache = True
+            elif arg in {"--benchmark-baseline", "--update-benchmark-baseline"}:
+                duplicate = (
                     "Only one --benchmark-baseline or --update-benchmark-baseline option is supported"
+                    if benchmark_baseline is not None
+                    or update_benchmark_baseline is not None
+                    else None
                 )
-            consumed = _consume_flag_value(argv, index, arg)
-            if isinstance(consumed, ParseError):
-                return consumed
-            baseline_path, index = consumed
-            if arg == "--benchmark-baseline":
-                benchmark_baseline = baseline_path
-            else:
-                update_benchmark_baseline = baseline_path
-        elif arg == "--typing-config":
-            if typing_config is not None:
-                return ParseError("Only one --typing-config value is supported")
-            consumed = _consume_flag_value(argv, index, arg)
-            if isinstance(consumed, ParseError):
-                return consumed
-            typing_config, index = consumed
-        elif arg == "--pdb":
-            pdb_on_failure = True
-        elif arg == "--durations":
-            parsed_durations = _parse_durations_flag(
-                argv, index, durations_option_seen=durations_option_seen
-            )
-            if isinstance(parsed_durations, ParseError):
-                return parsed_durations
-            durations, index = parsed_durations
-            durations_option_seen = True
-        elif arg in {"-x", "--fail-fast"}:
-            fail_fast = True
-        elif arg in {"-k", "--keyword"}:
-            if keyword is not None:
-                return ParseError("Only one -k or --keyword expression is supported")
-            consumed = _consume_flag_value(argv, index, arg)
-            if isinstance(consumed, ParseError):
-                return consumed
-            keyword, index = consumed
-            try:
+                baseline_path = arguments.value(arg, duplicate=duplicate)
+                if arg == "--benchmark-baseline":
+                    benchmark_baseline = baseline_path
+                else:
+                    update_benchmark_baseline = baseline_path
+            elif arg == "--typing-config":
+                typing_config = arguments.value(
+                    arg,
+                    duplicate="Only one --typing-config value is supported"
+                    if typing_config is not None
+                    else None,
+                )
+            elif arg == "--pdb":
+                pdb_on_failure = True
+            elif arg == "--durations":
+                durations = _parse_durations(
+                    arguments.value(
+                        arg,
+                        duplicate="Only one --durations option is supported"
+                        if durations is not None
+                        else None,
+                    )
+                )
+            elif arg in {"-x", "--fail-fast"}:
+                fail_fast = True
+            elif arg in {"-k", "--keyword"}:
+                keyword = arguments.value(
+                    arg,
+                    duplicate="Only one -k or --keyword expression is supported"
+                    if keyword is not None
+                    else None,
+                )
                 KeywordExpression(keyword)
-            except BadRequestError as error:
-                return ParseError(str(error))
-        elif arg == "--mark":
-            parsed_mark = _parse_mark_flag(
-                argv, index, mark_option_seen=mark_option_seen
-            )
-            if isinstance(parsed_mark, ParseError):
-                return parsed_mark
-            mark, index = parsed_mark
-            mark_option_seen = True
-        elif arg == "--no-mark":
-            if mark_option_seen:
-                return ParseError("Only one --mark or --no-mark option is supported")
-            mark = None
-            mark_option_seen = True
-        elif arg == "--timeout":
-            parsed_timeout = _parse_timeout_flag(
-                argv, index, timeout_option_seen=timeout_option_seen
-            )
-            if isinstance(parsed_timeout, ParseError):
-                return parsed_timeout
-            timeout, index = parsed_timeout
-            timeout_option_seen = True
-        elif arg == "--no-timeout":
-            if timeout_option_seen:
-                return ParseError(
-                    "Only one --timeout or --no-timeout option is supported"
+            elif arg == "--mark":
+                mark = arguments.value(
+                    arg,
+                    duplicate="Only one --mark value is supported"
+                    if mark_option_seen
+                    else None,
                 )
-            timeout = None
-            timeout_option_seen = True
-        elif arg == "--backend":
-            if backend_option_seen:
-                return ParseError("Only one --backend option is supported")
-            index += 1
-            if index >= len(argv):
-                return ParseError("--backend requires asyncio or trio")
-            try:
-                backend = backend_name(argv[index])
-            except BadRequestError as error:
-                return ParseError(str(error))
-            backend_option_seen = True
-        elif arg in {"-n", "--workers"}:
-            parsed_workers = _parse_workers_flag(
-                argv, index, workers_option_seen=workers_option_seen
-            )
-            if isinstance(parsed_workers, ParseError):
-                return parsed_workers
-            workers, index = parsed_workers
-            workers_option_seen = True
-        elif arg.startswith("-"):
-            return ParseError(f"Invalid option: `{arg}`")
-        else:
-            filters.append(arg)
-        index += 1
+                if not _is_valid_mark_value(mark):
+                    _invalid_option(_invalid_mark_message(mark))
+                mark_option_seen = True
+            elif arg == "--no-mark":
+                if mark_option_seen:
+                    _invalid_option("Only one --mark or --no-mark option is supported")
+                mark = None
+                mark_option_seen = True
+            elif arg == "--timeout":
+                timeout = _parse_timeout(
+                    arguments.value(
+                        arg,
+                        duplicate="Only one --timeout or --no-timeout option is supported"
+                        if timeout_option_seen
+                        else None,
+                    )
+                )
+                timeout_option_seen = True
+            elif arg == "--no-timeout":
+                if timeout_option_seen:
+                    _invalid_option(
+                        "Only one --timeout or --no-timeout option is supported"
+                    )
+                timeout = None
+                timeout_option_seen = True
+            elif arg == "--backend":
+                backend = backend_name(
+                    arguments.value(
+                        arg,
+                        duplicate="Only one --backend option is supported"
+                        if backend is not None
+                        else None,
+                        allow_dash=True,
+                    )
+                )
+            elif arg in {"-n", "--workers"}:
+                workers = _parse_workers(
+                    arguments.value(
+                        arg,
+                        duplicate="Only one -n or --workers option is supported"
+                        if workers is not None
+                        else None,
+                    )
+                )
+            elif arg.startswith("-"):
+                _invalid_option(f"Invalid option: `{arg}`")
+            else:
+                filters.append(arg)
+        except (_InvalidOptionError, BadRequestError) as error:
+            # Keep the first diagnostic, but continue parsing option positions
+            # so the last explicit output flag controls its rendering.
+            first_error = first_error or ParseError(str(error))
 
+    if first_error is not None:
+        return first_error
     if order is not None:
         if workers is not None:
             return ParseError("Cannot combine --reverse or --shuffle with --workers")
@@ -689,7 +663,7 @@ def parse_cli_args(  # noqa: C901, PLR0911, PLR0912, PLR0915
             return ParseError("Cannot combine --failed with --no-cache")
         if not mark_option_seen:
             mark = None
-    if action is not None and json_option_seen and json_output:
+    if action is not None and invocation.json_override is True:
         return ParseError("Cannot combine informational commands with --json-output")
     if action is not None and (
         filters
@@ -702,26 +676,21 @@ def parse_cli_args(  # noqa: C901, PLR0911, PLR0912, PLR0915
         return ParseError(
             "Cannot combine informational commands with test filters or baseline options"
         )
-    if pdb_on_failure and json_output:
+    if pdb_on_failure and invocation.json_override is True:
         return ParseError("Cannot combine --pdb with --json-output")
     if pdb_on_failure and workers is not None:
         return ParseError(
             "Cannot combine --pdb with --workers; rerun without --workers to debug locally"
         )
-    if action is None and not failed and not filters:
-        filters.extend(project_config.test_paths if project_config else ())
-        if not filters:
-            filters.append(".")
-
     if progress_interval_seen and progress_output is None:
         return ParseError("--progress-interval requires --progress-output")
-    return CliOptions(
+    options = CliOptions(
         action=action,
         agent_docs_topic=agent_docs_topic,
         allow_empty=allow_empty,
-        backend=backend,
+        backend=backend or "asyncio",
         benchmark_baseline=benchmark_baseline,
-        capture_output=capture_output,
+        capture_output=True if capture_output is None else capture_output,
         collect_only=collect_only,
         durations=durations,
         example_name=example_name,
@@ -729,7 +698,7 @@ def parse_cli_args(  # noqa: C901, PLR0911, PLR0912, PLR0915
         failed=failed,
         filters=tuple(filters),
         full_traceback=full_traceback,
-        json_output=json_output,
+        json_output=invocation.json_override is True,
         junit_output=junit_output,
         mark=mark,
         keyword=keyword,
@@ -738,11 +707,19 @@ def parse_cli_args(  # noqa: C901, PLR0911, PLR0912, PLR0915
         pdb_on_failure=pdb_on_failure,
         progress_output=progress_output,
         progress_interval=progress_interval,
-        timeout=timeout,
+        timeout=timeout if timeout_option_seen else _DEFAULT_TIMEOUT_SECONDS,
         typing_config=typing_config,
         update_benchmark_baseline=update_benchmark_baseline,
         verbose=verbose,
         workers=workers,
+    )
+    return _CliOverrides(
+        options,
+        backend=backend is not None,
+        capture=capture_output is not None,
+        junit=junit_option_seen,
+        mark=mark_option_seen or failed,
+        timeout=timeout_option_seen,
     )
 
 
@@ -761,10 +738,92 @@ def exit_code_from_summary(summary: RunResult) -> int:
     return summary.exit_code
 
 
-_startup_config: ContextVar[ProjectConfig | None] = ContextVar(
-    "cli_startup_config", default=None
-)
-_startup_observed: ContextVar[bool] = ContextVar("cli_startup_observed", default=False)
+@dataclass(frozen=True)
+class _CliOverrides:
+    options: CliOptions
+    backend: bool
+    capture: bool
+    junit: bool
+    mark: bool
+    timeout: bool
+
+
+@dataclass
+class _CliInvocation:
+    arguments: list[str]
+    config: ProjectConfig | None = None
+    config_started: bool = False
+    info: bool = False
+    json_override: bool | None = None
+    parse_started: bool = False
+
+    def parse(self) -> _CliOverrides | ParseError:
+        self.parse_started = True
+        parsed = _parse_cli_args(self)
+        self.info = (
+            isinstance(parsed, _CliOverrides) and parsed.options.action is not None
+        )
+        return parsed
+
+    def needs_config(self, parsed: _CliOverrides | ParseError) -> bool:
+        # Valid info actions bypass defaults. A usage error only needs them
+        # if no explicit output flag decides how it will be reported.
+        if self.info:
+            return False
+        return not isinstance(parsed, ParseError) or self.json_override is None
+
+    def configure(self, parsed: _CliOverrides | ParseError) -> CliOptions | ParseError:
+        if isinstance(parsed, ParseError):
+            return parsed
+        options = parsed.options
+        if self.info:
+            return options
+        config = self.config
+        json_output = self.json_output()
+        if options.pdb_on_failure and json_output:
+            return ParseError("Cannot combine --pdb with --json-output")
+        filters = options.filters
+        if not filters and not options.failed:
+            filters = (config.test_paths if config else ()) or (".",)
+        return replace(
+            options,
+            backend=config.backend
+            if config and not parsed.backend
+            else options.backend,
+            capture_output=config.capture_output
+            if config and not parsed.capture
+            else options.capture_output,
+            filters=filters,
+            json_output=json_output,
+            junit_output=config.junit_output
+            if config and not parsed.junit
+            else options.junit_output,
+            mark=config.mark if config and not parsed.mark else options.mark,
+            timeout=_project_timeout(config) if not parsed.timeout else options.timeout,
+        )
+
+    def json_output(self) -> bool:
+        if self.json_override is not None:
+            return self.json_override
+        return not self.info and self.config is not None and self.config.json_output
+
+    def error_json_output(self, *, read_default: bool = True) -> bool:
+        if not self.parse_started:
+            # A caller's runner can fail before awaiting the CLI. Reuse its
+            # argument rules without replacing the runner's diagnostic.
+            with suppress(Exception):
+                _ = self.parse()
+        if (
+            read_default
+            and not self.config_started
+            and not self.info
+            and self.json_override is None
+        ):
+            # Opening progress can fail before the normal configuration read.
+            # An invalid/unreadable default cannot replace the original error.
+            with suppress(Exception):
+                self.config = load_project_config(start=Path.cwd())
+        return self.json_output()
 
 
 @dataclass
@@ -779,9 +838,13 @@ class _CliCompletion:
 
 
 @contextmanager
-def _cli_observation(options: CliOptions) -> Generator[_CliCompletion]:
+def _cli_observation(options: CliOptions | ParseError) -> Generator[_CliCompletion]:
     completion = _CliCompletion()
-    if options.progress_output is None:
+    if (
+        isinstance(options, ParseError)
+        or options.action is not None
+        or options.progress_output is None
+    ):
         yield completion
         return
     with observe_run(
@@ -823,51 +886,41 @@ async def run_script(
     run_tests_programmatic_fn: Callable[..., Coroutine[object, object, object]]
     | None = None,
 ) -> int:
-    """Own observation when embedding; standalone startup opens it before config."""
-    arguments = sys.argv[1:] if argv is None else argv
-    observed = _startup_observed.get()
-    _startup_observed.set(False)
-    options = parse_cli_args(arguments)
-    if (
-        observed
-        or not isinstance(options, CliOptions)
-        or options.action is not None
-        or options.progress_output is None
-    ):
-        return await _run_script(
-            arguments, run_tests_programmatic_fn=run_tests_programmatic_fn
-        )
-    with _cli_observation(options) as completion:
-        return completion.finish(
-            await _run_script(
-                arguments, run_tests_programmatic_fn=run_tests_programmatic_fn
-            )
-        )
+    """Run CLI arguments within the caller's async runtime."""
+    return await _run_script(
+        _CliInvocation(sys.argv[1:] if argv is None else argv),
+        run_tests_programmatic_fn=run_tests_programmatic_fn,
+    )
 
 
 async def _run_script(
-    argv: list[str] | None = None,
+    invocation: _CliInvocation,
     *,
     run_tests_programmatic_fn: Callable[..., Coroutine[object, object, object]]
     | None = None,
 ) -> int:
-    """Parse arguments and run tests."""
-    arguments = sys.argv[1:] if argv is None else argv
-    action_options = parse_cli_args(arguments)
-    if isinstance(action_options, CliOptions) and action_options.action is not None:
-        return _print_cli_action(action_options)
+    parsed = invocation.parse()
+    with _cli_observation(invocation.configure(parsed)) as completion:
+        if invocation.needs_config(parsed):
+            invocation.config_started = True
+            invocation.config = await host_run_sync(
+                load_project_config, start=Path.cwd()
+            )
+        return completion.finish(
+            await _execute_cli(
+                invocation, invocation.configure(parsed), run_tests_programmatic_fn
+            )
+        )
 
-    json_requested = "--json-output" in arguments
-    project_config = _startup_config.get()
-    _startup_config.set(None)
-    if project_config is None:
-        project_config = await host_run_sync(load_project_config, start=Path.cwd())
-    json_requested = json_requested or (
-        project_config.json_output and "--no-json-output" not in arguments
-    )
-    parsed = parse_cli_args(arguments, project_config=project_config)
+
+async def _execute_cli(
+    invocation: _CliInvocation,
+    parsed: CliOptions | ParseError,
+    run_tests_programmatic_fn: Callable[..., Coroutine[object, object, object]]
+    | None = None,
+) -> int:
     if isinstance(parsed, ParseError):
-        if json_requested:
+        if invocation.json_output():
             print(
                 json.dumps(
                     _json_error_document(
@@ -883,6 +936,12 @@ async def _run_script(
         return 2
 
     options = parsed
+    if options.action is not None:
+        return _print_cli_action(options)
+    project_config = invocation.config
+    if project_config is None:
+        msg = "CLI execution requires validated project configuration"
+        raise UnreachableError(msg)
     try:
         with runtime_scope(options.backend):
             return await _run_configured_script(
@@ -976,9 +1035,6 @@ async def _run_configured_script(  # noqa: C901, PLR0911, PLR0912, PLR0915
     project_config: ProjectConfig,
     run_tests_programmatic_fn: Callable[..., Coroutine[object, object, object]] | None,
 ) -> int:
-    if options.action is not None:
-        return _print_cli_action(options)
-
     history: History | None = None
     try:
         if options.failed:
@@ -1346,56 +1402,42 @@ async def _run_configured_script(  # noqa: C901, PLR0911, PLR0912, PLR0915
     return exit_code_from_summary(summary)
 
 
-def _selected_standalone_runner(coroutine: Coroutine[object, object, int]) -> int:
-    arguments = sys.argv[1:]
-    preliminary = parse_cli_args(arguments)
-    if isinstance(preliminary, ParseError) or preliminary.action is not None:
-        return asyncio.run(coroutine)
-    config = load_project_config(start=Path.cwd())
-    token = _startup_config.set(config)
-    try:
-        options = parse_cli_args(arguments, project_config=config)
-        if isinstance(options, ParseError):
-            return asyncio.run(coroutine)
-        try:
-            require_backend(options.backend)
-        except BadRequestError:
-            # Run only validation/error rendering; no fallback execution or imports.
-            return asyncio.run(coroutine)
-        return run(lambda: coroutine, backend=options.backend)
-    finally:
-        _startup_config.reset(token)
-
-
-def _standalone_runner(coroutine: Coroutine[object, object, int]) -> int:
-    options = parse_cli_args(sys.argv[1:])
-    if (
-        not isinstance(options, CliOptions)
-        or options.action is not None
-        or options.progress_output is None
-    ):
-        return _selected_standalone_runner(coroutine)
-    with _cli_observation(options) as completion:
-        token = _startup_observed.set(True)
-        try:
-            return completion.finish(_selected_standalone_runner(coroutine))
-        finally:
-            _startup_observed.reset(token)
+def _standalone_runner(invocation: _CliInvocation) -> int:
+    parsed = invocation.parse()
+    with _cli_observation(invocation.configure(parsed)) as completion:
+        if invocation.needs_config(parsed):
+            invocation.config_started = True
+            invocation.config = load_project_config(start=Path.cwd())
+        options = invocation.configure(parsed)
+        if isinstance(options, ParseError) or options.action is not None:
+            with closing(_execute_cli(invocation, options)) as coroutine:
+                return completion.finish(asyncio.run(coroutine))
+        return completion.finish(
+            run(lambda: _execute_cli(invocation, options), backend=options.backend)
+        )
 
 
 def main() -> None:
     """Main entry point for the CLI."""
-    sys.exit(main_inner(async_runner=_standalone_runner))
+    sys.exit(_main_inner(_CliInvocation(sys.argv[1:])))
 
 
-def main_inner(  # noqa: C901, PLR0911, PLR0912
+def main_inner(
     *,
     async_runner: Callable[[Coroutine[object, object, int]], int],
     argv: list[str] | None = None,
 ) -> int:
-    arguments = sys.argv[1:] if argv is None else argv
-    json_requested = "--json-output" in arguments
-    coroutine = run_script(arguments)
+    return _main_inner(
+        _CliInvocation(sys.argv[1:] if argv is None else argv),
+        async_runner=async_runner,
+    )
+
+
+def _main_inner(  # noqa: C901, PLR0911, PLR0912
+    invocation: _CliInvocation,
+    *,
+    async_runner: Callable[[Coroutine[object, object, int]], int] | None = None,
+) -> int:
 
     def render_error(
         error: BaseException,
@@ -1403,65 +1445,63 @@ def main_inner(  # noqa: C901, PLR0911, PLR0912
         category: str,
         exit_code: int,
     ) -> int:
-        if json_requested:
-            diagnostic = (
-                error.collection_diagnostic
-                if isinstance(error, CollectionError)
-                else None
-            ) or snapshot_exception(type(error), error, error.__traceback__)
-            document = _json_error_document(
-                category=category,
-                exception=diagnostic,
-                exit_code=exit_code,
-                message=str(error),
-                type_name=type(error).__name__,
-            )
-            if isinstance(error, CollectionError):
-                document["collection_output"] = error.collection_output
-                document["collection_warnings"] = list(error.collection_warnings)
-                document["uncaptured_output"] = error.uncaptured_output
-            print(json.dumps(document))
+        diagnostic = (
+            error.collection_diagnostic if isinstance(error, CollectionError) else None
+        ) or snapshot_exception(type(error), error, error.__traceback__)
+        document = _json_error_document(
+            category=category,
+            exception=diagnostic,
+            exit_code=exit_code,
+            message=str(error),
+            type_name=type(error).__name__,
+        )
+        if isinstance(error, CollectionError):
+            document["collection_output"] = error.collection_output
+            document["collection_warnings"] = list(error.collection_warnings)
+            document["uncaptured_output"] = error.uncaptured_output
+        print(json.dumps(document))
         return exit_code
 
     try:
-        return async_runner(coroutine)
+        if async_runner is None:
+            return _standalone_runner(invocation)
+        with closing(_run_script(invocation)) as coroutine:
+            return async_runner(coroutine)
     except CollectionError as error:
-        if json_requested:
+        if invocation.error_json_output():
             return render_error(error, category="collection", exit_code=2)
         print_error(
             format_collection_error(
-                error, full_traceback="--full-traceback" in arguments
+                error, full_traceback="--full-traceback" in invocation.arguments
             ),
             soft_wrap=True,
         )
         return 2
     except BadRequestError as error:
-        if json_requested:
+        if invocation.error_json_output():
             return render_error(error, category="configuration", exit_code=2)
         print_error(f"Bad request error: {error}")
         return 2
     except RunInfrastructureError as error:
-        if json_requested:
+        if invocation.error_json_output():
             return render_error(error, category="infrastructure", exit_code=2)
         print_error(f"Run infrastructure error: {error}")
         return 2
     except UnreachableError as error:
-        if json_requested:
+        if invocation.error_json_output():
             return render_error(error, category="internal", exit_code=2)
         print_error(f"Internal error: {error}")
         return 2
     except KeyboardInterrupt as error:
-        if json_requested:
+        if invocation.error_json_output(read_default=False):
             return render_error(error, category="interrupted", exit_code=2)
         print_error("Interrupted by user")
         return 2
     except Exception as error:
-        if json_requested:
+        if invocation.error_json_output():
             return render_error(error, category="unexpected", exit_code=1)
         print_error(f"Unexpected error: {error}")
         return 1
-    finally:
-        coroutine.close()
 
 
 if __name__ == "__main__":

@@ -1,0 +1,39 @@
+"""Starter: keep existing coverage and fixtures; add new tests below."""
+
+from collections.abc import Generator
+
+from snektest import fixture, test
+from subject import Store
+
+
+def create_user(store: Store, email: str) -> int:
+    return store.create(email)
+
+
+@fixture(scope="session")
+def store() -> Generator[Store]:
+    storage = Store()
+    try:
+        yield storage
+    finally:
+        storage.close()
+
+
+@fixture
+def transaction() -> Generator[Store]:
+    storage = store()
+    storage.begin()
+    try:
+        yield storage
+    finally:
+        storage.rollback()
+
+
+@test
+def test_round_trip_accepts_spaced_lookup() -> None:
+    store = transaction()
+    recorded = create_user(store, "  Ada@Example.org  ")
+    assert store.find("  ADA@example.ORG  ") == recorded
+
+
+# Append to the suite below this line.

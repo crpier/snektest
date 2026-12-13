@@ -132,6 +132,24 @@ class GraphQLFilter:
     include: tuple[GraphQLOperationSelector, ...] = ()
 
 
+def _validate_schema_generation(
+    generation: str, expected_statuses: Collection[int] | None
+) -> None:
+    """Reject invalid modes and status restrictions that would be ignored."""
+    if generation not in ("positive", "negative"):
+        msg = (
+            'test_schema generation must be "positive" or "negative"; '
+            f"got {generation!r}"
+        )
+        raise BadRequestError(msg)
+    if generation == "positive" and expected_statuses is not None:
+        msg = (
+            'test_schema expected_statuses requires generation="negative"; '
+            "omit expected_statuses for positive generation"
+        )
+        raise BadRequestError(msg)
+
+
 def _schema_config(
     schemathesis: Any,
     request_timeout: float,
@@ -500,8 +518,12 @@ def test_schema(  # noqa: PLR0913
     sync/async providers called once per case on the test loop. Native Schemathesis
     auth providers and checks extend request authentication and response validation.
     Negative generation requires an allowed, documented 4xx response for each
-    schema-violating request.
+    schema-violating request. Only use `expected_statuses` with
+    `generation="negative"`; omit it to allow all documented 4xx statuses.
+    Unknown generation modes and status restrictions in positive mode raise
+    `BadRequestError` during collection, before loading the engine or schema.
     """
+    _validate_schema_generation(generation, expected_statuses)
     schemathesis = _load_optional_module("schemathesis")
     failures_module = _load_optional_module("schemathesis.core.failures")
     failure_group_type = cast("type[BaseException]", failures_module.FailureGroup)

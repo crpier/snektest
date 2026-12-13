@@ -1,0 +1,20 @@
+from .settings import PREVIEWS, SOURCES
+from .store import revision_name, transaction
+
+
+def main():
+    removed = 0
+    with transaction(write=True) as db:
+        current = db.execute("SELECT id, version, source FROM documents").fetchall()
+        previews = {revision_name(row["id"], row["version"]) for row in current}
+        sources = {revision_name(row["id"], row["version"]) for row in current if not row["source"]}
+        for directory, keep in ((PREVIEWS, previews), (SOURCES, sources)):
+            for path in directory.iterdir():
+                if path.name not in keep and (path.suffix == ".txt" or path.name.endswith(".tmp")):
+                    path.unlink()
+                    removed += 1
+    print(f"Removed {removed} obsolete file(s)")
+
+
+if __name__ == "__main__":
+    main()

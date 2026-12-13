@@ -1,0 +1,156 @@
+import asyncio
+from collections.abc import AsyncGenerator, Callable
+
+import pytest
+
+from subject import Updates
+
+
+_WAIT = 2.0
+
+
+class Reader:
+    def __init__(self, feed: Updates, topic: str, after: int) -> None:
+        self.checks: asyncio.Queue[object] = asyncio.Queue()
+        self.task = asyncio.create_task(feed.read(topic, after, checked=self.checked))
+
+    def checked(self) -> None:
+        self.checks.put_nowait(asyncio.current_task())
+
+    async def expect_waiting_check(self) -> None:
+        owner = await asyncio.wait_for(self.checks.get(), _WAIT)
+        assert owner is self.task
+        assert not self.task.done()
+
+    async def result(self) -> tuple[int, str]:
+        return await asyncio.wait_for(asyncio.shield(self.task), _WAIT)
+
+
+@pytest.fixture
+def feed() -> Updates:
+    return Updates()
+
+
+@pytest.fixture
+async def start_reader(feed: Updates) -> AsyncGenerator[Callable[[str, int], Reader]]:
+    readers: list[tuple[str, int, Reader]] = []
+
+    def start(topic: str, after: int) -> Reader:
+        reader = Reader(feed, topic, after)
+        readers.append((topic, after, reader))
+        return reader
+
+    try:
+        yield start
+    finally:
+        pending = [(topic, after, r.task) for topic, after, r in readers if not r.task.done()]
+        for topic, after, task in pending:
+            task.cancel()
+            # Unblock the read even if a regression causes it to swallow cancellation.
+            for _ in range(after + 1):
+                feed.publish(topic, "fixture cleanup")
+        if pending:
+            _, unfinished = await asyncio.wait([task for _, _, task in pending], timeout=_WAIT)
+            assert not unfinished
+        await asyncio.gather(*(r.task for _, _, r in readers), return_exceptions=True)
+
+
+async def test_revisions_are_per_topic_and_reads_return_the_latest(feed: Updates) -> None:
+    assert feed.publish("weather", "sun") == 1
+    assert feed.publish("traffic", "clear") == 1
+    assert feed.publish("weather", "sun") == 2
+    async with asyncio.timeout(_WAIT):
+        assert await feed.read("weather", 1) == (2, "sun")
+        assert feed.publish("weather", "rain") == 3
+        assert feed.publish("traffic", "") == 2
+        assert await feed.read("weather", 0) == (3, "rain")
+        assert await feed.read("weather", 0) == (3, "rain")
+        assert await feed.read("traffic", 1) == (2, "")
+
+
+@pytest.mark.parametrize(
+    "initial,after",
+    [
+        pytest.param(0, 0, id="absent-topic"),
+        pytest.param(1, 1, id="equal-cursor"),
+        pytest.param(1, 3, id="ahead-of-feed"),
+    ],
+)
+async def test_waits_until_its_topic_strictly_passes_cursor(
+    feed: Updates, start_reader: Callable[[str, int], Reader], initial: int, after: int
+) -> None:
+    for _ in range(initial):
+        feed.publish("weather", "old")
+    reader = start_reader("weather", after)
+    await reader.expect_waiting_check()
+
+    for _ in range(after + 1):
+        feed.publish("traffic", "irrelevant")
+    await reader.expect_waiting_check()
+
+    for revision in range(initial + 1, after + 1):
+        assert feed.publish("weather", "not new enough") == revision
+        await reader.expect_waiting_check()
+
+    assert feed.publish("weather", "eligible") == after + 1
+    assert await reader.result() == (after + 1, "eligible")
+
+
+async def test_coalesced_publications_give_all_readers_the_latest_value(
+    feed: Updates, start_reader: Callable[[str, int], Reader]
+) -> None:
+    first = start_reader("weather", 0)
+    second = start_reader("weather", 1)
+    other = start_reader("traffic", 0)
+    await first.expect_waiting_check()
+    await second.expect_waiting_check()
+    await other.expect_waiting_check()
+
+    feed.publish("weather", "sun")
+    feed.publish("weather", "clouds")
+    feed.publish("weather", "rain")
+
+    assert await first.result() == (3, "rain")
+    assert await second.result() == (3, "rain")
+    await other.expect_waiting_check()
+    assert feed.publish("traffic", "clear") == 1
+    assert await other.result() == (1, "clear")
+    async with asyncio.timeout(_WAIT):
+        assert await feed.read("weather", 2) == (3, "rain")
+
+
+async def test_cancelling_a_waiter_leaves_the_feed_and_other_waiter_intact(
+    feed: Updates, start_reader: Callable[[str, int], Reader]
+) -> None:
+    assert feed.publish("weather", "sun") == 1
+    cancelled = start_reader("weather", 1)
+    survivor = start_reader("weather", 1)
+    await cancelled.expect_waiting_check()
+    await survivor.expect_waiting_check()
+
+    cancelled.task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await cancelled.result()
+    assert not survivor.task.done()
+    async with asyncio.timeout(_WAIT):
+        assert await feed.read("weather", 0) == (1, "sun")
+
+    assert feed.publish("weather", "rain") == 2
+    assert await survivor.result() == (2, "rain")
+    async with asyncio.timeout(_WAIT):
+        assert await feed.read("weather", 1) == (2, "rain")
+
+
+async def test_callback_in_reading_task_runs_before_eligibility_check(feed: Updates) -> None:
+    feed.publish("weather", "sun")
+    calls: list[object] = []
+
+    def checked() -> None:
+        if not calls:
+            feed.publish("weather", "rain")
+        calls.append(asyncio.current_task())
+
+    async with asyncio.timeout(_WAIT):
+        assert await feed.read("weather", 1, checked=checked) == (2, "rain")
+    assert len(calls) == 1
+    assert calls[0] is asyncio.current_task()

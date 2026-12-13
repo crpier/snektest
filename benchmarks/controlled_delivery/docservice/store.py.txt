@@ -1,0 +1,65 @@
+import os
+import sqlite3
+from contextlib import contextmanager
+from uuid import uuid4
+
+from .settings import DB, INBOX, PREVIEWS, SOURCES
+
+
+def initialize():
+    for path in (INBOX, SOURCES, PREVIEWS):
+        path.mkdir(mode=0o700, exist_ok=True)
+    with transaction(create=True) as db:
+        db.execute("PRAGMA journal_mode=WAL")
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS documents (
+                id TEXT PRIMARY KEY,
+                version INTEGER NOT NULL,
+                source TEXT,
+                status TEXT NOT NULL CHECK(status IN ('pending', 'ready', 'invalid'))
+            )
+        """)
+        db.execute("CREATE INDEX IF NOT EXISTS document_jobs ON documents (status, source)")
+
+
+@contextmanager
+def transaction(*, write=False, create=False):
+    uri = DB.as_uri() + ("?mode=rwc" if create else "?mode=rw")
+    db = sqlite3.connect(uri, uri=True, timeout=10)
+    db.row_factory = sqlite3.Row
+    try:
+        if write:
+            db.execute("BEGIN IMMEDIATE")
+        yield db
+        db.commit()
+    except BaseException:
+        db.rollback()
+        raise
+    finally:
+        db.close()
+
+
+def revision_name(document_id, version):
+    return f"{document_id}.{version}.txt"
+
+
+def atomic_write(path, data):
+    temporary = path.with_name(f".{uuid4().hex}.tmp")
+    try:
+        with temporary.open("xb") as stream:
+            stream.write(data)
+        os.replace(temporary, path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def get_document(db, document_id):
+    return db.execute("SELECT * FROM documents WHERE id = ?", (document_id,)).fetchone()
+
+
+def is_current_job(row, version):
+    return row is not None and row["version"] == version and row["status"] == "pending"
+
+
+if __name__ == "__main__":
+    initialize()

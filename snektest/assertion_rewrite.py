@@ -215,6 +215,9 @@ class _Rewrite(ast.NodeTransformer):
 
     @override
     def generic_visit(self, node: ast.AST) -> ast.AST:
+        # An expression cannot contain an assert statement, even inside a lambda.
+        if isinstance(node, ast.expr):
+            return node
         outer = self.in_function
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             self.in_function = True

@@ -1,0 +1,108 @@
+import os
+import re
+from uuid import uuid4
+
+from flask import Flask, Response, abort, request
+from kombu.exceptions import OperationalError
+from werkzeug.serving import run_simple
+
+from .jobs import build_preview
+from .settings import MAX_BYTES, PREVIEWS, ROOT, SOURCES
+from .store import atomic_write, get_document, revision_name, transaction
+
+app = Flask(__name__)
+app.config.update(MAX_CONTENT_LENGTH=MAX_BYTES + 4096)
+SOURCE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,62}\.txt")
+
+
+def _input():
+    if request.is_json:
+        payload = request.get_json()
+        name = payload.get("source") if isinstance(payload, dict) else None
+        if not isinstance(name, str) or not SOURCE_NAME.fullmatch(name):
+            abort(400, description="Expected a simple .txt inbox filename")
+        return name, None
+
+    upload = request.files.get("file")
+    if upload is None:
+        abort(400, description="Expected multipart field 'file'")
+    raw = upload.stream.read(MAX_BYTES + 1)
+    if len(raw) > MAX_BYTES:
+        abort(413)
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        abort(400, description="Expected UTF-8 text")
+    if not text.strip():
+        abort(400, description="Expected nonempty text")
+    return None, raw
+
+
+def _save(document_id, *, new):
+    source, raw = _input()
+    with transaction(write=True) as db:
+        if new:
+            version = 1
+        else:
+            previous = get_document(db, document_id)
+            if previous is None:
+                abort(404)
+            version = previous["version"] + 1
+        if raw is not None:
+            atomic_write(SOURCES / revision_name(document_id, version), raw)
+        db.execute("""
+            INSERT INTO documents VALUES (?, ?, ?, 'pending')
+            ON CONFLICT(id) DO UPDATE SET version=excluded.version, source=excluded.source,
+                status=excluded.status
+        """, (document_id, version, source))
+    try:
+        build_preview.delay(document_id, version)
+    except OperationalError:
+        app.logger.exception("Build dispatch failed for %s; recovery will reschedule", document_id)
+    return {"id": document_id, "version": version}, 202, {
+        "Location": f"/documents/{document_id}"
+    }
+
+
+@app.post("/documents")
+def create_document():
+    return _save(uuid4().hex, new=True)
+
+
+@app.put("/documents/<document_id>")
+def replace_document(document_id):
+    return _save(document_id, new=False)
+
+
+@app.get("/documents/<document_id>")
+def document_status(document_id):
+    with transaction() as db:
+        row = get_document(db, document_id)
+        if row is None:
+            abort(404)
+        return {key: row[key] for key in ("id", "version", "status")}
+
+
+@app.get("/documents/<document_id>/preview")
+def get_preview(document_id):
+    # Serialize the short read with pointer changes and filesystem cleanup.
+    with transaction(write=True) as db:
+        row = get_document(db, document_id)
+        if row is None:
+            abort(404)
+        if row["status"] != "ready":
+            abort(409, description=f"Preview is {row['status']}")
+        path = PREVIEWS / revision_name(document_id, row["version"])
+        return Response(path.read_bytes(), mimetype="text/plain", headers={"Cache-Control": "no-store"})
+
+
+@app.delete("/documents/<document_id>")
+def delete_document(document_id):
+    with transaction(write=True) as db:
+        db.execute("DELETE FROM documents WHERE id=?", (document_id,))
+    return "", 204
+
+
+if __name__ == "__main__":
+    os.umask(0o077)
+    run_simple(f"unix://{ROOT / 'http.sock'}", 0, app, threaded=True)

@@ -128,6 +128,8 @@ Cached fixtures must not declare parameters, even optional ones; this is
 checked without evaluating deferred annotations. Call fixtures inside a managed
 lifetime, not at import time. For standalone setup, extract an ordinary context
 manager. Wrap the actual test work if the resource needs to see its exception.
+For Hypothesis, a function fixture lasts through the whole property. Put
+per-example transactions and cleanup in `with` or `async with` inside the body.
 
 Load dependencies by calling them inside the dependent fixture. Function can
 depend on function, session, or run; session on session or run; run on run only.
@@ -202,7 +204,9 @@ for exact booleans and `assert value is not None` or `assert isinstance(value, s
 to narrow. Use exported `assert_*` helpers in ordinary imported modules. False
 rewritten statements and failing helpers raise `AssertionFailure` and honor
 `xfail=`. Explicit `raise AssertionError` and application assertions remain
-errors. Use an unoptimized interpreter: `-O`, `-OO`, and nonzero
+errors. For a blank `AssertionError:`, inspect the last traceback location:
+move test expectations into a collected test or use a helper; investigate an
+application invariant as an error. Use an unoptimized interpreter: `-O`, `-OO`, and nonzero
 `PYTHONOPTIMIZE` are rejected before test imports.
 
 Comparison chains show the failed link within eight comparisons. A top-level
@@ -542,6 +546,52 @@ to the worker, keeping the worker context through bounded example cleanup.
 Asyncio force-closes resistant suspended examples and reports finalizer
 errors as `task_cleanup`; Trio aborts before another case if cleanup
 cannot finish.
+
+A fixture call can start fresh setup without releasing previous resources.
+Enter per-example cleanup contexts inside the property, even for discarded
+examples. For generated action sequences or controlled delivery orders, read
+`snektest --agent-docs stateful`.
+""",
+    ),
+    "stateful": (
+        "generated action sequences and controlled async delivery",
+        """## Stateful properties and controlled async delivery
+
+Print `snektest --example stateful` for both patterns:
+
+- **Fixed actions:** Use `@test_hypothesis(st.permutations(actions))` when each
+  example attempts the same actions once, regardless of earlier steps. The
+  synchronous publication example starts with a rendered but unpublished preview
+  and reorders cleanup, replacement, and delivery of the original publication.
+  Check visibility after each action and verify the replacement can finish.
+  Generation need not cover every order; shrinking does not shorten a permutation.
+- **Changing choices:** Use `@test_hypothesis(st.data())` and draw from the
+  currently legal actions with stable labels (e.g. `delivery 1`). Draw in the
+  example task or a directly awaited helper, not in delivery tasks. The asyncio
+  replica draws a delivery count and chooses among the remaining deliveries.
+
+Use pending values when only application order matters. Park real tasks at an
+explicit application seam when work must already be in flight. Wait for readiness,
+release just the chosen operation, and wait for evidence of completion before
+checking its effect. Opening a gate does not mean work finished, and enqueuing a
+child job does not mean that job ran. Wait for an observation boundary, not the
+expected result: assert the observed value so a wrong value fails as an assertion
+rather than a timeout.
+
+Allocate fresh state and own cleanup inside each example, including shrinking
+and replay attempts. Snektest fixture teardown is property-level, not per
+example. Use a task group to cancel and join still-parked work on failure; on
+success, finish or explicitly cancel and join it.
+
+Hypothesis shrinks generated inputs, not global event-loop scheduling or
+uncontrolled I/O. The `Rerun:` selector runs the property again, not a chosen
+delivery trace. Optionally set `print_blob=True` in Hypothesis settings to get
+a version-specific `@reproduce_failure(...)` decorator. Pin an important
+sequence as a plain `@test` with its own selector, as in `test_stale_delivery`.
+Use `hypothesis.note()` in the example task for a short account of completed
+effects, not an entire event log. When reading JSON, check exception notes,
+nested group members and `captured_output` (especially for blob replay).
+Draw labels and notes can expose data; use safe IDs.
 """,
     ),
     "cli": (
@@ -619,6 +669,8 @@ The nearest `pyproject.toml` may set `[tool.snektest]` defaults for
 `false`), `mark`, `capture_output`, `json_output`, and `junit_output`.
 Explicit filters replace configured paths. Flags override settings, including
 `--no-mark`, `--capture-output`, `--no-json-output`, and `--no-junit-output`.
+The last JSON/console flag wins even on usage errors; an otherwise valid
+project default also applies to progress-file creation errors.
 
 ### Collection failures
 
@@ -710,6 +762,7 @@ backend, timeout, capture, workers, typing config, and baseline comparison
 settings. They drop suite filters and clear an overridden project marker.
 They do not reconstruct suite state, launch a debugger, replay arbitrary
 Python startup options, or write reports, progress sidecars, or baseline updates.
+If a project launcher creates disposable resources, reuse it with the selector.
 
 Console-only runs discard clean-pass captured output even for hidden lines.
 JSON, JUnit, and embedded `run` retain passing output by default. `RunResult`
@@ -1227,7 +1280,8 @@ query values, or request bodies.
 
 Use `generation="negative"` on `@test_schema` to generate requests that violate
 the spec. A response passes only if it uses an allowed, documented 4xx status.
-`expected_statuses` defaults to all 4xx responses. Accepted 2xx responses and
+Set `expected_statuses` only with negative generation (default: all 4xx).
+Positive mode with a status restriction or an unknown mode fails collection. Accepted 2xx responses and
 all 5xx responses fail. Negative workflows are not supported. Negative operation
 cases are named like `test_invalid_requests[negative POST /users]`. Auth, checks, filters, fixtures,
 response validation, and Hypothesis settings still apply. An operation with no
@@ -1530,6 +1584,7 @@ EXAMPLE_FILES: dict[str, str] = {
     "outcomes": "outcomes.py",
     "parametrize": "parametrize.py",
     "schema": "schema.py",
+    "stateful": "stateful.py",
     "transactions": "transactions.py",
     "typing": "type_contracts.py",
 }
