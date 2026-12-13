@@ -1,0 +1,181 @@
+import asyncio
+from collections.abc import AsyncGenerator
+from dataclasses import dataclass
+
+from snektest import assert_raises, fixture, test
+from subject import Updates
+
+
+@dataclass(frozen=True)
+class ReadProbe:
+    task: asyncio.Task[tuple[int, str]]
+    checks: asyncio.Queue[asyncio.Task[object] | None]
+
+
+class Readers:
+    def __init__(self) -> None:
+        self.feed = Updates()
+        self.tasks: list[asyncio.Task[tuple[int, str]]] = []
+
+    def start(self, topic: str, after: int) -> ReadProbe:
+        checks: asyncio.Queue[asyncio.Task[object] | None] = asyncio.Queue()
+
+        def checked() -> None:
+            checks.put_nowait(asyncio.current_task())
+
+        task = asyncio.create_task(self.feed.read(topic, after, checked=checked))
+        self.tasks.append(task)
+        return ReadProbe(task, checks)
+
+
+@fixture
+async def readers() -> AsyncGenerator[Readers]:
+    pool = Readers()
+    try:
+        yield pool
+    finally:
+        for task in pool.tasks:
+            if not task.done():
+                task.cancel()
+        if pool.tasks:
+            done, pending = await asyncio.wait(pool.tasks, timeout=2)
+            _ = await asyncio.gather(*done, return_exceptions=True)
+            assert not pending, "reader tasks did not stop during cleanup"
+
+
+@test
+async def test_revisions_are_per_topic_and_reads_keep_the_latest_value() -> None:
+    feed = Updates()
+    first = feed.publish("news", "original")
+    other = feed.publish("weather", "sunny")
+    second = feed.publish("news", "replacement")
+    repeated = feed.publish("news", "replacement")
+    empty = feed.publish("weather", "")
+    assert (first, other, second, repeated, empty) == (1, 1, 2, 3, 2)
+
+    async with asyncio.timeout(2):
+        latest = await feed.read("news", 0)
+        reread = await feed.read("news", 2)
+        weather = await feed.read("weather", 1)
+    assert latest == (3, "replacement")
+    assert reread == (3, "replacement")
+    assert weather == (2, "")
+
+
+@test
+async def test_unrelated_publish_wakes_a_reader_without_satisfying_it() -> None:
+    pool = await readers()
+    reader = pool.start("news", 0)
+    async with asyncio.timeout(2):
+        initial_check = await reader.checks.get()
+        assert initial_check is reader.task
+        assert not reader.task.done(), "an unpublished topic has no update"
+
+        pool.feed.publish("weather", "rain")
+        unrelated_check = await reader.checks.get()
+        assert unrelated_check is reader.task
+        assert not reader.task.done(), "weather is not an update to news"
+
+        pool.feed.publish("news", "headline")
+        result = await asyncio.shield(reader.task)
+    assert result == (1, "headline")
+    assert not reader.checks.empty(), "a successful wakeup must also check eligibility"
+    final_check = reader.checks.get_nowait()
+    assert final_check is reader.task
+
+
+@test
+async def test_reader_waits_until_revision_strictly_exceeds_its_cursor() -> None:
+    pool = await readers()
+    pool.feed.publish("news", "one")
+    reader = pool.start("news", 3)
+    async with asyncio.timeout(2):
+        await reader.checks.get()
+        assert not reader.task.done(), "revision 1 is below the cursor"
+
+        pool.feed.publish("news", "two")
+        await reader.checks.get()
+        assert not reader.task.done(), "revision 2 is below the cursor"
+
+        pool.feed.publish("news", "three")
+        await reader.checks.get()
+        assert not reader.task.done(), "revision 3 equals the cursor"
+
+        pool.feed.publish("news", "four")
+        result = await asyncio.shield(reader.task)
+    assert result == (4, "four")
+
+
+@test
+async def test_burst_delivers_the_latest_revision_to_all_waiting_readers() -> None:
+    pool = await readers()
+    first = pool.start("news", 0)
+    second = pool.start("news", 0)
+    ahead = pool.start("news", 2)
+    async with asyncio.timeout(2):
+        await first.checks.get()
+        await second.checks.get()
+        await ahead.checks.get()
+        assert not first.task.done()
+        assert not second.task.done()
+        assert not ahead.task.done()
+
+        # No reader runs between these synchronous publishes.
+        pool.feed.publish("news", "one")
+        pool.feed.publish("news", "two")
+        pool.feed.publish("news", "three")
+        first_result = await asyncio.shield(first.task)
+        second_result = await asyncio.shield(second.task)
+        ahead_result = await asyncio.shield(ahead.task)
+    assert first_result == (3, "three")
+    assert second_result == (3, "three")
+    assert ahead_result == (3, "three")
+
+
+@test
+async def test_cancelling_a_waiter_preserves_other_readers_and_feed_state() -> None:
+    pool = await readers()
+    initial = pool.feed.publish("news", "original")
+    cancelled = pool.start("news", initial)
+    survivor = pool.start("news", initial)
+    async with asyncio.timeout(2):
+        await cancelled.checks.get()
+        await survivor.checks.get()
+        assert not cancelled.task.done()
+        assert not survivor.task.done()
+
+        cancelled.task.cancel()
+        done, _ = await asyncio.wait((cancelled.task,), timeout=1)
+        assert cancelled.task in done, "the waiting read should propagate cancellation"
+        with assert_raises(asyncio.CancelledError):
+            _ = await cancelled.task
+
+        assert not survivor.task.done(), "cancellation must not finish another read"
+        stored = await pool.feed.read("news", 0)
+        assert stored == (1, "original")
+
+        new_revision = pool.feed.publish("news", "next")
+        assert new_revision == 2
+        result = await asyncio.shield(survivor.task)
+        fresh = await pool.feed.read("news", 1)
+    assert result == (2, "next")
+    assert fresh == (2, "next")
+
+
+@test
+async def test_checked_runs_in_the_reading_task_before_the_immediate_check() -> None:
+    feed = Updates()
+    feed.publish("news", "old")
+    reading_task = asyncio.current_task()
+    in_reading_task: list[bool] = []
+
+    def checked() -> None:
+        if not in_reading_task:
+            feed.publish("news", "published by callback")
+        in_reading_task.append(asyncio.current_task() is reading_task)
+
+    async with asyncio.timeout(2):
+        result = await feed.read("news", 0, checked=checked)
+    assert in_reading_task
+    assert all(in_reading_task)
+    assert result == (2, "published by callback")

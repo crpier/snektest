@@ -1,0 +1,140 @@
+import asyncio
+from collections.abc import AsyncGenerator, Generator
+from contextlib import asynccontextmanager
+
+from snektest import assert_raises, fixture, test
+
+from subject import Updates
+
+
+@fixture
+def feed() -> Generator[Updates]:
+    yield Updates()
+
+
+class Reader:
+    def __init__(self, updates: Updates, topic: str, after: int) -> None:
+        self.checks: asyncio.Queue[object] = asyncio.Queue()
+        self.task = asyncio.create_task(updates.read(topic, after, checked=self.checked))
+
+    def checked(self) -> None:
+        self.checks.put_nowait(asyncio.current_task())
+
+
+@asynccontextmanager
+async def waiting_reader(updates: Updates, topic: str, after: int) -> AsyncGenerator[Reader]:
+    reader = Reader(updates, topic, after)
+    try:
+        yield reader
+    finally:
+        if not reader.task.done():
+            reader.task.cancel()
+        await asyncio.gather(reader.task, return_exceptions=True)
+
+
+@test
+async def test_publish_counts_each_topic_independently_and_reads_do_not_consume() -> None:
+    updates = feed()
+    async with asyncio.timeout(3):
+        assert updates.publish("weather", "sun") == 1
+        assert updates.publish("traffic", "clear") == 1
+        assert updates.publish("weather", "sun") == 2
+        assert updates.publish("weather", "rain") == 3
+        assert updates.publish("traffic", "slow") == 2
+
+        assert await updates.read("weather", 0) == (3, "rain")
+        assert await updates.read("weather", 2) == (3, "rain")
+        assert await updates.read("weather", 0) == (3, "rain")
+        assert await updates.read("traffic", 1) == (2, "slow")
+
+
+@test
+async def test_waiter_rechecks_unrelated_and_ineligible_updates() -> None:
+    updates = feed()
+    updates.publish("traffic", "clear")
+    async with asyncio.timeout(3), waiting_reader(updates, "weather", 2) as reader:
+        assert await reader.checks.get() is reader.task
+        assert not reader.task.done()
+
+        updates.publish("traffic", "slow")
+        assert await reader.checks.get() is reader.task
+        assert not reader.task.done()
+
+        assert updates.publish("weather", "sun") == 1
+        assert await reader.checks.get() is reader.task
+        assert not reader.task.done()
+
+        assert updates.publish("weather", "clouds") == 2
+        assert await reader.checks.get() is reader.task
+        assert not reader.task.done()
+
+        assert updates.publish("weather", "rain") == 3
+        assert await reader.checks.get() is reader.task
+        assert await reader.task == (3, "rain")
+
+
+@test
+async def test_multiple_waiters_see_the_latest_value_after_a_burst() -> None:
+    updates = feed()
+    updates.publish("weather", "sun")
+    async with (
+        asyncio.timeout(3),
+        waiting_reader(updates, "weather", 1) as first,
+        waiting_reader(updates, "weather", 2) as second,
+    ):
+        assert await first.checks.get() is first.task
+        assert await second.checks.get() is second.task
+        assert not first.task.done()
+        assert not second.task.done()
+
+        # No suspension between publishes: neither reader should see an older value.
+        assert updates.publish("weather", "clouds") == 2
+        assert updates.publish("weather", "rain") == 3
+        assert updates.publish("weather", "snow") == 4
+
+        assert await first.task == (4, "snow")
+        assert await second.task == (4, "snow")
+
+
+@test
+async def test_cancelling_a_waiter_preserves_the_feed_and_other_readers() -> None:
+    updates = feed()
+    updates.publish("weather", "sun")
+    async with (
+        asyncio.timeout(3),
+        waiting_reader(updates, "weather", 1) as leaving,
+        waiting_reader(updates, "weather", 1) as staying,
+    ):
+        assert await leaving.checks.get() is leaving.task
+        assert await staying.checks.get() is staying.task
+        assert not leaving.task.done()
+        assert not staying.task.done()
+
+        leaving.task.cancel()
+        with assert_raises(asyncio.CancelledError):
+            await leaving.task
+        assert leaving.task.cancelled()
+        assert not staying.task.done()
+        assert await updates.read("weather", 0) == (1, "sun")
+
+        async with waiting_reader(updates, "weather", 1) as newcomer:
+            assert await newcomer.checks.get() is newcomer.task
+            assert not newcomer.task.done()
+            assert updates.publish("weather", "rain") == 2
+            assert await staying.task == (2, "rain")
+            assert await newcomer.task == (2, "rain")
+
+
+@test
+async def test_checked_runs_in_the_reading_task_before_an_immediate_read() -> None:
+    updates = feed()
+    updates.publish("weather", "sun")
+    calls: list[object] = []
+
+    def checked() -> None:
+        calls.append(asyncio.current_task())
+        updates.publish("weather", "rain")
+
+    async with asyncio.timeout(3):
+        assert await updates.read("weather", 0, checked=checked) == (2, "rain")
+    assert calls == [asyncio.current_task()]

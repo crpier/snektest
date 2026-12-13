@@ -1,0 +1,209 @@
+"""Replay the frozen paired pilot, without authors, guidance staging or telemetry."""
+
+lazy import argparse
+lazy import json
+lazy import subprocess
+lazy import sys
+lazy from pathlib import Path
+
+lazy from benchmarks.comparison import score, stage
+
+ASSETS = Path(__file__).resolve().parent
+STARTER_SELECTOR = f"{stage.TEST}::test_round_trip_accepts_spaced_lookup"
+
+
+def require(condition: object, message: str) -> None:
+    if not condition:
+        raise ValueError(message)
+
+
+def write_json(path: Path, data: object) -> None:
+    path.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+
+def workspace(root: Path, job: score.Job) -> Path:
+    folder = root / "work" / job["id"]
+    stage._workspace(folder, job, "", classic=False, files={})  # noqa: SLF001 - reuse stock config and scenario
+    (folder / "check").unlink()  # No author check or launcher in a replay.
+    return folder
+
+
+def restore(folder: Path, statuses: list[str], starter: bytes) -> None:
+    for number, status in enumerate(statuses, 1):
+        source = (ASSETS / folder.name / f"attempt{number}.py.txt").read_bytes()
+        require(source.startswith(starter), f"{folder.name}: altered starter prefix")
+        attempt = folder / f".attempt{number}"
+        attempt.mkdir()
+        (attempt / "source.txt").write_bytes(source)
+        (attempt / "status").write_text(f"{status}\n", encoding="ascii")
+        (folder / stage.TEST).write_bytes(source)
+
+
+def grade(root: Path) -> None:
+    # The stock scorer runs each command in its own scratch directory, with its
+    # own XDG_CACHE_HOME. Retain the detailed score evidence only in the run.
+    scorer = [sys.executable, "-B", "-m", "benchmarks.comparison.score"]
+    subprocess.run(  # noqa: S603 - fixed local module, no shell
+        [*scorer, str(root), "--workers", "4"],
+        cwd=stage.REPO,
+        check=True,
+    )
+
+
+def read_score(root: Path, job: score.Job) -> score.Record:
+    path = root / "scores" / f"{job['id']}.json"
+    result: score.Record = json.loads(path.read_bytes())
+    source = (root / "work" / job["id"] / stage.TEST).read_bytes()
+    require(
+        result.get("source_sha256") == score.digest(source), f"{path}: source mismatch"
+    )
+    return result
+
+
+def witnessed(faults: score.Record) -> set[str]:
+    return {name for name, fault in faults.items() if fault["witness"] is not None}
+
+
+def calibrate(result: score.Record) -> None:
+    oracles = result["faults"]["oracles"]
+    audit = result["lifecycle_audit"]
+    # The full Repo audit also requires multiple parameter cases; a starter
+    # intentionally has one case, so validate its observed lifecycle trace.
+    require(
+        result["runtime_valid"]
+        and result["reference"]["first"]["selectors"] == [STARTER_SELECTOR]
+        and result["strict_ty"]["status"] == "pass"
+        and audit["selectors_match"]
+        and audit["run"]["status"] == "pass"
+        and not audit["run"]["events_truncated"]
+        and audit["run"]["events"] == ["__init__", "begin", "rollback", "close"]
+        and witnessed(oracles) == {"lookup_spaces"}
+        and oracles["lookup_spaces"]["witness"] == STARTER_SELECTOR
+        and not witnessed(result["faults"]["recovery"]),
+        f"{result['framework']} starter calibration failed",
+    )
+
+
+def summarize(result: score.Record, base: score.Record | None) -> score.Record:
+    keys = ("id", "rep", "task", "framework", "status", "runtime_valid", "case_count")
+    row = {key: result[key] for key in keys}
+    # This label describes the original authoring condition, not this replay.
+    row["guidance"] = "product"
+    row["strict_ty"] = result["strict_ty"]["status"]
+    row["lifecycle_audit"] = result["lifecycle_audit"]["status"]
+    row["usable"] = (
+        row["runtime_valid"]
+        and row["strict_ty"] == "pass"
+        and row["lifecycle_audit"] in {"pass", "not_applicable"}
+    )
+    row["detections"] = None
+    if not row["runtime_valid"]:
+        return row
+    if base is not None:
+        retained = STARTER_SELECTOR in result["reference"]["first"]["selectors"]
+        row["starter_selectors_retained"] = retained
+        row["usable"] = row["usable"] and retained
+    detections = {}
+    for group, faults in result["faults"].items():
+        inherited: set[str] = set()
+        if base is not None:
+            baseline = base["faults"][group]
+            require(
+                {name: fault["subject_sha256"] for name, fault in faults.items()}
+                == {name: fault["subject_sha256"] for name, fault in baseline.items()},
+                f"{result['id']}: different fault subjects for {group}",
+            )
+            inherited = witnessed(baseline)
+        caught = witnessed(faults)
+        detections[group] = {
+            "caught": sorted(caught - inherited),
+            "possible": len(faults) - len(inherited),
+            "lost_starter_detections": sorted(inherited - caught),
+        }
+    row["detections"] = detections
+    return row
+
+
+def replay(root: Path, *, first: bool) -> int:
+    require(not root.is_relative_to(stage.REPO), "run must be outside the checkout")
+    jobs = score.load_jobs(ASSETS, [])
+    checks = json.loads((ASSETS / "checks.json").read_bytes())
+    expected = json.loads((ASSETS / "pilot-results.json").read_bytes())
+    require(
+        {job["id"] for job in jobs} == checks.keys() == expected.keys(),
+        "inconsistent job inventory",
+    )
+    controls = [job for job in jobs if job["task"] == "repo" and job["rep"] == 1]
+    starters = {
+        arm: (ASSETS / f"starter-{arm}.py.txt").read_bytes()
+        for arm in ("pytest", "snektest")
+    }
+    require(
+        sorted(job["framework"] for job in controls) == sorted(starters),
+        "need one control per arm",
+    )
+    root.mkdir(exist_ok=False)
+    base_root = root / "starter-control"
+    for packet, plan in ((root, jobs), (base_root, controls)):
+        (packet / "work").mkdir(parents=True)
+        write_json(packet / "jobs.json", plan)
+        for job in plan:
+            folder = workspace(packet, job)
+            starter = starters[job["framework"]] if job["task"] == "repo" else b""
+            if packet == base_root:
+                (folder / stage.TEST).write_bytes(starter)
+            else:
+                statuses = checks[job["id"]]
+                restore(folder, statuses[:1] if first else statuses, starter)
+    grade(base_root)
+    baselines = {}
+    for job in controls:
+        result = read_score(base_root, job)
+        calibrate(result)
+        baselines[job["framework"]] = result
+    print("Both starters calibrated (lookup_spaces only).", flush=True)
+    grade(root)
+    results = {}
+    failures = []
+    for job in jobs:
+        job_id = job["id"]
+        result = read_score(root, job)
+        base = baselines[job["framework"]] if job["task"] == "repo" else None
+        row = summarize(result, base)
+        results[job_id] = row
+        if first and len(checks[job_id]) > 1:
+            # Final detections aren't a golden for revised submissions' first drafts.
+            ty_code, run_code = map(int, checks[job_id][0].split())
+            typing_matches = row["strict_ty"] == {0: "pass", 1: "diagnostics"}[ty_code]
+            matches = typing_matches and row["runtime_valid"] == (run_code == 0)
+        else:
+            matches = row == expected[job_id]
+        if not matches:
+            failures.append(job_id)
+    report = root / "pilot-results.json"
+    write_json(report, results)
+    print(report)
+    if failures:
+        print(
+            f"Replay differs from expectations: {', '.join(failures)}", file=sys.stderr
+        )
+    return int(bool(failures))
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("run", type=Path, help="new directory outside the checkout")
+    parser.add_argument(
+        "--first", action="store_true", help="replay first checked drafts"
+    )
+    args = parser.parse_args()
+    if Path.cwd().resolve() != stage.REPO:
+        parser.error("run from the repository root")
+    try:
+        return replay(args.run.resolve(), first=args.first)
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        parser.exit(2, f"{error}\n")
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

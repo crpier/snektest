@@ -1,0 +1,118 @@
+"""Starter: keep existing coverage and fixtures; add new tests below."""
+
+from collections.abc import Generator
+
+from snektest import fixture, test
+from subject import Store
+
+
+def create_user(store: Store, email: str) -> int:
+    return store.create(email)
+
+
+@fixture(scope="session")
+def store() -> Generator[Store]:
+    storage = Store()
+    try:
+        yield storage
+    finally:
+        storage.close()
+
+
+@fixture
+def transaction() -> Generator[Store]:
+    storage = store()
+    storage.begin()
+    try:
+        yield storage
+    finally:
+        storage.rollback()
+
+
+@test
+def test_round_trip_accepts_spaced_lookup() -> None:
+    store = transaction()
+    recorded = create_user(store, "  Ada@Example.org  ")
+    assert store.find("  ADA@example.ORG  ") == recorded
+
+
+# Append to the suite below this line.
+
+from snektest import assert_raises, cases
+from subject import Duplicate
+
+
+@cases
+def test_normalized_round_trip(
+    submitted: str, *, canonical: str, lookup: str
+) -> None:
+    storage = transaction()
+    assert storage.find(canonical) is None
+
+    user_id = create_user(storage, submitted)
+
+    assert storage.find(canonical) == user_id
+    assert storage.find(lookup) == user_id
+
+
+test_normalized_round_trip.case(
+    "grace", "  Grace@Example.org  ",
+    canonical="grace@example.org", lookup="\tGRACE@example.ORG\n",
+)
+test_normalized_round_trip.case(
+    "linus", "\tLINUS@Example.net\n",
+    canonical="linus@example.net", lookup=" linus@EXAMPLE.net ",
+)
+test_normalized_round_trip.case(
+    "margaret", " Margaret+Work@EXAMPLE.com\t",
+    canonical="margaret+work@example.com", lookup="\nMARGARET+work@example.COM ",
+)
+
+
+@cases
+def test_duplicate_preserves_original_and_allows_next_insert(duplicate: str) -> None:
+    storage = transaction()
+    assert storage.find("owner@example.org") is None
+    assert storage.find("next@example.org") is None
+    original_id = create_user(storage, "owner@example.org")
+
+    with assert_raises(Duplicate) as caught:
+        _ = create_user(storage, duplicate)
+
+    assert type(caught.exception) is Duplicate
+    assert str(caught.exception) == "email taken"
+    assert storage.find(duplicate) == original_id
+    next_id = create_user(storage, "next@example.org")
+    assert next_id != original_id
+    assert storage.find("next@example.org") == next_id
+    assert storage.find("owner@example.org") == original_id
+
+
+test_duplicate_preserves_original_and_allows_next_insert.case(
+    "identical", "owner@example.org"
+)
+test_duplicate_preserves_original_and_allows_next_insert.case(
+    "different-case", "OWNER@Example.Org"
+)
+test_duplicate_preserves_original_and_allows_next_insert.case(
+    "surrounding-whitespace", "\t owner@example.org \n"
+)
+
+
+@test
+def test_delete_removes_only_the_requested_user() -> None:
+    storage = transaction()
+    assert storage.find("left@example.org") is None
+    assert storage.find("target@example.org") is None
+    assert storage.find("right@example.org") is None
+    left_id = create_user(storage, "left@example.org")
+    target_id = create_user(storage, "target@example.org")
+    right_id = create_user(storage, "right@example.org")
+    assert storage.find("target@example.org") == target_id
+
+    storage.delete(target_id)
+
+    assert storage.find(" TARGET@example.org ") is None
+    assert storage.find("left@example.org") == left_id
+    assert storage.find("right@example.org") == right_id
+    assert storage.find("never-created@example.org") is None

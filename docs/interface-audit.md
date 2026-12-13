@@ -97,3 +97,42 @@ reproduction instructions and the decisive observation, not just clip harder.
 Use the [cookbook](controlled-stateful-testing.md) and [controlled-delivery
 experiment](../benchmarks/controlled-delivery.md) to reproduce the underlying
 ordering pattern. No new scheduler or automatic replay is implied.
+
+## Cost of the changes
+
+Compared `926c7d7` to `3bace69` on Linux, CPython 3.15.0, i7-14700F. Each
+measurement launched a fresh `python -m snektest --no-cache` in a synthetic
+project with the same interpreter and dependencies, after warming bytecode and
+filesystem caches. Workload and within-pair order varied. Ratios are medians
+of 15 candidate/baseline pairs, **not** ratios of the two column medians.
+
+| Workload | Baseline ms | Candidate ms | Paired ratio |
+| --- | ---: | ---: | ---: |
+| Run one passing test | 153 | 150 | 1.000 |
+| Collect 1,000 functions | 165 | 170 | 1.041 |
+| Select and run the last of 1,000 rows | 158 | 155 | 0.999 |
+| Collect 1,000 rows | 140 | 145 | 1.003 |
+| Run 500 async cases with three fixtures each | 322 | 316 | 0.986 |
+| Run two trivial cases with one worker | 337 | 338 | 1.008 |
+| Same with two workers | 425 | 423 | 0.987 |
+| Collect 1,000 functions with a native assertion | 197 | 204 | 1.004 |
+| Same with `assert_eq` | 165 | 167 | 1.016 |
+
+No consistent end-to-end speedup. The largest apparent slowdown (collecting
+functions) had a paired median absolute deviation of 0.042 and went the other
+way in the preceding run before the last CLI fix (0.991). Skipping expression
+subtrees in the assertion visitor eliminated unnecessary work, but the small
+prototype gain didn't carry through reliably. Compiled code, positions,
+exception tables and warnings matched across 2,139 sources. In three separate
+memory runs per workload, median sampled process-tree peak RSS changed by less
+than 0.2 MiB in each workload. Summed RSS double-counts shared pages and
+sampling can miss short peaks. These are framework-heavy probes, not service
+throughput measurements.
+
+The successful local release gate took 886 seconds across timed stages, 469
+under coverage and 411 with forced lazy imports. Both ran 1,746 tests. The
+largest individual test was the independent wheel and sdist check (18 and 19
+seconds); the next two were real worker timeout traceback checks (about seven
+seconds each). No one test explains the total. The 15-minute CI job also has
+to set up the runner. Measure on the target platforms before relying on that
+margin or relaxing any checks.

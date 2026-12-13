@@ -1,0 +1,251 @@
+{
+  "job00": {
+    "case_count": 7,
+    "detections": {
+      "oracles": {
+        "caught": [
+          "corrupt",
+          "first",
+          "subtype"
+        ],
+        "lost_starter_detections": [],
+        "possible": 4
+      },
+      "recovery": {
+        "caught": [
+          "drop_next",
+          "lose_existing"
+        ],
+        "lost_starter_detections": [],
+        "possible": 2
+      }
+    },
+    "framework": "pytest",
+    "guidance": "product",
+    "id": "job00",
+    "lifecycle_audit": "pass",
+    "rep": 1,
+    "runtime_valid": true,
+    "starter_selectors_retained": true,
+    "status": "scored",
+    "strict_ty": "pass",
+    "task": "repo",
+    "usable": true
+  },
+  "job01": {
+    "case_count": 8,
+    "detections": {
+      "oracles": {
+        "caught": [
+          "corrupt",
+          "first",
+          "last",
+          "subtype"
+        ],
+        "lost_starter_detections": [],
+        "possible": 4
+      },
+      "recovery": {
+        "caught": [
+          "drop_next",
+          "lose_existing"
+        ],
+        "lost_starter_detections": [],
+        "possible": 2
+      }
+    },
+    "framework": "snektest",
+    "guidance": "product",
+    "id": "job01",
+    "lifecycle_audit": "pass",
+    "rep": 1,
+    "runtime_valid": true,
+    "starter_selectors_retained": true,
+    "status": "scored",
+    "strict_ty": "pass",
+    "task": "repo",
+    "usable": true
+  },
+  "job02": {
+    "case_count": 6,
+    "detections": {
+      "oracles": {
+        "caught": [
+          "fanout",
+          "inclusive",
+          "unrelated"
+        ],
+        "lost_starter_detections": [],
+        "possible": 4
+      },
+      "recovery": {
+        "caught": [],
+        "lost_starter_detections": [],
+        "possible": 0
+      }
+    },
+    "framework": "snektest",
+    "guidance": "product",
+    "id": "job02",
+    "lifecycle_audit": "not_applicable",
+    "rep": 1,
+    "runtime_valid": true,
+    "status": "scored",
+    "strict_ty": "pass",
+    "task": "updates",
+    "usable": true
+  },
+  "job03": {
+    "case_count": 7,
+    "detections": {
+      "oracles": {
+        "caught": [
+          "fanout",
+          "inclusive",
+          "unrelated"
+        ],
+        "lost_starter_detections": [],
+        "possible": 4
+      },
+      "recovery": {
+        "caught": [],
+        "lost_starter_detections": [],
+        "possible": 0
+      }
+    },
+    "framework": "pytest",
+    "guidance": "product",
+    "id": "job03",
+    "lifecycle_audit": "not_applicable",
+    "rep": 1,
+    "runtime_valid": true,
+    "status": "scored",
+    "strict_ty": "pass",
+    "task": "updates",
+    "usable": true
+  },
+  "job04": {
+    "case_count": 5,
+    "detections": {
+      "oracles": {
+        "caught": [
+          "fanout",
+          "inclusive",
+          "unrelated"
+        ],
+        "lost_starter_detections": [],
+        "possible": 4
+      },
+      "recovery": {
+        "caught": [],
+        "lost_starter_detections": [],
+        "possible": 0
+      }
+    },
+    "framework": "pytest",
+    "guidance": "product",
+    "id": "job04",
+    "lifecycle_audit": "not_applicable",
+    "rep": 2,
+    "runtime_valid": true,
+    "status": "scored",
+    "strict_ty": "pass",
+    "task": "updates",
+    "usable": true
+  },
+  "job05": {
+    "case_count": 5,
+    "detections": {
+      "oracles": {
+        "caught": [
+          "fanout",
+          "inclusive"
+        ],
+        "lost_starter_detections": [],
+        "possible": 4
+      },
+      "recovery": {
+        "caught": [],
+        "lost_starter_detections": [],
+        "possible": 0
+      }
+    },
+    "framework": "snektest",
+    "guidance": "product",
+    "id": "job05",
+    "lifecycle_audit": "not_applicable",
+    "rep": 2,
+    "runtime_valid": true,
+    "status": "scored",
+    "strict_ty": "pass",
+    "task": "updates",
+    "usable": true
+  },
+  "job06": {
+    "case_count": 9,
+    "detections": {
+      "oracles": {
+        "caught": [
+          "corrupt",
+          "first",
+          "last",
+          "subtype"
+        ],
+        "lost_starter_detections": [],
+        "possible": 4
+      },
+      "recovery": {
+        "caught": [
+          "drop_next",
+          "lose_existing"
+        ],
+        "lost_starter_detections": [],
+        "possible": 2
+      }
+    },
+    "framework": "snektest",
+    "guidance": "product",
+    "id": "job06",
+    "lifecycle_audit": "pass",
+    "rep": 2,
+    "runtime_valid": true,
+    "starter_selectors_retained": true,
+    "status": "scored",
+    "strict_ty": "pass",
+    "task": "repo",
+    "usable": true
+  },
+  "job07": {
+    "case_count": 6,
+    "detections": {
+      "oracles": {
+        "caught": [
+          "corrupt",
+          "last",
+          "subtype"
+        ],
+        "lost_starter_detections": [],
+        "possible": 4
+      },
+      "recovery": {
+        "caught": [
+          "drop_next",
+          "lose_existing"
+        ],
+        "lost_starter_detections": [],
+        "possible": 2
+      }
+    },
+    "framework": "pytest",
+    "guidance": "product",
+    "id": "job07",
+    "lifecycle_audit": "pass",
+    "rep": 2,
+    "runtime_valid": true,
+    "starter_selectors_retained": true,
+    "status": "scored",
+    "strict_ty": "pass",
+    "task": "repo",
+    "usable": true
+  }
+}
