@@ -504,12 +504,12 @@ def test_failing_case_displays_registration_line_and_copyable_rerun() -> None:
                 if line.startswith("Rerun: ")
             ]
             assert_eq(len(commands), 1, msg=result.stdout)
-            assert_eq(commands[0][0], "snektest")
-            assert_eq(len(commands[0]), 2, msg=result.stdout)
-            filename, _, case = commands[0][1].partition("::")
+            assert_eq(commands[0][:3], ["python", "-m", "snektest"])
+            assert_eq(commands[0][3:-1], list(mode), msg=result.stdout)
+            filename, _, case = commands[0][-1].partition("::")
             assert_eq((project / filename).resolve(), path.resolve())
             assert_eq(case, "test_measurement[retry path]")
-            rerun = _run_json(project, 1, *commands[0][1:])
+            rerun = _run_json(project, 1, *commands[0][3:])
             assert_eq(
                 [
                     (entry["name"].split("::", 1)[1], entry["status"])

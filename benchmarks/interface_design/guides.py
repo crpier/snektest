@@ -12,6 +12,7 @@ lazy from tempfile import TemporaryDirectory
 
 lazy from pydantic import TypeAdapter
 
+lazy from ._author_guidance import AuthorGuidance
 lazy from .evaluate import assigned_import, audit, freeze, run
 lazy from .evidence import Trial, calibration
 lazy from .prepare import MODELS, ROOT, TEST, prepare
@@ -48,8 +49,9 @@ def assignments() -> list[Job]:
     return jobs
 
 
-def stage(work: Path, extras: Path) -> None:
+def stage(work: Path, extras: Path, *, historical: bool = False) -> None:
     work.mkdir(parents=True, exist_ok=False)
+    guidance = AuthorGuidance(work, historical=historical)
     prompt = (ROOT / "prompts/author.md").read_text()
     jobs = []
     for i, job in enumerate(assignments()):
@@ -62,9 +64,12 @@ def stage(work: Path, extras: Path) -> None:
             {
                 "id": folder.name,
                 "model": MODELS[job.model],
-                "task": prompt.format(folder=folder),
+                "task": guidance.task(
+                    folder, job.framework, prompt.format(folder=folder)
+                ),
             }
         )
+    guidance.record()
     (work / "jobs.json").write_text(json.dumps(jobs, indent=2))
 
 
@@ -164,10 +169,13 @@ def main() -> None:
     parser.add_argument("path", type=Path)
     parser.add_argument("extras", type=Path)
     parser.add_argument("--output", type=Path)
+    parser.add_argument(
+        "--historical", action="store_true", help="use original author guidance"
+    )
     opt = parser.parse_args()
     path, extras = Path(opt.path).resolve(), Path(opt.extras).resolve()
     if opt.action == "stage":
-        stage(path, extras)
+        stage(path, extras, historical=opt.historical)
     elif opt.output is None:
         parser.error("--output required for freeze or replay")
     elif opt.action == "freeze":

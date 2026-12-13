@@ -4,6 +4,48 @@ Notable user-facing changes are recorded here.
 
 ## Unreleased
 
+- Document Snektest's testing philosophy: check observable behavior, effects,
+  and recovery; keep expectations visible and give resources explicit lifetimes.
+  The guide and basic example now demonstrate these checks. Bundle an opt-in
+  Library Skill that leads agents to the installed guide and runnable examples.
+- Default fresh agent benchmark assignments, including supported prototypes, to
+  staged skills. Record guidance provenance, keep explicit controls, and
+  preserve frozen replay conditions.
+- Add typed `assert_raises_group` and `assert_group_members` for exact
+  membership of an `ExceptionGroup`'s immediate children. Match types without
+  depending on group order, count duplicates, and destructure original exceptions
+  in expected type order. Nested groups are checked explicitly, without flattening.
+- Make `--agent-docs` (also `--llms`) a short authoring guide with a topic index.
+  Add a topic name to read just that section, or use `--agent-docs all` for the
+  complete guide. `--examples` still lists runnable Python examples, printed by
+  `--example NAME`.
+- Make console runs compact by default: skip routine passing progress lines in
+  multi-test runs and show failure details under each ordered result as it arrives.
+  Use `-v` / `--verbose` during runs to add all ordinary passing lines.
+- Add `--collect-only -v` console navigation with declaration and case
+  registration locations, labels, and possible static fixture references.
+  Selectors, plain listings, and successful JSON collection are unchanged.
+- Add advisory notes for missing test names and case IDs in explicit files.
+  When keyword and marker filters together leave nothing selected, name both
+  in the error. Invalid selectors still fail without running test bodies.
+- Add `--failed` to rerun only actionable test occurrences from the last completed
+  CLI run, in order, and `--no-cache` to opt out of private per-user history.
+  The snapshot stores selectors only and is replaced, not accumulated.
+- Add local `--reverse` and `--shuffle SEED` to change the order of selected
+  occurrences after filtering, including in `--collect-only`. Reordered console
+  failures show `Replay order:` for the whole selection, separate from `Rerun:`.
+- Reduce collection work by avoiding repeated module scans for consecutive
+  named selectors in the same module, including `--failed`, and placing
+  generated assertion nodes at their original source locations without
+  revisiting parsed trees. No persistent cache is added; each collection
+  still starts fresh.
+- Avoid loading Pydantic during ordinary CLI collection and test execution.
+- Add typed, native async `collect` and `run` for embedding. Inspect immutable
+  collection rows and import diagnostics, pass exact selectors to a fresh local
+  or worker run, and read per-test exception snapshots and actionable rerun
+  selectors from the existing result models. Reruns are explicit; JSON schemas
+  are unchanged. CLI and embedding discovery reject test file paths containing
+  reserved `::` before importing them, even when empty selections are allowed.
 - Support bare `@test` and keep `@test()` and configured forms. **Breaking:**
   replace `@test([Param(...)], ...)` with `@cases` and a typed
   `test_name.case("id", ...)` per invocation. Use Python loops for products.
@@ -24,6 +66,15 @@ Notable user-facing changes are recorded here.
   value may itself be a context manager with different behavior.
   Pass zero-argument functions instead of handles to OpenAPI and GraphQL
   URL and header options. Literal values remain supported.
+- Add `--example transactions`, a runnable SQLite cookbook for sharing a
+  connection, cleaning up partial setup, and choosing a rollback boundary.
+- Detect async session/run fixture dependency cycles across concurrent setup
+  tasks. Fix direct and indirect async run descriptor retrieval in worker runs.
+- Preserve the original type, message, and bounded diagnostic notes for fresh
+  and cached run-fixture setup or serialization failures. Failing worker console
+  runs surface captured failed host setup output once; JSON v1 is unchanged.
+- Validate `@test`, `@cases`, and cached fixture function signatures without
+  evaluating deferred annotations, including during fixture setup.
 - Report exception groups containing only Snektest assertion failures as
   one failure, honoring XFAIL. Mixed groups remain errors.
 
@@ -35,6 +86,11 @@ Notable user-facing changes are recorded here.
   assertion helpers keep their semantics. **Breaking:** collection rejects
   optimized Python (`-O`, `-OO`, nonzero `PYTHONOPTIMIZE`) rather than
   risk silently skipped assertions.
+- Reject non-`None` terminal returns from ordinary tests and cases as `TypeError`
+  (`ERROR`), after at most one native coroutine await and without iterating
+  generators. Rewritten direct truth checks for native coroutines also raise
+  `TypeError`, including eligible immediate `and` clauses. Async fixture calls
+  expose `types.CoroutineType` so ty can flag bare unawaited calls.
 
 - Update the `typing` extra and development checker to ty 1.4.0 and the development Ruff minimum to 0.17.7.
 
@@ -44,14 +100,17 @@ Notable user-facing changes are recorded here.
 - Add best-effort function/session fixture setup notes listing the available
   dependency names and scopes, without values or changes to the original exception.
 - Show up to two distinct member types and the first member's message detail in
-  console group summaries, with nested member numbers in tracebacks. Print a
-  copyable `Rerun:` command for test failures, errors, and function-fixture
-  teardown failures, preserving parameterized `Case:` locations.
+  console group summaries, with nested member numbers in tracebacks.
+- Print one copyable console `Rerun:` command per failure, error, XPASS, or
+  function-fixture teardown failure, with `Case:` locations for parameterized
+  results. Keep module invocation and relevant run options for the exact selector
+  without writing reports or updating the benchmark baseline.
 - Add up to eight asyncio leak notes with task names and available coroutine
   creation or suspension locations, without changing status or Trio diagnostics.
-- Chain the asyncio loop's task factory during a run to retain owner-tagged
-  native pending tasks until completion, preventing garbage collection from
-  hiding those leaks.
+- Chain the asyncio loop's task factory to retain owned native pending tasks
+  and unretrieved failures. At scope close, report still-unretrieved failures
+  as test errors or background diagnostics, or as fixture teardown failures.
+  Reports are bounded to eight exception snapshots per owner plus an omission count.
 
 - Omit empty console traceback headers for diagnostics without captured frames, including static typing contract failures.
 
@@ -115,7 +174,7 @@ Notable user-facing changes are recorded here.
 
 - Correct the invalid test filename diagnostic to identify the required `test_` prefix instead of `_test`, without changing filename validation rules. (#103)
 
-- Explain `assert_eq` failures with bounded character context for long strings, expected-to-actual unified multiline diffs, and dictionary/sequence key/index paths. Preserve comparison semantics and custom messages; avoid user representation and extra equality hooks during diagnostics, and share safe messages across console, workers, and existing JSON version-1 output. (#94)
+- Share bounded equality diagnostics between native `assert … == …` and `assert_eq`: deeper key/index paths, first missing or extra sequence items, missing or extra members of supported sets, and nested multiline diffs that expose trailing whitespace and line endings. Preserve comparison semantics, helper messages, and JSON schema version 1 without invoking custom hooks in diagnostics. (#94)
 
 - Adopt explicit lazy imports throughout the runtime and bundled examples. Package imports, ordinary decorators, and CLI help/version defer property/schema engines. Preserve eager collection of test-module imports and scoped engine registration under forced-lazy mode without changing the caller's interpreter mode or retaining an import filter. The release gate now runs the complete suite in both modes. (#93)
 

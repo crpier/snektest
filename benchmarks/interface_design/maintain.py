@@ -12,6 +12,7 @@ lazy from pathlib import Path
 
 lazy from pydantic import BaseModel, TypeAdapter
 
+lazy from ._author_guidance import AuthorGuidance
 lazy from .prepare import CONFIG, MODELS, ROOT, invoke
 
 STUDY = ROOT / "maintenance"
@@ -212,8 +213,9 @@ def ticket(folder: Path, task: str, tool: str) -> str:
     return guide + "\n" + problem
 
 
-def stage(work: Path) -> None:
+def stage(work: Path, *, historical: bool = False) -> None:
     work.mkdir(parents=True, exist_ok=False)
+    guidance = AuthorGuidance(work, historical=historical)
     prompt = (STUDY / "author.md").read_text()
     prompts = []
     for i, (task, tool, model, layout) in enumerate(jobs()):
@@ -224,16 +226,26 @@ def stage(work: Path) -> None:
             {
                 "id": folder.name,
                 "model": MODELS[model],
-                "task": prompt.format(folder=folder),
+                "task": guidance.task(
+                    folder,
+                    f"maintenance-{layout}",
+                    prompt.format(folder=folder),
+                    reference="TICKET.md",
+                ),
             }
         )
+    guidance.record()
     (work / "jobs.json").write_text(json.dumps(prompts, indent=2))
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("work", type=Path)
-    stage(Path(parser.parse_args().work).resolve())
+    parser.add_argument(
+        "--historical", action="store_true", help="use original author guidance"
+    )
+    opt = parser.parse_args()
+    stage(Path(opt.work).resolve(), historical=opt.historical)
 
 
 if __name__ == "__main__":

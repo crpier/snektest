@@ -10,6 +10,8 @@ lazy import subprocess
 lazy import sys
 lazy from pathlib import Path
 
+lazy from ._author_guidance import AuthorGuidance
+
 ROOT = Path(__file__).resolve().parent
 SCENARIOS = ROOT / "scenarios"
 MODELS = {
@@ -120,12 +122,16 @@ def main() -> None:
     parser.add_argument("work", type=Path)
     parser.add_argument("extras", type=Path)
     parser.add_argument("--hybrid", action="store_true")
+    parser.add_argument(
+        "--historical", action="store_true", help="use original author guidance"
+    )
     opt = parser.parse_args()
     work = Path(opt.work).resolve()
     extras = Path(opt.extras).resolve()
     if not (extras / "pytest_asyncio").is_dir():
         parser.error("install pytest-asyncio into extras first")
     work.mkdir(parents=True, exist_ok=False)
+    guidance = AuthorGuidance(work, historical=opt.historical)
     prompt = (ROOT / "prompts/author.md").read_text()
     jobs = []
     for i, (task, framework, model) in enumerate(cases(hybrid=opt.hybrid)):
@@ -135,9 +141,10 @@ def main() -> None:
             {
                 "id": folder.name,
                 "model": MODELS[model],
-                "task": prompt.format(folder=folder),
+                "task": guidance.task(folder, framework, prompt.format(folder=folder)),
             }
         )
+    guidance.record()
     (work / "jobs.json").write_text(json.dumps(jobs, indent=2))
 
 

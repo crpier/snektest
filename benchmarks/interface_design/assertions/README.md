@@ -168,3 +168,9 @@ and check budget; [run](run.py.txt) for replay, typing and report generation;
 [controls](controls.py.txt) and [supplement](supplement.py.txt) for semantic
 checks and secondary results. The chain template is appended to the
 compiler module, not imported on its own.
+
+For new author workspaces, run `.venv/bin/python -B "$lab/stage.py" "$lab/work"`
+with the same classic checkout and `PYTHONPATH`. The staged skill is specific
+to the assigned assertion interface. Use `--historical` to omit the skill
+and reproduce the original author guidance; see the
+[staging protocol](../README.md#run-new-authors).

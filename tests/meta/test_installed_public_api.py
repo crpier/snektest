@@ -87,6 +87,7 @@ def test_built_wheel_exposes_runtime_and_static_public_interface() -> None:
     consumer = installed_tests / "test_consumer.py"
     consumer.write_text(
         dedent("""
+            from asyncio import create_task
             from collections.abc import AsyncGenerator, Generator
             import json
             import logging
@@ -98,15 +99,23 @@ def test_built_wheel_exposes_runtime_and_static_public_interface() -> None:
 
             import snektest
             from snektest import (
+                CollectedTest,
+                CollectionResult,
+                ExceptionDiagnostic,
                 FixtureError,
                 LogCapture,
+                RunResult,
                 Scope,
                 SnektestError,
+                TestResult,
                 assert_eq,
                 assert_raises,
+                assert_raises_group,
                 capture_logs,
                 cases,
+                collect,
                 fixture,
+                run,
                 skip,
                 temporary_directory,
                 test,
@@ -116,9 +125,10 @@ def test_built_wheel_exposes_runtime_and_static_public_interface() -> None:
                 test_schema_workflow,
                 xfail,
             )
+            from snektest.assertions import assert_group_members
             from snektest.cli import run_tests_programmatic
             from snektest.junit import build_junit_xml
-            from snektest.models import FilterItem, RunResult
+            from snektest.models import FilterItem
             from snektest.structured import SUPPORTED_SCHEMA_VERSIONS
 
             async def structured_result(path: str) -> str:
@@ -127,6 +137,40 @@ def test_built_wheel_exposes_runtime_and_static_public_interface() -> None:
                 )
                 return build_junit_xml(completed_run)
 
+            async def runner_types(path: Path, selector: str) -> RunResult:
+                assert_type(await collect(path), CollectionResult)
+                collected = await collect([path, selector], keyword="case", mark="fast")
+                assert_type(collected, CollectionResult)
+                assert_type(collected.tests, tuple[CollectedTest, ...])
+                assert_type(collected.selectors, tuple[str, ...])
+                assert_type(collected.output, str)
+                assert_type(collected.warnings, tuple[str, ...])
+                row = collected.tests[0]
+                assert_type(row.selector, str)
+                assert_type(row.path, Path)
+                assert_type(row.function_name, str)
+                assert_type(row.case_id, str | None)
+                assert_type(row.line, int | None)
+                assert_type(row.registration_line, int | None)
+                assert_type(row.markers, tuple[str, ...])
+                assert_type(row.ordinal, int)
+                assert_type(row.mutex, str | None)
+                assert_type(row.expected_failure_reason, str | None)
+
+                assert_type(await run(selector, workers=1), RunResult)
+                completed = await run(collected.selectors, workers="auto", timeout=3.0)
+                assert_type(completed, RunResult)
+                assert_type(completed.test_results, list[TestResult])
+                assert_type(completed.rerun_selectors, tuple[str, ...])
+                outcome = completed.test_results[0]
+                assert_type(outcome.selector, str)
+                diagnostic = outcome.exception
+                assert_type(diagnostic, ExceptionDiagnostic | None)
+                if diagnostic is not None:
+                    assert_type(diagnostic, ExceptionDiagnostic)
+                    assert_type(diagnostic.message, str)
+                return completed
+
             @fixture(scope=Scope.SESSION)
             def value() -> Generator[int]:
                 yield 1
@@ -134,6 +178,14 @@ def test_built_wheel_exposes_runtime_and_static_public_interface() -> None:
             @fixture
             async def label(prefix: str, *, suffix: str) -> AsyncGenerator[str]:
                 yield prefix + suffix
+
+            @fixture(scope=Scope.SESSION)
+            async def session_label() -> AsyncGenerator[str]:
+                yield "session"
+
+            @fixture(scope=Scope.RUN)
+            async def run_port() -> AsyncGenerator[int]:
+                yield 8000
 
             @cases(mark="fast", mutex="parameter-types")
             def parameter_types(
@@ -155,12 +207,17 @@ def test_built_wheel_exposes_runtime_and_static_public_interface() -> None:
                 name = await label("installed-", suffix="fixture")
                 assert_type(name, str)
                 assert_eq(name, "installed-fixture")
+                assert_eq(assert_type(await session_label(), str), "session")
+                assert_eq(assert_type(await run_port(), int), 8000)
+                headers = await create_task(api_headers())
+                assert_type(headers, dict[str, str])
+                assert_eq(headers, {"x-consumer": "installed"})
 
             @fixture
             def api_url() -> Generator[str]:
                 yield "http://127.0.0.1:8000"
 
-            @fixture
+            @fixture(scope="function")
             async def api_headers() -> AsyncGenerator[dict[str, str]]:
                 yield {"x-consumer": "installed"}
 
@@ -231,6 +288,34 @@ def test_built_wheel_exposes_runtime_and_static_public_interface() -> None:
                 raise TypeError("message")
             assert_type(multiple.exception, ValueError | TypeError)
 
+            class MissingField(KeyError):
+                field: str = "port"
+
+            class NestedFields(ExceptionGroup[Exception]):
+                pass
+
+            def group_assertion_types(group: ExceptionGroup[Exception]) -> None:
+                with assert_raises_group(FieldError, MissingField, TypeError, OSError, RuntimeError, NestedFields) as captured_group:
+                    raise group
+                assert_type(captured_group.exception, ExceptionGroup[Exception])
+                assert_type(captured_group.exceptions, tuple[FieldError, MissingField, TypeError, OSError, RuntimeError, NestedFields])
+                bad, missing, _, _, _, nested = captured_group.exceptions
+                assert_type(bad.code, int)
+                assert_type(missing.field, str)
+                matched = assert_group_members(nested, MissingField, FieldError, TypeError, OSError, RuntimeError, NestedFields)
+                assert_type(matched, tuple[MissingField, FieldError, TypeError, OSError, RuntimeError, NestedFields])
+                nested_missing, nested_bad, _, _, _, _ = matched
+                assert_type(nested_missing.field, str)
+                assert_type(nested_bad.code, int)
+
+                with assert_raises_group(FieldError, FieldError, FieldError, FieldError, FieldError, FieldError, MissingField) as many:
+                    raise group
+                assert_type(many.exceptions, tuple[FieldError | MissingField, ...])
+                assert_type(
+                    assert_group_members(group, FieldError, FieldError, FieldError, FieldError, FieldError, FieldError, MissingField),
+                    tuple[FieldError | MissingField, ...],
+                )
+
             with assert_raises(FixtureError):
                 _ = value()
 
@@ -269,9 +354,18 @@ def test_built_wheel_exposes_runtime_and_static_public_interface() -> None:
     assert_true(
         set(payload["all"])
         >= {
+            "CollectedTest",
+            "CollectionResult",
+            "ExceptionDiagnostic",
             "LogCapture",
+            "RunResult",
+            "TestResult",
+            "assert_group_members",
+            "assert_raises_group",
             "capture_logs",
             "cases",
+            "collect",
+            "run",
             "temporary_directory",
             "SnektestError",
             "skip",
@@ -347,7 +441,8 @@ def test_built_wheel_exposes_runtime_and_static_public_interface() -> None:
     )
 
     _check_invalid_authoring_types(type_checker, target_dir, tmp_dir)
-    _check_invalid_match_types(type_checker, target_dir, tmp_dir)
+    _check_invalid_assertion_types(type_checker, target_dir, tmp_dir)
+    _check_invalid_runner_types(type_checker, target_dir, tmp_dir)
     _check_installed_typing_contract(type_checker, target_dir, tmp_dir)
 
 
@@ -394,6 +489,40 @@ def _check_rejected_types(type_checker: Path, target_dir: Path, source: Path) ->
     assert_eq(sorted(observed), sorted(expected), msg=diagnostics)
 
 
+def _check_invalid_runner_types(
+    type_checker: Path, target_dir: Path, tmp_dir: Path
+) -> None:
+    """Reject invalid runner arguments and mutation of the collection snapshot."""
+    source = tmp_dir / "invalid_runner_consumer.py"
+    source.write_text(
+        dedent("""
+            from snektest import collect, run
+
+            async def invalid_runner_calls() -> None:
+                _ = await collect()  # expect: missing-argument
+                _ = await run()  # expect: missing-argument
+                _ = await collect(123)  # expect: invalid-argument-type
+                _ = await run([123])  # expect: invalid-argument-type
+                _ = await collect("tests", mark="typo")  # expect: invalid-argument-type
+                _ = await run("tests", workers="many")  # expect: invalid-argument-type
+                _ = await run("tests", workers=1.5)  # expect: invalid-argument-type
+                _ = await run("tests", typing_config="ty.toml")  # expect: invalid-argument-type
+                _ = collect("tests").tests  # expect: missing-attribute
+
+                collection = await collect("tests")
+                row = collection.tests[0]
+                row.selector = "unexpected"  # expect: invalid-assignment
+                collection.tests = (row,)  # expect: invalid-assignment
+                collection.tests.append(row)  # expect: missing-attribute
+
+                completed = await run(collection.selectors)
+                _ = completed.test_results[0].exception.message  # expect: missing-union-attribute
+        """),
+        encoding="utf-8",
+    )
+    _check_rejected_types(type_checker, target_dir, source)
+
+
 def _check_invalid_authoring_types(
     type_checker: Path, target_dir: Path, tmp_dir: Path
 ) -> None:
@@ -436,6 +565,24 @@ def _check_invalid_authoring_types(
 
             missing_await: int = resource(value=1)  # expect: invalid-assignment
             _ = resource(value="1")  # expect: invalid-argument-type
+
+            @fixture(scope="function")
+            async def configured_resource() -> AsyncGenerator[int]:
+                yield 2
+
+            @fixture(scope="session")
+            async def session_resource() -> AsyncGenerator[int]:
+                yield 3
+
+            @fixture(scope="run")
+            async def run_resource() -> AsyncGenerator[int]:
+                yield 4
+
+            async def forgotten_fixture_awaits() -> None:
+                resource(value=1)  # expect: unused-coroutine
+                configured_resource()  # expect: unused-coroutine
+                session_resource()  # expect: unused-coroutine
+                run_resource()  # expect: unused-coroutine
 
             _ = test([Param(value=1, name="one")])  # expect: invalid-argument-type
 
@@ -495,26 +642,46 @@ def _check_invalid_authoring_types(
     _check_rejected_types(type_checker, target_dir, invalid_consumer)
 
 
-def _check_invalid_match_types(
+def _check_invalid_assertion_types(
     type_checker: Path,
     target_dir: Path,
     tmp_dir: Path,
 ) -> None:
-    """Verify invalid match arguments against the installed wheel signature."""
-    invalid_match_consumer = tmp_dir / "invalid_match_consumer.py"
-    invalid_match_consumer.write_text(
+    """Verify invalid exception assertions against the installed wheel signatures."""
+    source = tmp_dir / "invalid_assertion_consumer.py"
+    source.write_text(
         dedent("""
             import re
+            from asyncio import CancelledError
 
-            from snektest import assert_raises
+            from snektest import assert_group_members, assert_raises
+            from snektest.assertions import assert_raises_group
 
             _ = assert_raises(ValueError, match=b"bytes")  # expect: invalid-argument-type
             _ = assert_raises(ValueError, match=re.compile(b"bytes"))  # expect: invalid-argument-type
             _ = assert_raises(ValueError, match=42)  # expect: invalid-argument-type
+
+            class FieldError(ValueError):
+                field: str = "port"
+
+            def invalid_group_types(group: ExceptionGroup[Exception]) -> None:
+                _ = assert_raises_group()  # expect: no-matching-overload
+                _ = assert_raises_group(BaseException)  # expect: no-matching-overload
+                _ = assert_raises_group(ValueError())  # expect: no-matching-overload
+                _ = assert_raises_group(ValueError, match="message")  # expect: no-matching-overload
+                _ = assert_group_members(group)  # expect: no-matching-overload
+                _ = assert_group_members(group, CancelledError)  # expect: no-matching-overload
+                _ = assert_group_members(ValueError(), ValueError)  # expect: no-matching-overload
+                with assert_raises_group(FieldError, TypeError) as caught:
+                    raise group
+                _, wrong = caught.exceptions
+                _ = wrong.field  # expect: missing-attribute
+                _, wrong_member = assert_group_members(group, FieldError, TypeError)
+                _ = wrong_member.field  # expect: missing-attribute
         """),
         encoding="utf-8",
     )
-    _check_rejected_types(type_checker, target_dir, invalid_match_consumer)
+    _check_rejected_types(type_checker, target_dir, source)
 
 
 def _check_installed_typing_contract(

@@ -35,6 +35,14 @@ SESSION_METRICS = (
     "aborted_calls",
 )
 
+GUIDANCE_REQUESTS = (
+    "skill_read",
+    "docs_read",
+    "examples_read",
+    "docs_cli",
+    "examples_cli",
+)
+
 
 @dataclass(frozen=True)
 class Job:

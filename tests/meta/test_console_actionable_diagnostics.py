@@ -21,6 +21,7 @@ def _run(project: Path, *args: str) -> subprocess.CompletedProcess[str]:
             "COLUMNS": "60",
             "NO_COLOR": "1",
             "PYTHONIOENCODING": "utf-8",
+            "XDG_CACHE_HOME": str(project / "cache"),
         },
         capture_output=True,
         encoding="utf-8",
@@ -57,17 +58,25 @@ def test_actionable_console_diagnostics(worker_args: tuple[str, ...]) -> None:
                         ExceptionGroup("nested batch", [AssertionFailure("duplicate type"), pickup]),
                     ]) from RuntimeError("batch cause")
 
-            @test
-            def test_failure() -> None:
-                raise ExceptionGroup("assertions only", [AssertionFailure("bad invoice")])
-
             @fixture
             def invoice() -> Generator[None]:
                 yield
                 raise RuntimeError("could not release invoice")
 
+            @fixture(scope="session")
+            def ledger() -> Generator[None]:
+                yield
+                raise RuntimeError("could not release ledger")
+
+            @test
+            def test_failure() -> None:
+                invoice()
+                raise ExceptionGroup("assertions only", [AssertionFailure("bad invoice")])
+
             @test
             def test_teardown() -> None:
+                ledger()
+                invoice()
                 invoice()
             """),
         name="test_freight's [batch]" if os.name != "nt" else "test_freight [batch]",
@@ -104,20 +113,24 @@ def test_actionable_console_diagnostics(worker_args: tuple[str, ...]) -> None:
     ]
     selectors = [
         f"{path.name}::{name}"
-        for name in ("test_failure", "test_mixed", "test_teardown")
+        for name in ("test_mixed", "test_failure", "test_teardown")
     ]
-    assert_eq(commands, [["snektest", selector] for selector in selectors])
-    rerun = _run(
-        project, *worker_args, "--json-output", *(command[1] for command in commands)
-    )
+    selected = [command[-1] for command in commands]
+    assert_eq(selected, selectors)
+    for command in commands:
+        assert_eq(command[:3], ["python", "-m", "snektest"])
+        assert_eq(command[3:-1], list(worker_args))
+    assert_in("could not release ledger", details)
+    rerun = _run(project, *worker_args, "--json-output", *selected)
     assert_eq(rerun.returncode, 1, msg=rerun.stdout + rerun.stderr)
     document = json.loads(rerun.stdout)
     assert_eq(document["schema_version"], 1)
     assert_eq(
         [(row["name"], row["status"]) for row in document["tests"]],
-        list(zip(selectors, ("failed", "error", "passed"), strict=True)),
+        list(zip(selectors, ("error", "failed", "passed"), strict=True)),
     )
-    assert_eq(document["fixture_teardown_failed"], 1)
+    assert_eq(document["fixture_teardown_failed"], 3)
+    assert_eq(document["session_teardown_failed"], 1)
 
 
 test_actionable_console_diagnostics.case("local", ())

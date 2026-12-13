@@ -20,11 +20,13 @@ The serial runner consumes the completed plan directly. It retains one compact
 `TestResult` per executed case because programmatic summaries, benchmark-baseline
 updates, final counts, warnings, and failure reports use those results.
 
-Console and JSON runs discard captured output from a clean passing test after its
-reporter receives that result. Failures and fixture-teardown failures keep their
-output. `run_tests_programmatic` keeps passing output by default because the
-returned `TestRunSummary` is the configured report. A custom reporter may set
-`retain_passed_output = False` after consuming output in `test_finished`.
+Console-only runs discard captured output from clean passes after the reporter
+receives each result, regardless of `--verbose`. A lone routine pass can be
+printed at finish from its retained `TestResult` without keeping its output.
+Failures and fixture-teardown failures keep their output. JSON, JUnit, and
+`run_tests_programmatic` retain passing output for completed-run reports.
+A custom reporter that consumes output in `test_finished` may set
+`retain_passed_output = False`.
 
 Normal runs snapshot exceptions into bounded immutable diagnostics, clear locals
 from ended traceback frames, and release the live traceback. `--pdb` is the

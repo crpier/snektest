@@ -9,7 +9,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from textwrap import dedent
 
-from snektest import assert_eq, cases, test
+from snektest import assert_eq, assert_in, cases, test
 
 
 def _python(source: str, *, mode: str = "normal") -> subprocess.CompletedProcess[str]:
@@ -128,6 +128,98 @@ test_lightweight_entry_points_do_not_load_property_or_schema_engines.case(
 test_lightweight_entry_points_do_not_load_property_or_schema_engines.case(
     "version", "--version"
 )
+
+
+@cases(mark="slow")
+def test_ordinary_cli_defers_optional_validation(
+    mode: str, action: str, expected_output: str
+) -> None:
+    """The real CLI does not load Pydantic or feature modules for ordinary work."""
+    with TemporaryDirectory() as temporary:
+        root = Path(temporary)
+        (root / "pyproject.toml").write_text("", encoding="utf-8")
+        path = root / "test_ordinary.py"
+        path.write_text(
+            dedent("""
+                from snektest import test
+
+                @test
+                def test_passes() -> None:
+                    pass
+            """),
+            encoding="utf-8",
+        )
+        # CPython writes import traces directly to stderr, outside Python capture.
+        args = [action] if action == "--version" else [path.name]
+        if action == "--collect-only":
+            args.append(action)
+        environment = dict(os.environ)
+        environment.pop("COVERAGE_PROCESS_START", None)
+        environment.update(
+            PYTHONPATH=str(Path.cwd()), XDG_CACHE_HOME=str(root / "cache")
+        )
+        completed = subprocess.run(
+            [
+                sys.executable,
+                "-X",
+                "context_aware_warnings=1",
+                "-X",
+                f"lazy_imports={mode}",
+                "-X",
+                "importtime",
+                "-m",
+                "snektest",
+                *args,
+            ],
+            cwd=root,
+            capture_output=True,
+            check=False,
+            env=environment,
+            text=True,
+            timeout=30,
+        )
+    assert_eq(completed.returncode, 0, msg=completed.stdout + completed.stderr)
+    assert_in(expected_output, completed.stdout)
+    imported = {
+        line.rpartition("|")[2].strip()
+        for line in completed.stderr.splitlines()
+        if line.startswith("import time:")
+    }
+    assert_in("snektest.cli", imported)
+    forbidden = {
+        "pydantic",
+        "pydantic_core",
+        "snektest.benchmark_baseline",
+        "snektest.type_contracts",
+    }
+    assert_eq(
+        sorted(
+            name
+            for name in imported
+            if any(
+                name == prefix or name.startswith(prefix + ".") for prefix in forbidden
+            )
+        ),
+        [],
+    )
+
+
+test_ordinary_cli_defers_optional_validation.case(
+    "version-normal", "normal", "--version", "snektest "
+)
+test_ordinary_cli_defers_optional_validation.case(
+    "version-all", "all", "--version", "snektest "
+)
+test_ordinary_cli_defers_optional_validation.case(
+    "collect-normal", "normal", "--collect-only", "1 test collected"
+)
+test_ordinary_cli_defers_optional_validation.case(
+    "collect-all", "all", "--collect-only", "1 test collected"
+)
+test_ordinary_cli_defers_optional_validation.case(
+    "pass-normal", "normal", "pass", "1 passed"
+)
+test_ordinary_cli_defers_optional_validation.case("pass-all", "all", "pass", "1 passed")
 
 
 @cases(mark="slow")

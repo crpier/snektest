@@ -18,6 +18,7 @@ from snektest import (
     assert_is_none,
     assert_isinstance,
     assert_raises,
+    cases,
     test,
 )
 from snektest.cli import (
@@ -64,7 +65,27 @@ def test_parse_cli_args_defaults_to_dot() -> None:
     assert_eq(options.json_output, False)
     assert_eq(options.pdb_on_failure, False)
     assert_eq(options.mark, None)
+    assert_eq(options.order, None)
+    assert_eq(options.verbose, False)
     assert_eq(options.workers, None)
+
+
+@test()
+def test_parse_cli_args_verbose_allows_json_and_collection() -> None:
+    for flag in ("-v", "--verbose"):
+        options = assert_isinstance(
+            parse_cli_args([flag, "--json-output", "--collect-only", "."]), CliOptions
+        )
+        assert_eq(options.verbose, True)
+        assert_eq(options.json_output, True)
+        assert_eq(options.collect_only, True)
+
+
+@test()
+def test_parse_cli_args_verbose_rejects_repeated_flags() -> None:
+    for flags in (["-v", "-v"], ["--verbose", "--verbose"], ["-v", "--verbose"]):
+        result = assert_isinstance(parse_cli_args(flags), ParseError)
+        assert_eq(result.message, "Only one -v or --verbose option is supported")
 
 
 @test()
@@ -72,6 +93,90 @@ def test_parse_cli_args_allow_empty() -> None:
     options = assert_isinstance(parse_cli_args(["--allow-empty", "."]), CliOptions)
 
     assert_eq(options.allow_empty, True)
+
+
+@test()
+def test_parse_cli_args_reverse_keeps_input_occurrences() -> None:
+    filters = ("test_first.py", "test_other.py::test_case[row]", "test_first.py")
+    options = assert_isinstance(
+        parse_cli_args(
+            [*filters, "--reverse", "--collect-only", "--json-output", "-v"]
+        ),
+        CliOptions,
+    )
+    assert_eq(options.order, "reverse")
+    assert_eq(options.filters, filters)
+    assert_eq(options.collect_only, True)
+    assert_eq(options.json_output, True)
+    assert_eq(options.verbose, True)
+
+
+@cases
+def test_parse_cli_args_shuffle_seed(raw: str, *, seed: int) -> None:
+    options = assert_isinstance(parse_cli_args(["--shuffle", raw]), CliOptions)
+    assert_eq(options.order, seed)
+
+
+test_parse_cli_args_shuffle_seed.case("zero", "0", seed=0)
+test_parse_cli_args_shuffle_seed.case("maximum", "4294967295", seed=4_294_967_295)
+test_parse_cli_args_shuffle_seed.case("leading-zeros", "0" * 10_000 + "7", seed=7)
+
+
+@cases
+def test_parse_cli_args_rejects_bad_shuffle_seed(raw: str) -> None:
+    error = assert_isinstance(parse_cli_args(["--shuffle", raw]), ParseError)
+    assert_in("--shuffle", error.message)
+
+
+test_parse_cli_args_rejects_bad_shuffle_seed.case("overflow", "4294967296")
+test_parse_cli_args_rejects_bad_shuffle_seed.case("enormous", "9" * 10_000)
+test_parse_cli_args_rejects_bad_shuffle_seed.case("unicode", "\uff11\uff12")
+test_parse_cli_args_rejects_bad_shuffle_seed.case("negative", "-1")
+test_parse_cli_args_rejects_bad_shuffle_seed.case("plus", "+1")
+test_parse_cli_args_rejects_bad_shuffle_seed.case("underscores", "1_2")
+test_parse_cli_args_rejects_bad_shuffle_seed.case("whitespace", " 1")
+test_parse_cli_args_rejects_bad_shuffle_seed.case("empty", "")
+
+
+@test()
+def test_parse_cli_args_shuffle_requires_seed() -> None:
+    error = assert_isinstance(
+        parse_cli_args(["--shuffle", "--collect-only"]), ParseError
+    )
+    assert_in("Missing value for --shuffle", error.message)
+
+
+@cases
+def test_parse_cli_args_rejects_order_conflicts(
+    flags: tuple[str, ...], *, message: str
+) -> None:
+    for order in (("--reverse",), ("--shuffle", "0")):
+        for args in ((*flags, *order), (*order, *flags)):
+            error = assert_isinstance(parse_cli_args(list(args)), ParseError)
+            assert_in(message, error.message)
+
+
+test_parse_cli_args_rejects_order_conflicts.case(
+    "workers-one", ("-n", "1"), message="--workers"
+)
+test_parse_cli_args_rejects_order_conflicts.case(
+    "workers-auto", ("--workers", "auto"), message="--workers"
+)
+test_parse_cli_args_rejects_order_conflicts.case(
+    "history", ("--failed",), message="--failed"
+)
+test_parse_cli_args_rejects_order_conflicts.case(
+    "help", ("--help",), message="informational commands"
+)
+test_parse_cli_args_rejects_order_conflicts.case(
+    "example", ("example", "basic"), message="informational commands"
+)
+test_parse_cli_args_rejects_order_conflicts.case(
+    "reverse", ("--reverse",), message="Only one"
+)
+test_parse_cli_args_rejects_order_conflicts.case(
+    "shuffle-zero", ("--shuffle", "0"), message="Only one"
+)
 
 
 @test()
@@ -260,11 +365,54 @@ def test_parse_cli_args_version_action() -> None:
 
 @test()
 def test_parse_cli_args_agent_docs_action() -> None:
-    options = parse_cli_args(["--agent-docs"])
-    options = assert_isinstance(options, CliOptions)
+    for flag in ("--agent-docs", "--llms"):
+        options = assert_isinstance(parse_cli_args([flag]), CliOptions)
+        assert_eq(options.filters, ())
+        assert_eq(options.action, "agent_docs")
+        assert_is_none(options.agent_docs_topic)
 
-    assert_eq(options.filters, ())
-    assert_eq(options.action, "agent_docs")
+        for topic in ("cases", "all", "unknown-topic"):
+            options = assert_isinstance(parse_cli_args([flag, topic]), CliOptions)
+            assert_eq(options.filters, ())
+            assert_eq(options.action, "agent_docs")
+            assert_eq(options.agent_docs_topic, topic)
+
+
+@test()
+def test_parse_cli_args_agent_docs_does_not_consume_flags() -> None:
+    options = assert_isinstance(
+        parse_cli_args(["--agent-docs", "--no-cache"]), CliOptions
+    )
+    assert_is_none(options.agent_docs_topic)
+    assert_eq(options.no_cache, True)
+
+
+@test()
+def test_parse_cli_args_agent_docs_conflicts_with_other_actions() -> None:
+    for argv in (
+        ["--agent-docs", "examples"],
+        ["--llms", "example", "async"],
+        ["--agent-docs", "--example", "basic"],
+        ["--agent-docs", "--help"],
+        ["--agent-docs", "cases", "--agent-docs"],
+        ["--llms", "--agent-docs", "all"],
+    ):
+        result = assert_isinstance(parse_cli_args(argv), ParseError)
+        assert_in("Only one informational command", result.message)
+
+
+@test()
+def test_parse_cli_args_agent_docs_conflicts_with_test_filters() -> None:
+    for argv in (
+        ["--agent-docs", "cases", "test_price.py"],
+        ["test_price.py", "--llms", "cases"],
+        ["--agent-docs", "--no-cache", "cases"],
+        ["--llms", "all", "-k", "price"],
+    ):
+        result = assert_isinstance(parse_cli_args(argv), ParseError)
+        assert_in(
+            "Cannot combine informational commands with test filters", result.message
+        )
 
 
 @test()
@@ -320,7 +468,7 @@ async def test_run_script_prints_agent_docs() -> None:
         result = await run_script(["--llms"])
 
     assert_eq(result, 0)
-    assert_in("snektest agent guide", buffer.getvalue())
+    assert_in("'test_price.py::test_price[small]'", buffer.getvalue())
 
 
 @test()
@@ -330,8 +478,13 @@ async def test_run_script_prints_help_with_agent_docs_option() -> None:
         result = await run_script(["--help"])
 
     assert_eq(result, 0)
-    assert_in("--agent-docs", buffer.getvalue())
+    assert_in("--agent-docs [TOPIC]", buffer.getvalue())
+    assert_in("--llms [TOPIC]", buffer.getvalue())
+    assert_in("snektest --agent-docs all", buffer.getvalue())
     assert_in("--version", buffer.getvalue())
+    assert_in("-v, --verbose", buffer.getvalue())
+    assert_in("--reverse", buffer.getvalue())
+    assert_in("--shuffle SEED", buffer.getvalue())
 
 
 @test()

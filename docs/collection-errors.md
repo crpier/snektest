@@ -17,6 +17,21 @@ snektest --full-traceback --collect-only tests/test_example.py
 snektest --full-traceback --workers 2 tests/test_example.py
 ```
 
+## Selector misses
+
+A missing function or case ID in an explicit file can carry `Did you mean:`
+notes with nearby exact selectors from that file. Without a close match, a
+`List tests:` or `List cases:` note may offer `--collect-only --no-mark` with
+that file or function. Put the suggested arguments after your Snektest launcher
+in the same directory; use `-v` on the listing to see source locations. Hints
+are bounded and may be absent. They never substitute a selector or make the
+original command succeed, even with `--allow-empty`.
+
+If positional selectors validate but their intersection with `-k` and `--mark`
+is empty, the error names the keyword expression and the effective marker.
+List the same positional selection without keyword or marker narrowing to see
+what you can select; use `--no-mark` to override a configured marker.
+
 ## Context and limits
 
 Both modes preserve explicit causes, unsuppressed implicit context, nested
@@ -68,7 +83,8 @@ The fixture host formats both bounded console variants before sending a
 collection failure to the coordinator. These strings are private transport data,
 not new JSON fields. They preserve syntax details and child-process framework
 frames that cannot be reconstructed from a parent traceback. Normalized exception
-snapshots remain independent and unchanged.
+snapshots remain independent of console rendering. Selector hints, when
+available, travel as ordinary exception notes in JSON.
 
 When changing reporting, test through the real console/JSON subprocess seams in
 `tests/meta/test_collection_diagnostics.py`, including local and worker mode,

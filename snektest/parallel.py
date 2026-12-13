@@ -16,6 +16,8 @@ lazy from multiprocessing.process import BaseProcess
 lazy from pathlib import Path
 lazy from typing import Any, Literal, cast
 
+lazy from snektest._run_fixture_failure import RunFixtureFailure
+lazy from snektest._typing_configuration import typing_configuration
 lazy from snektest.annotations import AsyncFixture, Coroutine, Fixture
 lazy from snektest.benchmark_baseline import BenchmarkBaseline
 lazy from snektest.collection import collect_tests_from_filters
@@ -34,6 +36,7 @@ lazy from snektest.models import (
     ErrorResult,
     ExceptionDiagnostic,
     FilterItem,
+    FixtureError,
     InvalidTestDefinitionError,
     RetainedDirectory,
     RunInfrastructureError,
@@ -67,7 +70,6 @@ lazy from snektest.runtime import (
 lazy from snektest.runtime import timeout as runtime_timeout
 lazy from snektest.runtime_tasks import Task, spawn, wait
 lazy from snektest.task_cleanup import defer_cancellation
-lazy from snektest.type_contracts import typing_configuration
 
 
 @dataclass(frozen=True)
@@ -159,15 +161,18 @@ def _manifest(test_cases: Sequence[TestCase]) -> tuple[CaseManifest, ...]:
     )
 
 
+type _RawFilters = tuple[tuple[str, bool], ...]  # (selector, exact)
+
+
 def _collect_child_plan(
-    raw_filters: tuple[str, ...],
+    raw_filters: _RawFilters,
     mark: str | None,
     keyword: str | None,
     *,
     allow_empty: bool = False,
 ) -> list[TestCase]:
     return collect_tests_from_filters(
-        [FilterItem(raw_filter) for raw_filter in raw_filters],
+        [FilterItem(selector, exact=exact) for selector, exact in raw_filters],
         allow_empty=allow_empty,
         mark=mark,
         keyword=keyword,
@@ -186,7 +191,7 @@ async def _load_async_run_fixture_payload(
 
 def _host_main(  # noqa: PLR0913, PLR0917
     connection: ProcessConnection,
-    raw_filters: tuple[str, ...],
+    raw_filters: _RawFilters,
     mark: str | None,
     keyword: str | None,
     allow_empty: bool,  # noqa: FBT001
@@ -298,8 +303,9 @@ async def _serve_host(
                 msg = (
                     f"Fixture host received unexpected message {type(message).__name__}"
                 )
-                connection.send(RunFixtureFailed(("", ""), msg))
+                connection.send(RunFixtureFailed(("", ""), RunFixtureFailure(msg)))
                 continue
+            handle = None
             output = None
             setup_warnings: list[str] = []
             try:
@@ -314,18 +320,20 @@ async def _serve_host(
             except RunInfrastructureError:
                 raise
             except BaseException as exc:
-                diagnostic = snapshot_exception(type(exc), exc, exc.__traceback__)
+                failure = (
+                    registry.run_setup_failure(handle)
+                    if type(exc) is FixtureError and handle is not None
+                    else None
+                )
+                if failure is None:
+                    failure = RunFixtureFailure.capture(message.identity[1], exc)
                 interrupted = isinstance(
                     exc, (SystemExit, KeyboardInterrupt, *cancelled_errors())
                 )
                 connection.send(
                     RunFixtureFailed(
                         message.identity,
-                        (
-                            f"Run fixture {message.identity[0]}."
-                            f"{message.identity[1]} publication failed: "
-                            f"{diagnostic.type_name}: {diagnostic.message}"
-                        ),
+                        failure,
                         _host_setup_output(output, setup_warnings),
                         interruption=type(exc).__name__ if interrupted else None,
                         # SystemExit accepts arbitrary objects despite its code annotation.
@@ -351,7 +359,7 @@ async def _serve_host(
 
 def _worker_main(  # noqa: PLR0913, PLR0917
     connection: ProcessConnection,
-    raw_filters: tuple[str, ...],
+    raw_filters: _RawFilters,
     mark: str | None,
     keyword: str | None,
     capture_output: bool,  # noqa: FBT001
@@ -376,7 +384,7 @@ def _worker_main(  # noqa: PLR0913, PLR0917
 
 def _run_worker(  # noqa: PLR0913, PLR0917
     connection: ProcessConnection,
-    raw_filters: tuple[str, ...],
+    raw_filters: _RawFilters,
     mark: str | None,
     keyword: str | None,
     capture_output: bool,  # noqa: FBT001
@@ -574,7 +582,7 @@ async def _start_worker(  # noqa: PLR0913
     mark: str | None,
     keyword: str | None,
     publication: RunFixturePublication,
-    raw_filters: tuple[str, ...],
+    raw_filters: _RawFilters,
     timeout: float | None,  # noqa: ASYNC109
     typing_config: Path | None = None,
 ) -> _Worker:
@@ -682,7 +690,9 @@ async def run_tests_parallel(  # noqa: C901, PLR0912, PLR0913, PLR0915
     """Run a canonical plan across persistent spawn workers."""
     started_at = time.monotonic()
     context = get_context("spawn")
-    raw_filters = tuple(str(filter_item) for filter_item in filter_items)
+    raw_filters = tuple(
+        (str(filter_item), filter_item.exact) for filter_item in filter_items
+    )
     host_process, host_connection = _spawn_process(
         context,
         _host_main,
@@ -894,6 +904,10 @@ async def run_tests_parallel(  # noqa: C901, PLR0912, PLR0913, PLR0915
             selected_tests=len(canonical_manifest),
             total_duration=time.monotonic() - started_at,
         )
+        if completed_run.exit_code and not run_failures:
+            completed_run._failed_run_fixture_setup_output = (  # noqa: SLF001 -- console-only data
+                publication.failed_setup_output()
+            )
         reporter.run_finished(completed_run)
         return completed_run
     finally:

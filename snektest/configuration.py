@@ -35,6 +35,17 @@ class ProjectConfig:
     timeout: float | Literal[False] | None = None
 
 
+def discover_project_root(start: Path | None = None) -> Path:
+    """Find the nearest `pyproject.toml`, falling back to the starting directory."""
+    current = (start or Path.cwd()).resolve()
+    if current.is_file():
+        current = current.parent
+    for candidate in (current, *current.parents):
+        if (candidate / "pyproject.toml").is_file():
+            return candidate
+    return current
+
+
 def load_project_config(*, start: Path) -> ProjectConfig:  # noqa: C901
     """Read the nearest `pyproject.toml` and validate Snektest's table."""
     working_directory = start.resolve()
@@ -128,4 +139,4 @@ def load_project_config(*, start: Path) -> ProjectConfig:  # noqa: C901
     return ProjectConfig()
 
 
-__all__ = ["ProjectConfig", "load_project_config"]
+__all__ = ["ProjectConfig", "discover_project_root", "load_project_config"]

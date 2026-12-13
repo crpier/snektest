@@ -1,4 +1,4 @@
-"""Bounded asyncio leak notes, without preserving tasks, frames, or locals."""
+"""Bounded asyncio task notes, without preserving tasks, frames, or locals."""
 
 lazy import asyncio
 lazy from contextlib import suppress
@@ -19,19 +19,24 @@ def _safe_text(value: str, limit: int, *, keep_end: bool = False) -> str:
     )
 
 
+def asyncio_task_name(task: asyncio.Task[object]) -> str:
+    """Render a bounded native name without calling task or string overrides."""
+    with suppress(BaseException):
+        name = asyncio.Task.get_name(task)
+        return _safe_text(name, 80) or "<unnamed>"
+    return "<unavailable>"
+
+
 def asyncio_task_note(task: object) -> str | None:
     """Read native metadata only; never call task overrides or inspect awaitables."""
     if not issubclass(type(task), asyncio.Task):
         return None
     # Narrow statically without consulting a possible user-defined __class__.
     native_task = cast("asyncio.Task[object]", task)
-    note = "Leaked asyncio task <unnamed>"
+    note = f"Leaked asyncio task {asyncio_task_name(native_task)}"
     # Audit hooks can veto frame/code access. This synchronous, best-effort
     # metadata read must not stop reaping the task, even if a hook raises.
     with suppress(BaseException):
-        name = asyncio.Task.get_name(native_task)
-        if type(name) is str and name:
-            note = f"Leaked asyncio task {_safe_text(name, 80)}"
         coroutine = asyncio.Task.get_coro(native_task)
         if type(coroutine) is not CoroutineType:
             return note

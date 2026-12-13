@@ -1,32 +1,42 @@
 # Equality diagnostics (#94)
 
-`assert_eq(actual, expected)` still evaluates the original `actual != expected`
-condition exactly once. Comparison exceptions and interruptions propagate as
-before; no SQL normalization, coercion, or alternate definition of equality is
-introduced. Passing comparisons do not load `equality.py`.
+In collected test modules, `assert actual == expected` shares bounded failure
+explanations with `assert_eq(actual, expected)`. The statement still evaluates
+`==` and the helper still tests `!=`, each once. Comparison exceptions and
+interruptions propagate; there is no SQL normalization or coercion. Passing
+comparisons do not trigger the formatter.
 
 ## Explanations
 
 - Single-line strings longer than 160 characters: first differing **zero-based
   Python character index** (not byte offset) and up to 40 characters of context
   on each side. The end of either string also counts as a difference.
-- Multiline strings: unified diff from `expected` (`-`) to `actual` (`+`). A
-  newline-only difference falls back to character context rather than vanishing
-  during line splitting.
+- Multiline strings, including those nested in containers: a unified diff from
+  `expected` (`-`) to `actual` (`+`), with the key/index path when nested.
+  Quoted lines expose trailing whitespace and nonstandard line endings. A
+  change only in line endings uses escaped character context; a content diff
+  can also show a separate final line ending note.
 - Exact built-in bytes: first differing **zero-based byte offset**, including
   hexadecimal byte values or `<end>` and up to 40 bytes of escaped context on
   either side. Nested byte comparisons retain their key/index path.
 - Exact built-in dictionaries: missing keys (expected only), extra keys (actual
-  only), and differing keys, retaining insertion order rather than sorting mixed
-  key types. Nested paths identify values such as `$['types'][1]['name']`.
-- Exact built-in lists and tuples: first differing index, nested details, and
-  length mismatches. Tuple/list type distinctions remain significant.
+  only), and proven differences at paths such as `$['types'][1]['name']`. Keys
+  retain insertion order. An opaque value doesn't hide differences at safe
+  sibling keys.
+- Exact built-in lists and tuples: first differing index and nested details. If
+  the shorter sequence is a known matching prefix, the diagnostic shows the
+  first missing or extra item at its end, with lengths and a bounded preview.
+  Tuple/list type distinctions remain significant.
+- Exact built-in `set` and `frozenset`: missing (expected only) and extra (actual
+  only) members, including at a nested key/index path. Detail is available for
+  small exact primitives (`str`, `bytes`, `int`, `float`, `bool`, and `None`)
+  and one level of `frozenset` bundles of those primitives. Unsupported members
+  or sets over the inspection limits yield no partial membership claims.
 
-A non-empty `msg=` replaces the automatic explanation exactly, including embedded
-newlines. An empty message preserves the existing default-message behavior.
-`AssertionFailure.actual`, `.expected`, and `.operator` remain unchanged for direct
-callers. Console details, normalized exceptions, workers, JSON, and JUnit carry
-the same message; no JSON fields or schema version changes are needed.
+A native assert message adds context. A nonempty helper `msg=` is used verbatim,
+including any embedded newlines; an empty message uses the default. Direct
+`assert_eq` callers still get the original operands and operator on
+`AssertionFailure`.
 
 ## Bounds and conservative inspection
 
@@ -34,57 +44,59 @@ Generated output is at most **8,000 characters**. Inspection is also bounded:
 
 | Work | Limit |
 | --- | ---: |
-| Common string/byte prefix scan | 100,000 characters/bytes |
-| Multiline input | First 100,000 characters, 200 lines, 256 characters/line |
-| Unified diff output | 80 lines (also subject to the total text cap) |
-| Per-container comparison | 50 items |
-| Comparison traversal | 1,000 nodes, depth 5 |
-| Preview traversal | 100 nodes, depth 5, 6 items/container |
-| Preview strings/bytes | First 160 units |
-| Dictionary lookup keys | Exact primitive builtins; at most 256 string/byte units or 2,048 integer bits |
+| Common string/byte prefix scan | 100,000 characters/bytes per pair; 400,000 units shared across long prefixes |
+| Multiline input | Per operand: first 100,000 characters, 200 lines, 256 characters per line body |
+| Multiline work per explanation | 200,000 input characters shared across comparisons, up to 4 unified diff calls |
+| Unified diff output | 80 lines per diff (also subject to the total text cap) |
+| Container comparison | 50 keys/items per mapping, set, or bundle; 50 paired prefix items per sequence |
+| Nested set members | 100 primitive members across bundles per outer set |
+| Comparison traversal | 1,000 nodes, depth 8 (root at depth 0) |
+| General previews | 100 nodes, depth 5, 6 items/container, first 160 string/byte units |
+| Set previews | 6 items per missing/extra list or bundle, bounded member text |
+| Dictionary keys and primitive set members | Exact built-ins; at most 256 string/byte units or 2,048 integer bits |
 
 Limit notices explicitly say that comparison detail was truncated. They do not
 turn a failure into a pass, claim a later index is the first mismatch when an
 unexamined prefix remains, or attempt a complete scan of large mappings.
 
-User `repr`, additional custom equality, iteration, indexing, and metaclass name
-hooks are not used by diagnostics. Custom objects and builtin subclasses are
-opaque, not structurally traversed. Unknown nested values stop localization
-rather than falsely attributing a mismatch to values whose custom equality may
-have succeeded. Unsupported/custom dictionary keys also stop localization:
-looking up even a primitive key could otherwise invoke a colliding custom key's
-comparison. Large integers are described by bit length without constructing a
-potentially enormous decimal representation. Cycles in previews are marked.
-Unexpected inspection errors (for example concurrent dictionary mutation) use a
-fixed fallback, leaving the established assertion failure intact. Real
-interruptions are not suppressed.
+Diagnostics don't invoke user `repr`, additional custom equality, iteration,
+indexing, or metaclass name hooks. Custom objects and built-in subclasses are
+opaque. An unknown value stops sequence localization but does not by itself
+prove a difference. Mappings skip opaque values and still report proven sibling
+differences when their keys are safe. Unsupported keys prevent mapping lookup:
+even a primitive key could collide with a custom key. Set membership is compared
+on validated snapshots, not by looking up members in the original sets.
 
-These bounds exclude the original equality operation, which belongs to the user's
-objects, and explicitly provided custom messages. They are not hard CPU deadlines
-for arbitrary user code.
+For dataclasses, assert the specific fields you need (for example,
+`assert actual.tax_cents == expected.tax_cents`) rather than using `asdict`.
+The diagnostic does not read dataclass fields, and a field comparison does not
+assert equality of the whole object.
+
+Previews mark cycles and show large integers by bit length rather than decimal
+value. Unexpected inspection errors (for example, concurrent dictionary
+mutation) can fall back to a fixed message without replacing the assertion
+failure. Interruptions are not suppressed. These bounds do not apply to the
+original comparison or a nonempty helper `msg=` and are not hard CPU deadlines.
+Escaping and truncation are not redaction: assertion details may reveal values
+in console and saved reports.
 
 ## Reporting ownership
 
-`equality.py` builds the complete safe message only after a mismatch. Assertion
-snapshots recognize equality's `operator="=="` and retain that message without
-re-inspecting raw operands. The presenter prints it without legacy repr/diff
-processing. Other assertion helpers and manually constructed non-equality
-failures keep their existing rendering behavior. This avoids duplicate work,
-unsafe snapshot traversal, and differences between local and worker reporting.
+`equality.py` builds the explanation only after a mismatch, using `_text_diff.py`
+for strings and `_set_diff.py` for sets. Native assert failures carry the finished
+message without live operands. For the helper, snapshots recognize
+`operator="=="` and keep the message without re-inspecting the operands. Local
+and worker console, JSON, and JUnit reporting reuse the explanation; JSON schema
+version 1 is unchanged.
 
-Tests cross the public `assert_eq` interface and CLI/JSON worker interface. They
-cover SQL strings, structured reports, expected/actual orientation, custom
-messages, cycles, bounds, opaque/hostile values, original comparison exceptions,
-and deferred formatter loading. README output is captured from a real run.
+## Historical validation (initial #94 implementation)
 
-## Validation
-
-The complete local Linux release gate passed **935 tests in normal mode** and
-**935 in forced-lazy mode**, including inherited subprocess mode. Core coverage
-was **94%** (the equality module itself: **92%**). Ruff formatting/lint, strict ty,
-production dependency audit, independently built/installed wheel and source
-archives, and documentation block checks passed. The bundled basic example also
-passed when copied to a discoverable `test_basic.py` file.
+Before the refinements above, the complete local Linux release gate passed
+**935 tests in normal mode** and **935 in forced-lazy mode**, including inherited
+subprocess mode. Core coverage was **94%** (the equality module itself: **92%**).
+Ruff formatting/lint, strict ty, production dependency audit, independently
+built/installed wheel and source archives, and documentation block checks passed.
+The bundled basic example also passed as a discoverable `test_basic.py` file.
 
 Using the isolated downstream environment, fifth-snekql at
 `0411c036b680c04a6c7f679db5985da21d0dfa7a` passed all **680** selected query,
@@ -93,5 +105,4 @@ without modifying tracked downstream files or its existing environment. This is
 not a full downstream acceptance run; the earlier unrelated limitations remain
 recorded in `docs/python315-migration.md` and `docs/lazy-imports.md`.
 
-Cross-platform verification of this change awaits its own CI matrix. The Linux
-results above do not imply Windows or macOS validation of the new diagnostics.
+These historical figures are Linux-only and do not measure the later refinements.

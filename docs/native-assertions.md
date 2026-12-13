@@ -62,6 +62,12 @@ attribution.
   counts separately). Larger conjunctions and chains, and other predicates
   such as top-level `or` and `not`, keep Python's conditional evaluation and
   show the expression without intermediate values.
+- A reached direct truth check raises `TypeError` when its value is a native
+  coroutine. This applies to calls, names, attribute/subscript access and
+  `await` expressions, as the whole predicate or an immediate clause of an
+  eligible top-level `and`. Write `assert await check()`, not `assert check()`.
+  The guard doesn't inspect comparisons, nested boolean expressions or `not`,
+  or reject other awaitables. It neither awaits nor closes the coroutine.
 - `==` uses the existing [bounded equality explanations](equality-diagnostics.md)
   after the comparison, not another call to `assert_eq`. The helper retains
   its original `!=` test and `msg=` replacement semantics. These are not
@@ -81,6 +87,7 @@ attribution.
   in the assertion message.
 
 Consumer checks are in `tests/meta/test_native_assertions.py` and
-`tests/meta/test_conjunction_diagnostics.py`.
+`tests/meta/test_conjunction_diagnostics.py` and
+`tests/meta/test_coroutine_assertions.py`.
 `tests/meta/test_distribution_artifacts.py` exercises the
 installed wheel and source archive under normal and forced lazy imports.

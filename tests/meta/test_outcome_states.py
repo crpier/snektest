@@ -226,12 +226,12 @@ def test_console_reports_every_outcome_reason() -> None:
 
     assert_eq(completed.returncode, 1, msg=completed.stdout + completed.stderr)
     assert_eq(completed.stderr, "")
-    assert_eq(completed.stdout.count("database is unavailable"), 2)
-    assert_eq(completed.stdout.count("tokenizer defect"), 2)
-    assert_eq(completed.stdout.count("resolved parser bug"), 2)
-    assert_eq(completed.stdout.count("SKIP"), 2)
-    assert_eq(completed.stdout.count("XFAIL"), 2)
-    assert_eq(completed.stdout.count("XPASS"), 2)
+    assert_eq(completed.stdout.count("database is unavailable"), 1)
+    assert_eq(completed.stdout.count("tokenizer defect"), 1)
+    assert_eq(completed.stdout.count("resolved parser bug"), 1)
+    assert_eq(completed.stdout.count("SKIP"), 1)
+    assert_eq(completed.stdout.count("XFAIL"), 1)
+    assert_eq(completed.stdout.count("XPASS"), 1)
     assert_in(
         "1 unexpected pass, 1 skipped, 1 expected failure, 0 passed in",
         completed.stdout,

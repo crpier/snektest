@@ -3,10 +3,12 @@
 lazy from dataclasses import replace
 lazy from typing import Protocol
 
+lazy from snektest._rerun import DEFAULT_RERUN_INVOCATION, RerunInvocation
 lazy from snektest.models import PassedResult, RunResult, TestResult
 lazy from snektest.presenter import (
+    console,
     print_error,
-    print_failures,
+    print_run_teardowns,
     print_slowest_tests,
     print_summary,
     print_test_result,
@@ -49,6 +51,19 @@ def result_for_retention(
     )
 
 
+def _is_unremarkable_pass(result: TestResult) -> bool:
+    outcome = result.result
+    return isinstance(outcome, PassedResult) and not (
+        outcome.measurements
+        or outcome.benchmarks
+        or outcome.benchmark_comparisons
+        or result.fixture_teardown_failures
+        or result.warnings
+        or result.retained_directories
+        or result.background_failures
+    )
+
+
 class ConsoleRunReporter:
     """Reporter adapter that renders the human-readable console output."""
 
@@ -57,32 +72,37 @@ class ConsoleRunReporter:
         *,
         durations: int | None = None,
         retain_passed_output: bool = False,
+        rerun: RerunInvocation = DEFAULT_RERUN_INVOCATION,
+        verbose: bool = False,
+        order_replay: str | None = None,
     ) -> None:
         self._durations: int | None = durations
+        self._rerun: RerunInvocation = rerun
+        self._verbose: bool = verbose
+        self._order_replay: str | None = order_replay
         self.retain_passed_output: bool = retain_passed_output
 
+    def _print_order_replay(self, *, actionable: bool) -> None:
+        if actionable and self._order_replay is not None:
+            console.out(f"Replay order: {self._order_replay}", highlight=False)
+            self._order_replay = None
+
     def test_finished(self, test_result: TestResult) -> None:
-        print_test_result(test_result)
+        if self._verbose or not _is_unremarkable_pass(test_result):
+            print_test_result(test_result, rerun=self._rerun)
+        if self._order_replay is not None:
+            self._print_order_replay(actionable=test_result.is_actionable_failure)
 
     def run_finished(self, run_result: RunResult) -> None:
-        show_session_output = (
-            run_result.failed > 0
-            or run_result.errors > 0
-            or run_result.fixture_teardown_failed > 0
-            or run_result.session_teardown_failed > 0
-        )
-        print_failures(
-            run_result.test_results,
-            run_teardown_failures=run_result.run_teardown_failures,
-            run_teardown_output=(
-                run_result.run_teardown_output
-                if run_result.run_teardown_failed > 0
-                else None
-            ),
-            session_teardown_failures=run_result.session_teardown_failures,
-            session_teardown_output=(
-                run_result.session_teardown_output if show_session_output else None
-            ),
+        if not self._verbose and run_result.total_tests == 1:
+            (only_result,) = run_result.test_results
+            if _is_unremarkable_pass(only_result):
+                print_test_result(only_result, rerun=self._rerun)
+        print_run_teardowns(run_result)
+        self._print_order_replay(
+            actionable=bool(
+                run_result.session_teardown_failed or run_result.run_teardown_failed
+            )
         )
         if self._durations is not None:
             print_slowest_tests(run_result, count=self._durations)

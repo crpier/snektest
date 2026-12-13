@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 lazy from collections.abc import Iterator
-lazy from itertools import islice
+lazy from itertools import chain, islice
 
 lazy from rich.console import Console
 lazy from rich.text import Text
@@ -9,13 +9,9 @@ lazy from rich.text import Text
 lazy from snektest.models import (
     ErrorResult,
     ExceptionDiagnostic,
-    ExpectedFailureResult,
     FailedResult,
     PassedResult,
     RunResult,
-    SkippedResult,
-    TeardownFailure,
-    TestResult,
     UnexpectedPassResult,
 )
 
@@ -27,37 +23,12 @@ def _ellipsize_summary_detail(detail: str, max_width: int) -> str:
     return f"{detail[: max_width - 1]}…"
 
 
-def _print_summary_entry(
-    console: Console,
-    *,
-    label: str,
-    style: str,
-    details: str,
-) -> None:
-    line = Text.assemble((label, style), " ", details)
-    console.print(line, markup=False, soft_wrap=True)
-
-
-def _print_named_summary_entry(
-    console: Console,
-    *,
-    label: tuple[str, str],
-    test_name: str,
-    detail_prefix: str = "",
-    detail: str = "",
-) -> None:
-    label_text, label_style = label
-    available_detail_width = max(
-        console.width - len(label_text) - 1 - len(detail_prefix), 1
-    )
-    line = Text.assemble(
-        (label_text, label_style),
-        " ",
-        test_name,
-        detail_prefix,
-        _ellipsize_summary_detail(detail, available_detail_width),
-    )
-    console.print(line, markup=False, soft_wrap=True)
+def _print_rule(console: Console, title: str, *, style: str) -> None:
+    # Rich truncates rule titles. Keep narrow-terminal section labels and counts.
+    if console.width < len(title) + 4:
+        console.out(title, style=style, highlight=False)
+    else:
+        console.rule(title, style=style)
 
 
 _MAX_SUMMARY_LEAVES = 1_000
@@ -91,124 +62,83 @@ def _summarize_exception(exception: ExceptionDiagnostic) -> str:
 
 def _print_warnings(console: Console, run_result: RunResult) -> None:
     """Print warnings retained across all phases of the run."""
-    if run_result.warnings:
+    if warnings := run_result.warnings:
         console.print()
-        console.rule("WARNINGS", style="bold yellow")
-        for warning in run_result.warnings:
-            console.print(warning, markup=False, style="yellow")
+        _print_rule(console, "WARNINGS", style="bold yellow")
+        for warning in warnings:
+            console.out(warning, style="yellow", highlight=False)
         console.print()
 
 
-def _print_test_failures(console: Console, test_results: list[TestResult]) -> None:
-    """Print test failures."""
-    for result in test_results:
-        if (failed_result := result.result) and isinstance(failed_result, FailedResult):
-            error_msg = _summarize_exception(failed_result.exception)
-            _print_named_summary_entry(
-                console,
-                label=("FAILED", "red"),
-                test_name=str(result.name),
-                detail_prefix=" - " if error_msg else "",
-                detail=error_msg,
+type _ProblemEntry = tuple[tuple[str, str], str, str, ExceptionDiagnostic | None]
+
+
+def _problem_entries(run_result: RunResult) -> Iterator[_ProblemEntry]:
+    for result in run_result.test_results:
+        match result.result:
+            case FailedResult(exception=exception):
+                yield ("FAILED", "red"), str(result.name), " - ", exception
+            case ErrorResult(exception=exception):
+                yield ("ERROR", "dark_orange"), str(result.name), " - ", exception
+            case UnexpectedPassResult():
+                yield ("XPASS", "red"), str(result.name), "", None
+        for failure in result.fixture_teardown_failures:
+            name = f"{result.name} - {failure.fixture_name}"
+            yield ("FIXTURE TEARDOWN FAILED", "red"), name, ": ", failure.exception
+
+    for scope, failures in (
+        ("SESSION", run_result.session_teardown_failures),
+        ("RUN", run_result.run_teardown_failures),
+    ):
+        for failure in failures:
+            yield (
+                (f"{scope} FIXTURE TEARDOWN FAILED", "red"),
+                failure.fixture_name,
+                ": ",
+                failure.exception,
             )
 
 
-def _print_test_errors(console: Console, test_results: list[TestResult]) -> None:
-    """Print test errors (unexpected exceptions)."""
-    for result in test_results:
-        if (error_result := result.result) and isinstance(error_result, ErrorResult):
-            error_msg = _summarize_exception(error_result.exception)
-            _print_named_summary_entry(
-                console,
-                label=("ERROR", "dark_orange"),
-                test_name=str(result.name),
-                detail_prefix=" - " if error_msg else "",
-                detail=error_msg,
-            )
-
-
-def _print_outcomes(console: Console, test_results: list[TestResult]) -> None:
-    """List non-pass outcomes with the same labels used during progress."""
-    for test_result in test_results:
-        match test_result.result:
-            case SkippedResult(reason=reason):
-                label = ("SKIPPED", "cyan")
-            case ExpectedFailureResult(reason=reason):
-                label = ("XFAIL", "yellow")
-            case UnexpectedPassResult(reason=reason):
-                label = ("XPASS", "red")
-            case _:
-                continue
-        _print_named_summary_entry(
-            console,
-            label=label,
-            test_name=str(test_result.name),
-            detail_prefix=" - ",
-            detail=reason,
-        )
-
-
-def _print_fixture_teardown_failures(
-    console: Console, test_results: list[TestResult]
-) -> None:
-    """Print fixture teardown failures."""
-    for result in test_results:
-        for teardown_failure in result.fixture_teardown_failures:
-            error_msg = _summarize_exception(teardown_failure.exception)
-            _print_named_summary_entry(
-                console,
-                label=("FIXTURE TEARDOWN FAILED", "red"),
-                test_name=str(result.name),
-                detail_prefix=f" - {teardown_failure.fixture_name}: ",
-                detail=error_msg,
-            )
-
-
-def _print_session_teardown_failures(
-    console: Console, session_teardown_failures: list[TeardownFailure]
-) -> None:
-    """Print session teardown failures."""
-    for teardown_failure in session_teardown_failures:
-        error_msg = _summarize_exception(teardown_failure.exception)
-        _print_summary_entry(
-            console,
-            label="SESSION FIXTURE TEARDOWN FAILED",
-            style="red",
-            details=f"{teardown_failure.fixture_name}: {error_msg}",
-        )
-
-
-def _print_run_teardown_failures(
-    console: Console, run_teardown_failures: list[TeardownFailure]
-) -> None:
-    for teardown_failure in run_teardown_failures:
-        error_msg = _summarize_exception(teardown_failure.exception)
-        _print_summary_entry(
-            console,
-            label="RUN FIXTURE TEARDOWN FAILED",
-            style="red",
-            details=f"{teardown_failure.fixture_name}: {error_msg}",
-        )
-
-
-def _has_failures(counts: RunResult) -> bool:
+def _problem_count(counts: RunResult) -> int:
     return (
-        counts.failed > 0
-        or counts.errors > 0
-        or counts.unexpected_passes > 0
-        or counts.fixture_teardown_failed > 0
-        or counts.run_teardown_failed > 0
-        or counts.session_teardown_failed > 0
+        counts.failed
+        + counts.errors
+        + counts.unexpected_passes
+        + counts.fixture_teardown_failed
+        + counts.run_teardown_failed
+        + counts.session_teardown_failed
     )
 
 
-def _has_summary_entries(counts: RunResult) -> bool:
-    return _has_failures(counts) or counts.skipped > 0 or counts.expected_failures > 0
+_MIN_SUMMARY_DETAIL_WIDTH = 60
+
+
+def _print_problem_index(console: Console, run_result: RunResult) -> None:
+    count = _problem_count(run_result)
+    if not count:
+        return
+    problems = _problem_entries(run_result)
+    first = next(problems)
+    first_exception = first[3]
+    if count == 1 and (first_exception is None or not first_exception.exceptions):
+        return
+
+    _print_rule(console, "SUMMARY", style="wheat1")
+    for (label, style), name, separator, exception in chain((first,), problems):
+        detail = _summarize_exception(exception) if exception is not None else ""
+        # A long selector or a narrow terminal must not hide summary hints.
+        detail_width = max(console.width - len(label) - 1, _MIN_SUMMARY_DETAIL_WIDTH)
+        line = Text.assemble((label, style), " ", name)
+        if detail:
+            line.append(separator)
+            line.append(_ellipsize_summary_detail(detail, detail_width))
+        console.print(line, soft_wrap=True)
+    console.print()
 
 
 def _build_status_text(*, counts: RunResult) -> tuple[str, str]:
     """Build status text and set its color."""
-    status_color = "red" if _has_failures(counts) else "green"
+    status_color = "red" if _problem_count(counts) else "green"
     status_text = ""
     if counts.failed > 0:
         status_text += f"{counts.failed} failed, "
@@ -258,7 +188,7 @@ def print_slowest_tests(
     )[:count]
     if not slowest_tests:
         return
-    console.rule("SLOWEST TESTS", style="blue")
+    _print_rule(console, "SLOWEST TESTS", style="blue")
     for test_result in slowest_tests:
         console.print(
             f"{test_result.duration:.2f}s selector: {test_result.name}",
@@ -272,23 +202,15 @@ def print_slowest_tests(
 def print_summary(console: Console, run_result: RunResult) -> None:
     """Render counts already normalized by the completed run."""
     _print_warnings(console, run_result)
-
-    if _has_summary_entries(run_result):
-        console.rule("SUMMARY", style="wheat1")
-        _print_outcomes(console, run_result.test_results)
-        _print_test_failures(console, run_result.test_results)
-        _print_test_errors(console, run_result.test_results)
-        _print_fixture_teardown_failures(console, run_result.test_results)
-        _print_session_teardown_failures(console, run_result.session_teardown_failures)
-        _print_run_teardown_failures(console, run_result.run_teardown_failures)
-        console.print()
+    _print_problem_index(console, run_result)
 
     if run_result.stopped_early:
         console.print(
             f"Stopped early: {run_result.total_tests} of "
             f"{run_result.selected_tests} tests ran",
             markup=False,
+            soft_wrap=True,
         )
 
     status_text, status_style = _build_status_text(counts=run_result)
-    console.rule(status_text, style=status_style)
+    _print_rule(console, status_text, style=status_style)

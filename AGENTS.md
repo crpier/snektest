@@ -6,14 +6,30 @@ snektest is a Python testing framework with first class support for async and st
 
 ## Authoring tests
 
-Before adding tests, read `uv run snektest --agent-docs` and print the relevant
-bundled example (`uv run snektest --example parametrize` or `--example basic`).
-Copy canonical shapes rather than assuming pytest-compatible constructor or
-assertion arguments. Validate new parameter selectors with `--collect-only` and
-run the chosen case; documentation snippets must also pass the existing strict
-ty/execution checks in `tests/meta/test_doc_blocks.py`.
+Before adding tests, read `uv run snektest --agent-docs` (quick start and topic
+index). Read only the topic you need (`--agent-docs TOPIC`) and print the
+relevant bundled example (`--examples` lists names; use `--example parametrize`
+for cases or `--example basic` for assertions). Copy the bundled call shapes
+rather than assuming pytest-compatible arguments. Validate new parameter
+selectors with `--collect-only`, then run the chosen case. Documentation snippets
+must pass strict ty and execution checks in `tests/meta/test_doc_blocks.py`.
+
+**Behavior:** Read [testing philosophy](docs/testing-philosophy.md) when
+choosing assertions, test boundaries, or shared helpers. Check promised
+results, effects, and recovery with visible expectations; use fixtures for
+resource ownership and isolation. The repository's own no-mocks and
+assertion-helper rules below are contributor policies, not downstream rules.
 
 ## Development Commands
+
+### Agent authoring benchmarks
+
+Use [benchmark staging](benchmarks/README.md) to compare new authors. Fresh
+runs, including candidate-specific prototypes, default to their staged
+skills. Use explicit controls to study guidance effects and retain the
+recorded guidance mode and provenance with the run. Frozen submissions and
+historical replays keep their original conditions; don't retrofit the current
+skill or interpret replay as a fresh authoring measurement.
 
 ### Complete release gate
 
@@ -146,20 +162,71 @@ User-facing changes belong in `CHANGELOG.md`; private security reports follow
    order. Active and completed-but-unreported cases are capped at twice the worker
    count, which bounds the result backlog behind an early slow case. Fail-fast lowers
    dispatch to one active case so a later body cannot start.
-5. **Test Execution** (`execute_test`): Capture stdout/stderr, execute one sync or async test, teardown function fixtures, and return a process-neutral `TestResult`.
+5. **Test Execution** (`execute_test`): Capture stdout/stderr, require terminal `None` after at most one native coroutine await (`TypeError` for other returns; never iterate generators), teardown function fixtures, and return a process-neutral `TestResult`.
+
+### Embedded runner
+
+`runner.py` adapts explicit targets for native async `collect`/`run`; keep request
+validation ahead of imports and preserve `BadRequestError` versus `CollectionError`
+with import diagnostics. Normalize only these APIs' selectors to absolute
+discovery spelling, retaining aliases; canonical paths still own module identity.
+Reserve `::` in the discovery path, not case IDs or resolved symlink targets.
+Canonical collection rejects such paths after Git-ignore filtering and before
+import, even with `allow_empty`. Collect off-loop in-process and return frozen
+metadata, never a live plan. Run freshly through the canonical
+local/spawn runner in the caller's matching runtime. Keep CLI defaults, display,
+startup, and output writes out of this seam. Calls are serial within a process.
+Keep rerun candidates in completed occurrence order via `is_actionable_failure`;
+no deduplication, implicit retry, or session/run teardown attribution. Exercise
+an exact snapshot selector (including an alias) through local and worker runs
+when changing this seam; validate bundled consumer docs separately from test modules.
+
+### CLI case order
+
+`_case_order.py` reorders the local plan after canonical collection and
+filtering, preserving repeated occurrences and reassigning ordinals. Share
+this seam between execution and plain/verbose/JSON collection previews; leave
+import order, worker manifests and global RNG state alone. Before imports,
+reject repeated or mixed order flags and combinations with workers, `--failed`,
+or info actions. `--shuffle` accepts ASCII decimal seeds in 0..4294967295;
+the algorithm is private.
+Verify local preview/run parity with repeated selectors, unchanged history under
+`--no-cache`, and a real `Replay order:` command. See the README's
+[order troubleshooting recipe](README.md#troubleshoot-order-sensitive-failures).
+
+### CLI failure history
+
+Keep persistence at the CLI boundary. Atomically replace the bounded v1 list
+from `RunResult.rerun_selectors` after completed execution and successful report
+and baseline writes. Preserve order and duplicates; an empty list replaces old
+failures. Collection-only, actions, errors before completion, interruptions, and
+programmatic calls never write. `--no-cache` bypasses reads and writes; write
+failures never change the exit code or pollute stdout JSON.
+
+`--failed` uses exact cached selectors, not configured paths/mark or saved flags.
+Validate every selector before explicit keyword/marker narrowing; stale entries
+fail before execution even with `--allow-empty`. Missing/invalid cache is a usage
+error with guidance; an empty snapshot is a successful zero-test selection,
+never a fallback to discovery. Reject repeated `--failed` and combinations with
+positionals, info actions, order flags, `--update-benchmark-baseline`, or `--no-cache`.
+Isolate `XDG_CACHE_HOME` in history tests; exercise real local/worker CLI and JSON.
+The private cache keys the resolved nearest project directory (or cwd) by SHA-256;
+see README’s [cache location](README.md#rerun-the-last-cli-failures) for platform
+paths. Selectors can contain sensitive case IDs; never persist output or settings.
 
 ### Fixture System
 
 Decorate a generator annotated `Generator[T]` or `AsyncGenerator[T]` with
-`@fixture`. Call the decorated function for a borrowed `T`; await the call for
-an async fixture. The registry owns teardown. Function/session setup path notes come from available
+`@fixture`. Call the decorated function for a borrowed `T`; async fixture calls
+are typed as `types.CoroutineType` and must be awaited. The registry owns teardown. Function/session setup path notes come from available
 tracebacks in `diagnostics.py`: keep names and scopes only, without mutating
 exceptions or extending attribution to cross-process run setup, cancellation,
 or teardown. Handles, generator factories and
 publication keys are internal. Outside a managed lifetime raise `FixtureError`;
 never silently switch to standalone mode. For standalone setup extract an
-ordinary context manager and enter it inside the fixture. A transaction that
-depends on the body's exception must wrap the actual work.
+ordinary context manager and enter it inside the fixture. For shared SQLite
+connections, partial setup, or rollback boundaries, print
+`uv run --locked snektest --example transactions`.
 
 Managed async generators use `AsyncFixtureDriver` (`async_fixtures.py`): one
 persistent fixture-owned task advances setup and teardown, with a shared setup
@@ -172,7 +239,8 @@ a run descriptor's yield still receives same-task teardown. `start_test()` opens
 the function lifetime; function loads stay rejected after its teardown starts,
 including during test-task cancellation. The fixture host awaits command reads
 off-loop within one continuously running loop, so hosted async services remain
-live between publication requests.
+live between publication requests. Reject cached async setup wait cycles across
+fixture tasks without cancelling ordinary shared setup.
 
 All fixture state and teardown is owned by a `FixtureRegistry` (`fixtures.py`),
 created fresh per run and reached ambiently through a `ContextVar` (set by
@@ -189,13 +257,28 @@ context parameter.
   accept parameters (enforced statically via the `@fixture(scope="session")`
   overload and at load time by the registry); use function fixtures for
   parameter-dependent setup, or return a factory/cache from a zero-argument
-  session fixture. Worker replacement creates a new session incarnation.
+  session fixture. Use the shared `_call_shape.py` seam for cached fixture
+  signature checks, including at setup. Worker replacement creates a new
+  session incarnation.
 - **Run fixtures** (`@fixture(scope="run")`): Zero-argument module-level fixtures
   set up lazily and exactly once by the fixture host. The yielded descriptor must
   round-trip through stdlib pickle in at most 1 MiB. Publication stages an
   independent decoded copy in every worker before commit; the host retains the
   original for teardown after worker sessions. Local mode enforces the same
-  descriptor-copy contract. Run-fixture setup preserves interruption instead of converting it to a publication error. Established dependencies still tear down. Worker mode stops further dispatch, drains active work, tears down worker sessions and host fixtures, then propagates the interruption.
+  descriptor-copy contract. Async worker requests and host-side dependency loads
+  must both await descriptor retrieval, including cached payloads.
+  Run-fixture setup preserves interruption instead of converting it to a
+  publication error. Established dependencies still tear down. Worker mode stops
+  further dispatch, drains active work, tears down worker sessions and host
+  fixtures, then propagates the interruption.
+  Preserve one `FixtureError` publication wrapper for setup/serialization
+  failures, using the original type and message without synthetic module names.
+  Cache bounded text notes (user site, original notes, visible cause), not live
+  exceptions or frames. Reuse the failure without retrying setup or formatting
+  the original exception again. Keep host setup output and warnings in JSON
+  `run_teardown_output`; a failing console run prints failed host setup output
+  once unless full run teardown output is already shown. Local capture stays
+  per-test, and already-uncaptured output needs no replay.
 - **Fixtures depending on fixtures**: a fixture may call another in
   its body (resolved through the ambient registry). The dependency is registered
   for teardown after its own setup attempt finishes, so it lands below the
@@ -301,9 +384,11 @@ uses children. `--pdb` with workers or `--json-output` is a usage error. `-s --j
 context variable; `cancel_owned_tasks` discovers and reaps only that owner.
 Execution and fixtures retain result attribution and lifetime ordering, without
 separate ownership sets or cross-module task-exclusion checks. `runtime_tasks.py`
-chains the asyncio loop's task factory for the run, retaining owner-tagged native
-pending tasks until completion so garbage collection cannot hide them; direct
-`asyncio.Task(...)` construction or factory replacement can bypass retention.
+chains the asyncio loop's task factory, retaining owned native tasks until
+completion. It prunes retrieved failures and releases remaining tasks at scope
+close. Unretrieved failures at scope close become test errors/background
+diagnostics or fixture teardown failures. Read `docs/async-backends.md` before
+changing asyncio completion retention, retrieval detection or attribution.
 Hypothesis retains its thread handoffs and uses the same cancellation machinery
 for active examples.
 Function fixtures tear down before test-owned tasks are classified. Tasks created
@@ -505,8 +590,12 @@ a table. Register rows immediately below the declaration using
 `test_name.case("stable-id", value, accepted=True)`. Name flags and outcomes.
 The positional-only ID precedes the original Python parameters; preserve
 positional-only, keyword-only, default and variadic arguments. Bind at
-registration. Type annotations are for the checker, not runtime conversion.
-Register data, not resources. Use loops or `itertools.product` for grids.
+registration. `_call_shape.py` follows signature wrappers and inspects Python
+function call shapes for tests, cases, properties and cached fixtures without
+evaluating deferred annotations; `inspect.signature` with `Format.STRING` alone
+can still execute them. Register immutable data, not resources; allocate mutable
+state per call. Use loops or
+`itertools.product` for grids.
 
 `declarations.py` owns registration. Require 1–10,000 rows per declaration,
 even with `--allow-empty`. IDs are explicit, unique and exclude `, `, `[` and
@@ -627,9 +716,9 @@ workflows remain positive-only.
 ### Large-suite memory
 
 The serial runner retains one compact result per case but does not duplicate the
-collected plan into a queue. Console reporters release captured output from
-clean passes after each progress result; JSON, JUnit, and programmatic runs
-retain it for completed-run adapters. Failure output remains available. Normal
+collected plan into a queue. Console-only reporting releases captured output from
+clean passes whether or not a progress line is printed; JSON, JUnit, and
+programmatic runs retain it for completed-run adapters. Failure output remains available. Normal
 runs clear locals from ended traceback frames after creating bounded immutable
 diagnostics. `--pdb` alone keeps live tracebacks and stops on the first failure.
 Process dispatch permits at most twice the worker count in active or
@@ -676,7 +765,12 @@ characters. `--junit-output PATH` maps the same `RunResult` to JUnit XML and emi
 one synthetic error case per fixture teardown failure. JUnit replaces XML 1.0-forbidden characters, including NUL and lone surrogates, with U+FFFD in text and attributes. JSON and programmatic results retain the original strings.
 
 `--collect-only` lists canonical selectors without executing bodies and emits a
-versioned `collection` document with `--json-output`. `-x` / `--fail-fast` stops
+versioned `collection` document with `--json-output`. `_collection_listing.py`
+adds best-effort `Test:`/`Case:` locations, labels, and bounded static hints from
+`_fixture_references.py` only for `--collect-only -v` console output. Keep fixture
+references advisory: do not realize lazy bindings, invoke user code, or feed
+hints into selection. Preserve exact selectors, plain output, and JSON success.
+`-x` / `--fail-fast` stops
 on actionable outcomes without opening PDB. `--durations N` orders completed
 results by duration and prints exact rerun selectors. `RunResult.selected_tests`
 and `stopped_early` distinguish the selected plan from cases that ran.
@@ -689,13 +783,12 @@ flags, override configured values. `--output-schema-versions` lists supported
 JSON schema versions.
 
 `collection_errors.py` owns bounded, user-first collection console reports.
-Missing-module hints guide users toward the import name and active environment.
-`--full-traceback` adds framework/dependency frames, including child-host details.
-Neither changes JSON snapshots or collection behavior. When changing frame
-selection, syntax/cause/group rendering, work/output limits, or host transport,
-read `docs/collection-errors.md` and exercise real local/worker console and JSON
-subprocesses in `tests/meta/test_collection_diagnostics.py`. Preserve selected-file
-context, original error types, explicit truncation, and the exit-2/no-body contract.
+`_selector_hints.py` adds bounded same-file miss notes without changing selection.
+When changing selector hints, frame selection, syntax/cause/group rendering,
+work/output limits, or host transport, read `docs/collection-errors.md` and
+exercise real local/worker console and JSON subprocesses in
+`tests/meta/test_collection_diagnostics.py`. Preserve selected-file context,
+original error types, explicit truncation, and the exit-2/no-body contract.
 
 `diagnostics.py` attaches a bounded escaped stderr tail to standard subprocess
 exit/timeout exception notes. Inspect exact builtin stream types only and leave
@@ -705,11 +798,29 @@ members before suppressed context so hidden aliases cannot consume their detail.
 JUnit adds bounded nested exception summaries to the existing case, respecting
 cause/context suppression without changing case counts or attributes.
 
-Console progress flags function teardown failures even when the body passed.
-Keep structured body and teardown counts independent. Console group summaries show up to two distinct member types and the first
-member's message detail. Detail views number nested members (`2.1`) and give
-shell-quoted `Rerun:` selectors for test failures, errors, and function teardown
-failures; a parameterized `Case:` line remains a navigation hint.
+Console runs default to compact output; `-v` / `--verbose` adds routine passing
+progress lines during execution. Keep nonpasses and passes with diagnostics
+or measurements visible. Show a lone routine pass at finish from `RunResult`
+without retaining its output. Print details under the test's ordered progress
+line, including function teardown failures even if the body passed. Keep
+structured body and teardown counts independent. Keep global teardown diagnostics,
+warnings, retained paths, durations, and final counts at the end. Index actionable
+problems in `SUMMARY` only for multiple problems (count individual teardown failures)
+or an exception group. Preserve group leaf-type hints and number nested members
+(`2.1`) in details. Show outcome reasons once. A `Case:` line is a navigation hint.
+
+Render one single-line, shell-quoted `Rerun:` command per actionable result
+(failure, error, XPASS, or function teardown failure), never for global failures.
+Quote for POSIX shells or Windows PowerShell; disambiguate dash-prefixed selectors.
+Copy the command from real consumer output to verify the final exact selector
+and effective options. Preserve launcher family and relevant settings, including
+inverse overrides to project defaults, without replaying raw argv. Assume the
+same cwd, environment, and unchanged project. Reruns omit suite state, arbitrary
+Python options, and writes to reports, progress sidecars, or baselines.
+For reordered console runs, emit `Replay order:` once on the first actionable
+case or a global teardown failure. Replay the whole selection in the same
+order with `--no-cache`, without report/progress/baseline writes; use advice
+instead of an unsafe or overlong command. Keep `Rerun:` a singleton.
 
 ### Public Interface and Errors
 
@@ -734,7 +845,9 @@ tests use the helpers above and exercise native statements via real consumer
 modules. `assertion_rewrite.py` owns the scoped test source loader and AST
 transform. See `docs/native-assertions.md` before changing source loading,
 operator evaluation or assertion classification. Preserve single evaluation,
-short-circuiting, original locations, lazy messages and bounded previews. Keep
+short-circuiting, original locations, lazy messages and bounded previews. Reject
+native coroutines only in supported direct truth checks; the linked doc specifies
+AST shapes and `and` bounds. Keep
 first-false immediate `and` clause detail within eight combined checks (one per
 comparison link); larger predicates and top-level `or`/`not` stay expression-only.
 Do not catch general AssertionError as a test failure or rewrite application
@@ -747,15 +860,15 @@ value second, following parameter names like `actual`, `expected`, `member`, and
 `container`. Raises `AssertionFailure` with actual/expected values for better
 error messages.
 
-`equality.py` owns failure-only, bounded explanations for `assert_eq`. Inspect
-only exact built-in values; preserve the assertion's original `!=` operation and
-never invoke additional user repr/equality/iteration hooks for diagnostics.
-Keep character and byte offsets distinct and preserve escaped byte context.
-Equality (`operator="=="`) messages are complete: snapshot/render them as plain
-messages without inspecting operands again. Keep JSON schema version 1 and
-non-empty custom messages unchanged. When changing string/key/index explanations,
-preview safety, or work limits, consult `docs/equality-diagnostics.md` and exercise
-the public assertion and CLI/worker tests.
+For equality diagnostics (key/index paths, text/byte diffs, set membership,
+preview safety or work limits), read `docs/equality-diagnostics.md` and exercise
+the helper and native assertion through local/worker CLI and JSON.
+`equality.py` shares failure-only details across native `==` and helper `!=`
+without changing either comparison or invoking user hooks for diagnostics.
+Keep proven sibling mapping differences even when another value is opaque;
+report a first sequence difference only after a known prefix. Treat completed
+messages as plain text in snapshots and reporters. Preserve nonempty helper
+messages and JSON schema version 1.
 
 The narrowing helpers return the narrowed value so a single call both asserts and
 narrows under the strict ty config: `assert_is_not_none(x)` returns `x`
@@ -779,6 +892,13 @@ matched. Invalid regexes and bytes patterns raise `BadRequestError` at context
 construction, before the body. The top-level stub re-exports the implementation's
 generic signature; installed-wheel tests verify capture types and reject bytes
 and non-pattern arguments.
+
+For group matching, capture, or typing changes, see README’s [Exception Group
+Assertions](README.md#exception-group-assertions) and print `--example async`.
+Preserve complete nominal matching of immediate children, explicit subgroup
+slots, and original causes without rendering exception instances. Exercise
+overlapping types, repeated slots, control-flow propagation, and stock ty
+destructuring through both public import paths.
 
 ### Memory Assertions
 
@@ -869,7 +989,9 @@ attached to failed and error outcomes.
 
 The project uses ty with every available rule set to `error`, plus strict equality
 semantics and strict generic narrowing. No rules are disabled. When adding code,
-expect to fully annotate it and run `uv run ty check`.
+expect to fully annotate it and run `uv run ty check`. The strict rules include
+`unused-coroutine` for bare async helper and fixture calls; warnings alone are
+not a reliable runtime failure signal.
 
 ## Migration contract
 
@@ -885,9 +1007,15 @@ User-facing guidance lives in four places that must stay in sync. When changing
 public behavior or recommendations, update all of them in the same change:
 
 1. `README.md` — user docs
-2. `snektest/agent_docs.py` (`AGENT_DOCS`) — embedded guide printed by `--agent-docs`
+2. `snektest/agent_docs.py` — quick start and topics; `--agent-docs all` prints
+   `AGENT_DOCS` (the complete guide). `--llms` is the same command.
 3. `snektest/examples/*.py` — bundled examples printed by `--example <name>`
 4. This file (`AGENTS.md`) — contributor/architecture docs
+
+The official bundled Library Skill at
+`snektest/.agents/skills/snektest/SKILL.md` routes agents to the installed
+guide and runnable examples. Keep its pointers aligned; keep detailed API
+guidance in the relevant topic. Installation is downstream opt-in.
 
 Rules of thumb:
 - The canonical import style in all examples is top-level: `from snektest import assert_eq, test`.
@@ -901,6 +1029,8 @@ Eligible runtime imports, including bundled examples, use explicit `lazy` syntax
 Future imports, stubs, and syntax-restricted contexts remain eager. Definitions
 may resolve imported names immediately; Ruff TID255 is intentionally disabled
 because explicit syntax is the convention, not a promise of universal deferral.
+Keep Pydantic off ordinary CLI collection and execution paths; baseline and
+static typing report validation may load it when used.
 
 `import_policy.py` owns synchronous, serialized initialization scopes. Collection
 realizes top-level imports in the synthetic test namespace; property/schema engine

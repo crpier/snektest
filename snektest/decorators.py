@@ -1,7 +1,6 @@
 """Public test and fixture decorators."""
 
 lazy import threading
-lazy from annotationlib import Format
 lazy from collections.abc import AsyncGenerator, Callable, Generator
 lazy from concurrent.futures import Future
 lazy from dataclasses import dataclass, field
@@ -12,15 +11,15 @@ lazy from inspect import (
     isasyncgenfunction,
     iscoroutinefunction,
     isgeneratorfunction,
-    signature,
-    unwrap,
 )
-lazy from types import FunctionType, MethodType
+lazy from types import CoroutineType, FunctionType
 lazy from typing import Any, Literal, Never, Protocol, cast, overload
+lazy from weakref import ref
 
 lazy from hypothesis import given, is_hypothesis_test
 lazy from hypothesis.strategies import SearchStrategy
 
+lazy from snektest._call_shape import call_shape
 lazy from snektest.annotations import (
     AsyncFixture,
     Coroutine,
@@ -156,40 +155,6 @@ def _run_hypothesis(
     _ = runner()
 
 
-def _property_binding_target(source: Callable[..., object]) -> Callable[..., object]:
-    """Follow signature wrappers without inspecting Python function annotations."""
-    target = unwrap(
-        source,
-        stop=lambda func: (
-            isinstance(func, MethodType) or hasattr(func, "__signature__")
-        ),
-    )
-    if isinstance(target, MethodType):
-        return MethodType(_property_binding_target(target.__func__), target.__self__)
-    if getattr(target, "__signature__", None) is not None:
-        return target
-    if isinstance(target, partial):
-        return partial(
-            _property_binding_target(target.func), *target.args, **target.keywords
-        )
-    if not isinstance(target, FunctionType):
-        return target
-
-    # Even Format.STRING may call the original __annotate__. Read just the
-    # call shape from a fresh function; the real callable is never modified.
-    shape = FunctionType(
-        target.__code__,
-        target.__globals__,
-        target.__name__,
-        target.__defaults__,
-        target.__closure__,
-        kwdefaults=target.__kwdefaults__,
-    )
-    if "__text_signature__" in vars(target):
-        vars(shape)["__text_signature__"] = vars(target)["__text_signature__"]
-    return shape
-
-
 def _property_signature(
     source: Callable[..., object],
     strategies: tuple[SearchStrategy[Any], ...],
@@ -214,9 +179,7 @@ def _property_signature(
             raise TypeError(msg)
 
     try:
-        original = signature(
-            _property_binding_target(source), annotation_format=Format.STRING
-        )
+        original = call_shape(source)
         _ = original.bind(*strategies, **named_strategies)
     except (TypeError, ValueError) as error:
         msg = f"test_hypothesis for {name}: {error}"
@@ -491,13 +454,29 @@ def test_hypothesis[R: Coroutine[None] | None](
     return decorator
 
 
+_FIXTURE_REGISTRATION = "_snektest_fixture_registration"
+_MAX_REGISTRATION_ATTRIBUTES = 64
+
+
+@dataclass(frozen=True, slots=True)
+class _FixtureRegistration:
+    wrapper: object
+    body: object
+    scope: str
+    filename: str
+    line: int
+    name: str
+
+
+# Acquire returns a native coroutine; keeping its concrete type lets checkers
+# diagnose discarded fixture calls just as they do calls to async functions.
 class _FunctionDecorator(Protocol):
     @overload
     def __call__[**P, T](self, func: Callable[P, Generator[T]]) -> Callable[P, T]: ...
     @overload
     def __call__[**P, T](
         self, func: Callable[P, AsyncGenerator[T]]
-    ) -> Callable[P, Coroutine[T]]: ...
+    ) -> Callable[P, CoroutineType[None, None, T]]: ...
 
 
 class _CachedFixtureDecorator(Protocol):
@@ -506,14 +485,14 @@ class _CachedFixtureDecorator(Protocol):
     @overload
     def __call__[T](
         self, func: Callable[[], AsyncGenerator[T]]
-    ) -> Callable[[], Coroutine[T]]: ...
+    ) -> Callable[[], CoroutineType[None, None, T]]: ...
 
 
 def _register_run_fixture(
     function: Callable[..., object],
     make_handle: Callable[[], Fixture[Any] | AsyncFixture[Any]],
 ) -> None:
-    if signature(function, annotation_format=Format.STRING).parameters:
+    if call_shape(function).parameters:
         msg = "Run fixtures cannot accept parameters"
         raise TypeError(msg)
     qualname = cast("str", getattr(function, "__qualname__", ""))
@@ -548,7 +527,7 @@ def fixture[**P, T](func: Callable[P, Generator[T]]) -> Callable[P, T]: ...
 @overload
 def fixture[**P, T](
     func: Callable[P, AsyncGenerator[T]],
-) -> Callable[P, Coroutine[T]]: ...
+) -> Callable[P, CoroutineType[None, None, T]]: ...
 @overload
 def fixture(
     *, scope: Literal["session", Scope.SESSION, "run", Scope.RUN]
@@ -615,6 +594,23 @@ def fixture(
                 raise TypeError(msg)
             return acquire_fixture(make_handle(*args, **kwargs))
 
+        # Mark the exact acquire wrapper, not copies of its dictionary made by
+        # functools.wraps. Avoid colliding with custom keys inherited from f.
+        attributes = vars(acquire)
+        if (
+            type(f) is FunctionType
+            and len(attributes) <= _MAX_REGISTRATION_ATTRIBUTES
+            and all(type(key) is str for key in attributes)
+        ):
+            code = f.__code__
+            attributes[_FIXTURE_REGISTRATION] = _FixtureRegistration(
+                ref(acquire),
+                f,
+                normalized_scope.value,
+                code.co_filename,
+                code.co_firstlineno,
+                code.co_name,
+            )
         return acquire
 
     if func is not None:

@@ -4,7 +4,7 @@ lazy import asyncio
 lazy from collections.abc import Callable, Coroutine, Generator
 lazy from contextlib import contextmanager
 lazy from contextvars import Context, ContextVar
-lazy from dataclasses import dataclass
+lazy from dataclasses import dataclass, replace
 lazy from functools import wraps
 lazy from typing import Any
 
@@ -18,9 +18,13 @@ lazy from snektest.runtime import cancelled_errors, current_backend, current_tim
 lazy from snektest.runtime_tasks import (
     Task,
     all_tasks,
+    asyncio_completion_candidates,
     cancellation_shield,
     current_task,
+    register_asyncio_owner,
+    retire_asyncio_owner,
     shield,
+    snapshot_unretrieved_tasks,
     spawn,
 )
 lazy from snektest.runtime_tasks import (
@@ -32,8 +36,9 @@ _task_owner: ContextVar[object | None] = ContextVar("snektest_task_owner", defau
 """The innermost test or fixture owns newly created tasks, not its caller."""
 
 
-def has_task_owner(context: Context) -> bool:
-    return context.get(_task_owner) is not None
+def task_owner(context: Context) -> object | None:
+    """Return the owner in a native task's effective context."""
+    return context.get(_task_owner)
 
 
 @contextmanager
@@ -43,6 +48,7 @@ def task_scope(owner: object) -> Generator[None]:
     Descendants inherit ownership through their task context. Fixture setup and
     teardown use the same identity even if setup raises before yielding.
     """
+    register_asyncio_owner(owner)
     token = _task_owner.set(owner)
     try:
         yield
@@ -125,6 +131,7 @@ class TaskCleanup:
     total: int
     failures: tuple[ExceptionDiagnostic, ...] = ()
     notes: tuple[str, ...] = ()
+    unretrieved: tuple[ExceptionDiagnostic, ...] = ()
 
 
 def _capture_task_notes(notes: list[str], tasks: set[Task[Any]]) -> None:
@@ -243,7 +250,22 @@ async def cancel_owned_tasks(
             for task in all_tasks()
             if task is not caller
             and not task.done()
-            and task.get_context().get(_task_owner) is owner
+            and task_owner(task.get_context()) is owner
         }
 
-    return await cancel_tasks(owned_tasks(), timeout=timeout, discover=owned_tasks)
+    try:
+        cleanup = await cancel_tasks(
+            owned_tasks(), timeout=timeout, discover=owned_tasks
+        )
+        candidates = asyncio_completion_candidates(owner)
+    finally:
+        retire_asyncio_owner(owner)
+    if not candidates:
+        return cleanup
+    # The census is fixed at retirement. Put a marker behind callbacks already
+    # queued by those completions, without granting more tasks a grace period.
+    loop = asyncio.get_running_loop()
+    callbacks_ran = loop.create_future()
+    _ = loop.call_soon(callbacks_ran.set_result, None, context=Context())
+    await callbacks_ran
+    return replace(cleanup, unretrieved=snapshot_unretrieved_tasks(candidates))

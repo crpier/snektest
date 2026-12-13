@@ -12,7 +12,9 @@ lazy from opcode import opmap
 lazy from pathlib import Path
 lazy from subprocess import CalledProcessError, TimeoutExpired
 lazy from types import TracebackType
+lazy from typing import cast
 
+lazy from snektest._exception_groups import group_children
 lazy from snektest.models import (
     AssertionDiagnostic,
     AssertionFailure,
@@ -271,7 +273,7 @@ def _exception_notes(
 ) -> tuple[str, ...]:
     notes = tuple(_safe_string(note) for note in getattr(exception, "__notes__", ()))
     if (
-        isinstance(exception, Exception)
+        issubclass(type(exception), Exception)
         and (setup_note := _fixture_setup_note(traceback)) is not None
         and setup_note not in notes
     ):
@@ -317,19 +319,35 @@ def _snapshot_exception(
         )
 
     seen.add(id(exception))
-    cause = exception.__cause__
-    context = exception.__context__
-    grouped = exception.exceptions if isinstance(exception, BaseExceptionGroup) else ()
+    # Read the stored links rather than a subclass's view of the exception graph.
+    cause = cast(
+        "BaseException | None", BaseException.__dict__["__cause__"].__get__(exception)
+    )
+    context = cast(
+        "BaseException | None", BaseException.__dict__["__context__"].__get__(exception)
+    )
+    suppress_context = cast(
+        "bool", BaseException.__dict__["__suppress_context__"].__get__(exception)
+    )
+    grouped = (
+        group_children(cast("BaseExceptionGroup[BaseException]", exception))
+        if issubclass(type(exception), BaseExceptionGroup)
+        else ()
+    )
 
     def snapshot_related(related: BaseException) -> ExceptionDiagnostic:
+        related_traceback = cast(
+            "TracebackType | None",
+            BaseException.__dict__["__traceback__"].__get__(related),
+        )
         return _snapshot_exception(
-            type(related), related, related.__traceback__, depth=depth + 1, seen=seen
+            type(related), related, related_traceback, depth=depth + 1, seen=seen
         )
 
     # The same exception may be both a group member and the suppressed context.
     # Give visible branches first access to the full snapshot, not just its stub.
     cause_snapshot = snapshot_related(cause) if cause is not None else None
-    context_is_visible = cause is None and not exception.__suppress_context__
+    context_is_visible = cause is None and not suppress_context
     context_snapshot = (
         snapshot_related(context)
         if context is not None and context_is_visible
@@ -347,15 +365,15 @@ def _snapshot_exception(
         qualified_type_name=_qualified_type_name(exception_type),
         type_name=exception_type.__name__,
         assertion=(
-            snapshot_assertion_failure(exception)
-            if isinstance(exception, AssertionFailure)
+            snapshot_assertion_failure(cast("AssertionFailure", exception))
+            if issubclass(type(exception), AssertionFailure)
             else None
         ),
         cause=cause_snapshot,
         context=context_snapshot,
         exceptions=member_snapshots,
         notes=_exception_notes(exception, traceback),
-        suppress_context=exception.__suppress_context__,
+        suppress_context=suppress_context,
     )
 
 

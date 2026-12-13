@@ -118,6 +118,7 @@ PANEL = Panel(
         )
         for metric in ("score", "discovery")
     ),
+    skill_family="contracts",
     trace=True,
 )
 

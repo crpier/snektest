@@ -7,6 +7,35 @@ Choose the question first:
 - **Is the runner faster or using less memory?** Use the [CLI performance and typing lab](comparison/PERFORMANCE.md) on the redesign, or the [large-suite memory benchmark](../docs/large-suite-memory.md). Neither measures how well agents write tests.
 - **How were the interfaces chosen?** The [historical studies](interface_design/README.md) include their own frozen attempts, controls, reviews and replay instructions. Their adapters target the older API.
 
+## What counts as a candidate?
+
+For new agent authoring and maintenance comparisons, evaluate the **recommended
+experience** by default: API, types, diagnostics, project instructions, a
+version-matched skill where available, focused docs and runnable examples. This
+also applies to [new interface prototypes](interface_design/README.md#run-new-authors).
+Give each prototype its own triggers, decisions, failure-repair workflow and
+examples. Spend comparable design effort rather than imposing identical wording
+or document lengths. Keep details behind task-specific pointers.
+
+- **Product** (default): compare what each framework supplies. Snektest ships a
+  skill; the pinned pytest pair doesn't. Both get a short project pointer.
+- **Matched**: give both arms tailored skills to compare APIs under similar
+  guidance. The pytest skill is benchmark-authored, not an upstream artifact.
+- **Plain**: measure out-of-the-box use with discoverable docs but no skill or
+  pointer. For targeted ablations, use `skill-only` or `docs-only` with the
+  [documented placement per arm](comparison/STAGING.md#choose-the-guidance-condition).
+
+Before a held-out study, develop guidance on separate tasks and freeze it with
+its candidate. Don't teach the benchmark's faults or solutions. Record the
+revision, model, tools, skill discovery settings and guidance fingerprints.
+Archive the exact materials privately; don't publish run paths or transcripts.
+Keep non-activation and failed attempts in the results. A staged skill, a tool
+request, a successful read and a better behavioral test are different evidence.
+Include guidance in time, tokens and cost. Assess reference validity, isolated
+fault detection, typing, attempts and, for maintenance, whether edits preserve
+existing expectations. Report guidance conditions separately. Framework-only
+performance and correctness checks don't require skills.
+
 ## Quick start
 
 Use Linux, GIL-enabled CPython 3.15 and the repository's pinned `uv` version. From the project root in Bash:
@@ -48,10 +77,13 @@ uv run --locked snektest --agent-docs
 uv run --locked snektest --example basic
 uv run --locked snektest --example parametrize
 uv run --locked snektest --example fixtures
-compare stage "$lab/fresh"
+compare stage "$lab/fresh"                       # product
+# Alternatives, each in a new directory:
+compare stage "$lab/matched" --guidance matched
+compare stage "$lab/plain" --guidance plain
 ```
 
-1. Follow `jobs.json` in order. Send **only** each `work/jobNN/prompt.txt` to an independent session. Do not let authors see other submissions, the hidden faults, scores, or this repository. Use equal context, model and effort settings. The original run used six concurrent authors per batch, with framework pairs scheduled together. The harness does not launch or pay for model sessions.
+1. Follow `jobs.json` in order. Start each independent session **in its own `work/jobNN` directory** with project instructions and skills enabled, excluding inherited and unrelated guidance. Send **only** that job's `prompt.txt`. Let the agent discover guidance; don't inject the skill or remind an agent that misses it. Do not let authors see other submissions, the hidden faults, scores, or this repository. Use equal context, model and effort settings. The original run used six concurrent authors per batch, with framework pairs scheduled together. The harness does not launch or pay for model sessions.
 2. Each author writes `test_solution.py` and runs `./check` once, with one optional revision and recheck. Keep failed attempts and nonresponses. Do not coach authors or reroll a failed assignment. Review the finished submissions before replaying.
 3. Optionally collect [per-job usage](comparison/REPORTING.md#optional-author-telemetry) from explicitly selected Pi sessions. No telemetry is required for behavioral scoring.
 4. Run `compare score "$lab/fresh"` and `compare report "$lab/fresh"`. Scoring accepts explicit job IDs for finished batches. A missing submission is recorded and returns nonzero; an incomplete report is not a full comparison.
@@ -60,7 +92,7 @@ See [staging](comparison/STAGING.md), [scoring](comparison/SCORING.md) and [repo
 
 ## Original paired study
 
-The [baseline](comparison/baseline/) comes from 36 fresh GPT-6.2 Sol sessions at medium effort, three repetitions of six tasks per framework. The fixed schedule uses seed 493817. The development checkout used CPython 3.15.0, ty 1.4.0, pytest 9.2.0 and pytest-asyncio 1.5.0 with a shared event loop. The original harness supplied some project-level Snektest instructions to both arms. Agents were instructed to stay within their own workspaces; this was not OS-enforced. The scenarios were reused, not held out.
+The [baseline](comparison/baseline/) predates skill-enabled staging and is not a `plain` control. It comes from 36 fresh GPT-6.2 Sol sessions at medium effort, three repetitions of six tasks per framework. The fixed schedule uses seed 493817. The development checkout used CPython 3.15.0, ty 1.4.0, pytest 9.2.0 and pytest-asyncio 1.5.0 with a shared event loop. The original harness supplied some project-level Snektest instructions to both arms. Agents were instructed to stay within their own workspaces; this was not OS-enforced. The scenarios were reused, not held out.
 
 | Original observation | Snektest | pytest |
 | --- | ---: | ---: |

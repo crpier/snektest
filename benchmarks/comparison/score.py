@@ -21,6 +21,7 @@ lazy from pathlib import Path
 lazy from tempfile import NamedTemporaryFile, TemporaryDirectory
 lazy from typing import TypedDict
 
+lazy from benchmarks.comparison.guidance_manifest import fingerprint, validate_guidance
 lazy from benchmarks.interface_design.evaluate import Outcome, audit
 lazy from benchmarks.interface_design.prepare import CONFIG, PYTEST, SCENARIOS, TEST
 lazy from benchmarks.interface_design.subjects import audited, variants
@@ -577,8 +578,14 @@ def load_jobs(root: Path, ids: list[str]) -> list[Job]:
     return [jobs[jid] for jid in ids] if ids else list(jobs.values())
 
 
-def run_job(
-    job: Job, root: Path, scratch: Path, limits: Limits, *, replace: bool
+def run_job(  # noqa: PLR0913 - explicit replay and output settings
+    job: Job,
+    root: Path,
+    scratch: Path,
+    limits: Limits,
+    *,
+    replace: bool,
+    guidance_sha256: str | None = None,
 ) -> Record:
     try:
         result = score_job(job, root / "work" / job["id"], scratch, limits)
@@ -592,6 +599,8 @@ def run_job(
             "score": None,
             "traceback": traceback.format_exc(),
         }
+    if guidance_sha256 is not None:
+        result["guidance_sha256"] = guidance_sha256
     atomic_json(root / "scores" / (job["id"] + ".json"), result, replace=replace)
     return result
 
@@ -639,6 +648,8 @@ def main() -> int:
         parser.error("RUN must be outside the source checkout")
     try:
         jobs = load_jobs(root, opt.ids)
+        guidance = validate_guidance(root)
+        guidance_sha256 = None if guidance is None else fingerprint(guidance)
         ensure_outputs(root, jobs, replace=opt.replace)
         ty_executable()
     except (OSError, KeyError, TypeError, ValueError, RuntimeError) as error:
@@ -657,7 +668,13 @@ def main() -> int:
     ):
         pending = {
             pool.submit(
-                run_job, job, root, Path(scratch), limits, replace=opt.replace
+                run_job,
+                job,
+                root,
+                Path(scratch),
+                limits,
+                replace=opt.replace,
+                guidance_sha256=guidance_sha256,
             ): job["id"]
             for job in jobs
         }

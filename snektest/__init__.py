@@ -6,6 +6,7 @@ lazy from snektest.assertions import (
     assert_eq,
     assert_false,
     assert_ge,
+    assert_group_members,
     assert_gt,
     assert_in,
     assert_is,
@@ -21,6 +22,7 @@ lazy from snektest.assertions import (
     assert_not_in,
     assert_not_isinstance,
     assert_raises,
+    assert_raises_group,
     assert_true,
     fail,
 )
@@ -31,9 +33,11 @@ lazy from snektest.log_capture import LogCapture, capture_logs
 lazy from snektest.models import AssertionFailure as AssertionFailure
 lazy from snektest.models import BadRequestError as BadRequestError
 lazy from snektest.models import CollectionError as CollectionError
+lazy from snektest.models import ExceptionDiagnostic, RunResult, TestResult
 lazy from snektest.models import FixtureError as FixtureError
 lazy from snektest.models import SnektestError as SnektestError
 lazy from snektest.models import TestTimeoutError as TestTimeoutError
+lazy from snektest.runner import CollectedTest, CollectionResult, collect, run
 lazy from snektest.schema import (
     GraphQLFilter,
     GraphQLOperationSelector,
@@ -52,12 +56,16 @@ lazy from snektest.type_contracts import assert_type_error, test_typing
 __all__ = [
     "AssertionFailure",
     "BadRequestError",
+    "CollectedTest",
     "CollectionError",
+    "CollectionResult",
+    "ExceptionDiagnostic",
     "FixtureError",
     "GraphQLFilter",
     "GraphQLOperationSelector",
     "LogCapture",
     "Marker",
+    "RunResult",
     "SchemaAuthProvider",
     "SchemaCheck",
     "SchemaFilter",
@@ -65,12 +73,14 @@ __all__ = [
     "SchemaOperationSelector",
     "Scope",
     "SnektestError",
+    "TestResult",
     "TestTimeoutError",
     "__version__",
     "assert_benchmark",
     "assert_eq",
     "assert_false",
     "assert_ge",
+    "assert_group_members",
     "assert_gt",
     "assert_in",
     "assert_is",
@@ -86,12 +96,15 @@ __all__ = [
     "assert_not_in",
     "assert_not_isinstance",
     "assert_raises",
+    "assert_raises_group",
     "assert_true",
     "assert_type_error",
     "capture_logs",
     "cases",
+    "collect",
     "fail",
     "fixture",
+    "run",
     "skip",
     "temporary_directory",
     "test",

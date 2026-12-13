@@ -1,15 +1,15 @@
 """Public declarations for individual tests and explicitly named test cases."""
 
 lazy import sys
-lazy from annotationlib import Format
 lazy from collections.abc import Callable, Generator, Mapping
 lazy from contextlib import contextmanager
 lazy from contextvars import ContextVar
 lazy from dataclasses import dataclass, field
-lazy from inspect import Signature, isfunction, signature
+lazy from inspect import Signature, isfunction
 lazy from types import FrameType, FunctionType, MappingProxyType, ModuleType
 lazy from typing import Any, Protocol, overload
 
+lazy from snektest._call_shape import call_shape
 lazy from snektest.annotations import Coroutine
 lazy from snektest.decorators import (
     Marker,
@@ -74,9 +74,7 @@ def registering_cases(module: ModuleType) -> Generator[None]:
 
 def _test_signature(function: FunctionType) -> Signature:
     try:
-        # eval_str=False alone does not prevent PEP 649 annotations from being
-        # evaluated: request their textual form even for non-string annotations.
-        return signature(function, annotation_format=Format.STRING)
+        return call_shape(function)
     except (TypeError, ValueError) as exc:
         msg = f"Cannot inspect the signature of `{function.__qualname__}`: {exc}"
         raise BadRequestError(msg) from exc

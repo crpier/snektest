@@ -5,6 +5,7 @@ from __future__ import annotations
 import subprocess
 import tempfile
 from pathlib import Path
+lazy import os
 
 from pydantic import TypeAdapter
 
@@ -124,6 +125,178 @@ second.__name__ = "test_same"
 
         with assert_raises(CollectionError):
             _ = collect_tests_from_filters([FilterItem(str(test_file))])
+
+
+@test(mark="medium")
+def test_repeated_named_collection_preserves_candidates_and_discovery_paths() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        test_file = root / "test_named.py"
+        (root / "nested").mkdir()
+        discovery_alias = root / "nested" / ".." / test_file.name
+        source = """
+from snektest import cases
+
+@cases(mark="fast", mutex="first")
+def test_row(value: int) -> None:
+    pass
+
+test_row.case("z", 42)
+first = test_row
+
+@cases(mark="fast", xfail="known problem")
+def test_row(*, expected: int) -> None:
+    pass
+
+test_row.case("a", expected=7)
+second = test_row
+del test_row
+""".lstrip()
+        _ = test_file.write_text(source, encoding="utf-8")
+        selected = FilterItem(f"{discovery_alias}::test_row[a]", exact=True)
+        plan = collect_tests_from_filters(
+            [selected, FilterItem(f"{test_file}::test_row"), selected], mark="fast"
+        )
+
+        assert_eq(
+            [str(case.name) for case in plan],
+            [
+                str(selected),
+                f"{test_file}::test_row[z]",
+                f"{test_file}::test_row[a]",
+                str(selected),
+            ],
+        )
+        assert_eq([case.ordinal for case in plan], [0, 1, 2, 3])
+        assert_eq(
+            [case.name.resolved_file_path for case in plan], [test_file.resolve()] * 4
+        )
+        z_line = source.splitlines().index('test_row.case("z", 42)') + 1
+        a_line = source.splitlines().index('test_row.case("a", expected=7)') + 1
+        assert_eq(
+            [case.name.registration_line for case in plan],
+            [a_line, z_line, a_line, a_line],
+        )
+        assert_eq([case.param_values for case in plan], [(), (42,), (), ()])
+        assert_eq(
+            [case.param_kwargs for case in plan],
+            [{"expected": 7}, None, {"expected": 7}, {"expected": 7}],
+        )
+        assert_eq([case.mutex for case in plan], [None, "first", None, None])
+        assert_eq(plan[2].expected_failure_reason, "known problem")
+
+
+@test(mark="medium")
+def test_repeated_named_collection_rejects_duplicate_aliases() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        test_file = Path(tmp) / "test_duplicate_alias.py"
+        _ = test_file.write_text(
+            """
+from snektest import test
+
+@test
+def test_first() -> None:
+    pass
+
+@test
+def test_target() -> None:
+    pass
+
+alias = test_target
+""".lstrip(),
+            encoding="utf-8",
+        )
+        first = FilterItem(f"{test_file}::test_first")
+        target = FilterItem(f"{test_file}::test_target", exact=True)
+        with assert_raises(CollectionError, match="Collected duplicate test case"):
+            _ = collect_tests_from_filters([first, target])
+
+
+@test(mark="medium")
+def test_named_collection_observes_changes_from_another_module_import() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        package = Path(tmp) / "pkg"
+        package.mkdir()
+        _ = (package / "__init__.py").write_text("", encoding="utf-8")
+        subject = package / "test_subject.py"
+        _ = subject.write_text(
+            "from snektest import test\n\n@test\ndef test_before(): pass\n",
+            encoding="utf-8",
+        )
+        mutator = package / "test_mutator.py"
+        _ = mutator.write_text(
+            """
+from snektest import test
+
+from . import test_subject
+
+test_subject.test_before.__name__ = "test_after"
+
+@test
+def test_mutator() -> None:
+    pass
+""".lstrip(),
+            encoding="utf-8",
+        )
+        before = FilterItem(f"{subject}::test_before")
+        plan = collect_tests_from_filters(
+            [
+                before,
+                before,
+                FilterItem(str(mutator)),
+                FilterItem(f"{subject}::test_after"),
+            ]
+        )
+
+    assert_eq(
+        [case.name.func_name for case in plan],
+        ["test_before", "test_before", "test_mutator", "test_after"],
+    )
+    assert_eq(plan[0].function, plan[-1].function)
+
+
+@test(mark="medium")
+def test_relative_collection_uses_the_current_directory_or_explicit_root() -> None:
+    original_cwd = Path.cwd()
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        later = root / "later"
+        later.mkdir()
+        filename = Path("test_value.py")
+        for directory, name in ((root, "before"), (later, "after")):
+            _ = (directory / filename).write_text(
+                f"from snektest import test\n\n@test\ndef test_{name}(): pass\n",
+                encoding="utf-8",
+            )
+        trigger = root / "test_move.py"
+        _ = trigger.write_text(
+            f"import os\nfrom snektest import test\n\nos.chdir({str(later)!r})\n"
+            "\n@test\ndef test_move(): pass\n",
+            encoding="utf-8",
+        )
+        try:
+            os.chdir(root)
+            before = FilterItem(f"{filename}::test_before")
+            plan = collect_tests_from_filters(
+                [
+                    before,
+                    FilterItem(str(trigger)),
+                    FilterItem(f"{filename}::test_after"),
+                ]
+            )
+            explicit = collect_tests_from_file(filename, before, collection_root=root)
+        finally:
+            os.chdir(original_cwd)
+
+        assert_eq(
+            [case.name.resolved_file_path for case in plan],
+            [
+                (root / filename).resolve(),
+                trigger.resolve(),
+                (later / filename).resolve(),
+            ],
+        )
+        assert_eq([case.name.func_name for case in explicit.cases], ["test_before"])
 
 
 @test()

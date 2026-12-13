@@ -89,8 +89,41 @@ def test_statement_diagnostics(args: tuple[str, ...]) -> None:
         assert_not_in("assertion_rewrite.py", console.stdout)
 
 
+@cases(mark="slow")
+def test_nested_chain_traceback_locations(args: tuple[str, ...]) -> None:
+    path = create_test_file(
+        tmp_dir_fixture(),
+        dedent("""
+        from snektest import cases
+
+        @cases
+        def chained(divisor):
+            match divisor:
+                case 0 | 1:
+                    assert (
+                        0
+                        < 5
+                        < (3 // divisor)
+                    )
+
+        chained.case("false-link", 1)
+        chained.case("operand-error", 0)
+        """),
+    )
+    result = run_test_subprocess(path, *args, timeout=20)
+    assert_eq(result["returncode"], 1, msg=result["stdout"])
+    assert_eq(result["failed"], 1)
+    assert_eq(result["errors"], 1)
+    failure, error = (case["exception"] for case in result["tests"])
+    assert_in("Comparison failed: 5 < 3", failure["message"])
+    assert_eq(failure["traceback"][-1]["line"], 8)
+    assert_eq(error["qualified_type"], "ZeroDivisionError")
+    assert_eq(error["traceback"][-1]["line"], 11)
+
+
 for _args_id, _args in _MODES:
     test_statement_diagnostics.case(_args_id, _args)
+    test_nested_chain_traceback_locations.case(_args_id, _args)
 
 
 @test(mark="slow")

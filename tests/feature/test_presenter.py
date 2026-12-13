@@ -1,11 +1,20 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 from types import TracebackType
 
 from rich.console import Console
 
-from snektest import assert_eq, assert_in, assert_is_not_none, assert_not_in, test
+from snektest import (
+    assert_eq,
+    assert_in,
+    assert_is_not_none,
+    assert_not_in,
+    cases,
+    test,
+)
+from snektest._rerun import DEFAULT_RERUN_INVOCATION
 from snektest.diagnostics import snapshot_exception
 from snektest.models import (
     AssertionFailure,
@@ -13,15 +22,19 @@ from snektest.models import (
     DiagnosticFrame,
     ErrorResult,
     ExceptionDiagnostic,
+    ExpectedFailureResult,
     FailedResult,
     PassedResult,
     RunResult,
+    SkippedResult,
+    TeardownFailure,
     TestName,
     TestResult,
+    UnexpectedPassResult,
 )
 from snektest.presenter import print_test_result_to_console
 from snektest.presenter.diff import render_assertion_failure, render_dict_diff
-from snektest.presenter.errors import print_failures
+from snektest.presenter.errors import print_run_teardowns
 from snektest.presenter.summary import print_summary
 from snektest.presenter.traceback import render_traceback
 
@@ -50,43 +63,90 @@ def _completed_run(test_results: list[TestResult]) -> RunResult:
     )
 
 
-@test()
-def test_print_failures_includes_captured_and_fixture_teardown_output() -> None:
-    console = Console(record=True)
-    exception = _diagnostic_from_exception(RuntimeError("boom"))
+def _completed_run_with_index(result: TestResult) -> RunResult:
+    other = replace(
+        result,
+        name=TestName(
+            file_path=Path("x.py"), func_name="other_problem", params_part=""
+        ),
+        result=UnexpectedPassResult(reason="reason printed with the result"),
+    )
+    return _completed_run([result, other])
 
-    failing = TestResult(
+
+@cases
+def test_print_test_result_includes_each_captured_output_once(
+    *,
+    body_failed: bool,
+) -> None:
+    console = Console(record=True, width=40)
+    exception = _diagnostic_from_exception(RuntimeError("boom"))
+    teardown_exception = _diagnostic_from_exception(ValueError("teardown boom"))
+    body_output = "captured " * 10 + "body sentinel"
+    teardown_output = "teardown " * 10 + "teardown sentinel"
+    result = TestResult(
         name=TestName(file_path=Path("x.py"), func_name="t", params_part=""),
         duration=0.0,
-        result=FailedResult(exception=exception),
+        result=FailedResult(exception=exception) if body_failed else PassedResult(),
         markers=(),
-        captured_output="captured",
-        fixture_teardown_failures=(),
-        fixture_teardown_output="fixture-teardown-output",
+        captured_output=body_output,
+        fixture_teardown_failures=(TeardownFailure(teardown_exception, "release"),),
+        fixture_teardown_output=teardown_output,
         warnings=(),
     )
 
-    print_failures(
-        console,
-        [failing],
-        session_teardown_failures=None,
-        session_teardown_output="session-out",
-    )
-    print_failures(
-        console,
-        [failing],
-        session_teardown_failures=None,
-        session_teardown_output=None,
-    )
+    print_test_result_to_console(console, result)
 
     text = console.export_text()
-    assert_in("Captured output:", text)
-    assert_in("Captured output from fixture teardowns:", text)
-    assert_in("Output from session fixture teardowns", text)
+    assert_eq(text.count("Rerun: "), 1)
+    assert_eq(text.count("x.py::t ... "), 1)
+    assert_in("FIXTURE TEARDOWN FAILED: release", text)
+    assert_in("ValueError: teardown boom", text)
+    assert_eq(text.count(f"Captured output:\n{body_output}"), 1)
+    assert_eq(
+        text.count(f"Captured output from fixture teardowns:\n{teardown_output}"), 1
+    )
+
+
+test_print_test_result_includes_each_captured_output_once.case(
+    "body-passed", body_failed=False
+)
+test_print_test_result_includes_each_captured_output_once.case(
+    "body-failed", body_failed=True
+)
 
 
 @test()
-def test_print_failures_includes_supplemental_background_failure() -> None:
+def test_print_session_teardown_alone_keeps_output() -> None:
+    console = Console(record=True, width=30)
+    failure = TeardownFailure(
+        _diagnostic_from_exception(RuntimeError("boom")), "closing_the_session_fixture"
+    )
+    run_result = RunResult.from_execution(
+        run_teardown_failures=[],
+        run_teardown_output=None,
+        run_teardown_warnings=(),
+        session_teardown_failures=[failure],
+        session_teardown_output="session-out",
+        session_teardown_warnings=(),
+        test_results=[],
+        total_duration=0.0,
+    )
+
+    print_run_teardowns(console, run_result)
+    print_summary(console, run_result)
+
+    text = console.export_text()
+    assert_in("Session fixture teardown: closing_the_session_fixture", text)
+    assert_in("RuntimeError: boom", text)
+    assert_in("Output from session fixture teardowns\nsession-out", text)
+    assert_in("1 session fixture teardown failed, 0 passed", text)
+    assert_not_in("Rerun: ", text)
+    assert_not_in("SUMMARY", text)
+
+
+@test()
+def test_print_test_result_includes_supplemental_background_failure() -> None:
     console = Console(record=True)
     primary = _diagnostic_from_exception(AssertionFailure("body failed"))
     background = _diagnostic_from_exception(RuntimeError("thread failed"))
@@ -108,7 +168,7 @@ def test_print_failures_includes_supplemental_background_failure() -> None:
         ),
     )
 
-    print_failures(console, [result])
+    print_test_result_to_console(console, result)
     output = console.export_text()
 
     assert_in("Background thread failure (worker)", output)
@@ -116,7 +176,7 @@ def test_print_failures_includes_supplemental_background_failure() -> None:
 
 
 @test()
-def test_print_failures_separates_multiple_failed_tests_with_blank_line() -> None:
+def test_print_test_result_separates_multiple_failed_tests_with_blank_line() -> None:
     console = Console(record=True)
     first_exception = _diagnostic_from_exception(RuntimeError("one"))
     second_exception = _diagnostic_from_exception(RuntimeError("two"))
@@ -142,7 +202,8 @@ def test_print_failures_separates_multiple_failed_tests_with_blank_line() -> Non
         warnings=(),
     )
 
-    print_failures(console, [first_result, second_result])
+    print_test_result_to_console(console, first_result)
+    print_test_result_to_console(console, second_result)
 
     assert_in(
         "RuntimeError: one\n\nx.py::second ... FAIL (0.00s)",
@@ -179,14 +240,15 @@ def test_print_test_result_soft_wraps_long_names() -> None:
 
 
 @test()
-def test_print_failures_soft_wraps_long_names() -> None:
+def test_print_failed_result_preserves_long_selector_and_rerun() -> None:
     console = Console(record=True, width=40)
     exception = _diagnostic_from_exception(RuntimeError("boom"))
     result = TestResult(
         name=TestName(
             file_path=Path("test_example_wrapping.py"),
             func_name="test_with_really_long_name_that_wont_fit_in_a_single_line",
-            params_part="",
+            params_part="with spaces",
+            registration_line=29,
         ),
         duration=0.0,
         result=FailedResult(exception=exception),
@@ -197,11 +259,13 @@ def test_print_failures_soft_wraps_long_names() -> None:
         warnings=(),
     )
 
-    print_failures(console, [result])
+    print_test_result_to_console(console, result)
 
     text = console.export_text()
-    assert_in(str(result.name), text)
-    assert_in("FAIL (0.00s)", text)
+    assert_in(f"{result.name} ... FAIL (0.00s)\n", text)
+    assert_in(f"Case: {result.name.file_path}:29\n", text)
+    command = DEFAULT_RERUN_INVOCATION.command(str(result.name))
+    assert_in(f"Rerun: {command}\n", text)
 
 
 @test()
@@ -223,11 +287,12 @@ def test_print_summary_soft_wraps_long_names() -> None:
         warnings=(),
     )
 
-    print_summary(console, _completed_run([result]))
+    print_summary(console, _completed_run_with_index(result))
 
     text = console.export_text()
-    assert_in(str(result.name), text)
-    assert_in("FAILED", text)
+    assert_in(f"FAILED {result.name} - RuntimeError: boom", text)
+    assert_in("XPASS x.py::other_problem", text)
+    assert_not_in("reason printed with the result", text)
 
 
 @test()
@@ -246,8 +311,8 @@ def test_print_summary_error_without_message() -> None:
         warnings=(),
     )
 
-    print_summary(console, _completed_run([result]))
-    print_summary(console, _completed_run([result]))
+    print_summary(console, _completed_run_with_index(result))
+    assert_in(f"ERROR {result.name}\n", console.export_text())
 
 
 @test()
@@ -265,7 +330,7 @@ def test_print_summary_uses_one_line_exception_messages() -> None:
         warnings=(),
     )
 
-    print_summary(console, _completed_run([result]))
+    print_summary(console, _completed_run_with_index(result))
 
     text = console.export_text()
     assert_in("ERROR x.py::e - RuntimeError: first line", text)
@@ -288,7 +353,7 @@ def test_print_summary_truncates_long_exception_messages() -> None:
         warnings=(),
     )
 
-    print_summary(console, _completed_run([result]))
+    print_summary(console, _completed_run_with_index(result))
 
     failed_lines = [
         line for line in console.export_text().splitlines() if line.startswith("FAILED")
@@ -299,7 +364,7 @@ def test_print_summary_truncates_long_exception_messages() -> None:
 
 
 @test()
-def test_print_summary_warnings_and_failed_without_message() -> None:
+def test_print_summary_keeps_warnings_without_index_for_single_failure() -> None:
     console = Console(record=True)
 
     passed = TestResult(
@@ -326,10 +391,51 @@ def test_print_summary_warnings_and_failed_without_message() -> None:
     )
 
     print_summary(console, _completed_run([passed, failed]))
-    print_summary(console, _completed_run([passed, failed]))
     text = console.export_text()
     assert_in("WARNINGS", text)
+    assert_in("warning\n", text)
+    assert_in("1 failed, 1 passed", text)
+    assert_not_in("SUMMARY", text)
+
+
+@test()
+def test_print_summary_indexes_a_single_group_but_not_skip_or_xfail() -> None:
+    console = Console(record=True, width=30)
+    exception = _diagnostic_from_exception(
+        ExceptionGroup("group", [RuntimeError("failure text"), OSError("other")])
+    )
+    failed = TestResult(
+        name=TestName(file_path=Path("x.py"), func_name="grouped", params_part=""),
+        duration=0.0,
+        result=ErrorResult(exception=exception),
+        markers=(),
+        captured_output="",
+        fixture_teardown_failures=(),
+        fixture_teardown_output=None,
+        warnings=(),
+    )
+    skipped = replace(
+        failed,
+        name=TestName(file_path=Path("x.py"), func_name="skipped", params_part=""),
+        result=SkippedResult(reason="missing resource"),
+    )
+    expected_failure = replace(
+        failed,
+        name=TestName(
+            file_path=Path("x.py"), func_name="known_failure", params_part=""
+        ),
+        result=ExpectedFailureResult(reason="known bug", exception=exception),
+    )
+
+    print_summary(console, _completed_run([skipped, expected_failure]))
+    assert_not_in("SUMMARY", console.export_text())
+
+    print_summary(console, _completed_run([skipped, failed, expected_failure]))
+    text = console.export_text()
     assert_in("SUMMARY", text)
+    assert_in("ERROR x.py::grouped - RuntimeError, OSError: failure text", text)
+    assert_not_in("x.py::skipped", text)
+    assert_not_in("x.py::known_failure", text)
 
 
 # --- Finding 1: markup injection in exception messages (traceback.py) ---
@@ -407,7 +513,7 @@ def test_print_summary_keeps_detail_when_name_is_long() -> None:
         warnings=(),
     )
 
-    print_summary(console, _completed_run([result]))
+    print_summary(console, _completed_run_with_index(result))
 
     assert_in("SENTINEL_DETAIL", console.export_text())
 

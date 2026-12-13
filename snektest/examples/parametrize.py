@@ -1,28 +1,22 @@
 """Register one named invocation per .case(...) call with @cases.
 
-Register cases in the declaring module at import time. The first argument is
-an explicit selector ID, followed by the test's normal arguments. You can use
-keywords, defaults, and any number of arguments. Use a loop when you want a
-Cartesian product; nothing multiplies implicitly.
+Register rows below the declaration. Pass a unique ID, then the test's normal
+arguments. Register data, not fixture calls: arguments are evaluated at import.
+Use explicit loops for Cartesian products.
 
-IDs must be nonempty and unique within the test and cannot include ", ", "[",
-or "]". Register at least one case and at most 10,000 per test. Register data,
-not fixture calls: Python evaluates the arguments during import. On failure,
-the Case line points to the registration and Rerun selects the exact ID.
-
-Save this example as test_parametrize.py, then inspect and run its selectors:
-    snektest test_parametrize.py --collect-only
-    snektest 'test_parametrize.py::test_price[small]'
+Save as test_parametrize.py. Find the loop's registration line with verbose
+collection, then copy and quote one exact selector:
+    snektest --collect-only -v test_parametrize.py::test_cartesian_product
     snektest 'test_parametrize.py::test_cartesian_product[hello-world]'
-    snektest test_parametrize.py -k 'uppercase or mixed' --collect-only
-    snektest test_parametrize.py -k 'fast and not uppercase' --workers 2
 
-`-k` searches names, bracketed case IDs, markers, and project-relative
-file/directory components using case-insensitive substrings. Lowercase `not`,
-`and`, `or`, and parentheses combine terms. It intersects with `--mark`;
-an empty final selection needs `--allow-empty`, but an empty case table is
-always an error. Syntax errors precede imports; matching still requires
-collection. Exact selectors remain the precise rerun interface.
+The rows share a Case: location, not a selector. Compare local run orders
+without touching failure history, and preview the reordered selection:
+    snektest --no-cache test_parametrize.py
+    snektest --no-cache --shuffle 42 test_parametrize.py
+    snektest --collect-only --shuffle 42 test_parametrize.py
+
+Try --reverse in place of --shuffle 42. See `snektest --agent-docs cases` for
+registration rules and `snektest --agent-docs cli` for order replay.
 """
 
 lazy from typing import Literal

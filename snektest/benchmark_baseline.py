@@ -22,6 +22,7 @@ lazy from typing import Literal, Self
 lazy from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 lazy from snektest.collection import git_ignored_files
+lazy from snektest.configuration import discover_project_root as discover_project_root  # noqa: PLC0414
 lazy from snektest.models import (
     AssertionFailure,
     BadRequestError,
@@ -127,17 +128,6 @@ class BaselineUpdate:
 
     baseline: BenchmarkBaseline
     updated_entries: int
-
-
-def discover_project_root(start: Path | None = None) -> Path:
-    """Find the nearest `pyproject.toml`, falling back to the starting directory."""
-    current = (start or Path.cwd()).resolve()
-    if current.is_file():
-        current = current.parent
-    for candidate in (current, *current.parents):
-        if (candidate / "pyproject.toml").is_file():
-            return candidate
-    return current
 
 
 @contextmanager

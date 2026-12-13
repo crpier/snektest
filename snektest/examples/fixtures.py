@@ -1,24 +1,10 @@
-"""Fixture examples for snektest.
+"""Call sync fixtures directly and await async fixtures.
 
-Call sync fixtures directly and await async fixtures. Snektest owns their
-setup and teardown. Use an ordinary context manager for standalone setup.
-If function or session setup fails, check the `Fixture setup:` note for the
-available dependency names and scopes alongside the original traceback.
+Snektest owns setup and teardown; use a context manager for standalone setup.
+Function fixtures can take arguments. Session and run fixtures take none;
+run fixtures yield a pickleable descriptor rather than the live resource.
 
-Concurrent async run loads share an in-flight request per identity. Workers drain
-outstanding loads after waiter cancellation before returning a result or receiving
-another command. Replacement workers restore published copies and cached failures
-without repeating host setup. Cross-loads during batch release preserve existing
-worker-local copies. Each descriptor restoration uses --timeout, unless
---no-timeout disables it; failed restoration aborts the run with an infrastructure
-error. Broken decoder exception formatters retain safe publication diagnostics.
-
-Run-fixture setup preserves interruption and cleans established dependencies.
-Workers stop new dispatch, drain active work and tear down before propagating it.
-
-Caller cancellation during cleanup waits for bounded teardown to finish, even
-when repeated. Older fixtures and later scopes still receive teardown attempts.
-Console progress flags a function teardown failure even after a passing body.
+See `snektest --agent-docs fixtures` for lifetimes, dependencies, and cleanup.
 """
 
 lazy from collections.abc import AsyncGenerator, Generator

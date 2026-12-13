@@ -7,7 +7,7 @@ lazy from collections.abc import Generator, Sequence
 lazy from contextlib import contextmanager
 lazy from importlib.abc import MetaPathFinder
 lazy from importlib.machinery import ModuleSpec, PathFinder, SourceFileLoader
-lazy from types import CodeType, ModuleType
+lazy from types import CodeType, CoroutineType, ModuleType
 lazy from typing import override
 
 lazy from snektest.declarations import registering_cases
@@ -17,6 +17,9 @@ lazy from snektest.models import AssertionFailure, CollectionError
 # Not Python identifiers. In particular these cannot shadow a user's local,
 # change a free variable into a local, or be exported by a star import.
 _FAILURE = "_@snek_failure"
+_IS_COROUTINE = "_@snek_is_coroutine"
+_TYPE_ERROR = "_@snek_type_error"
+_PREDICATE = "_@snek_predicate"
 _LEFT = "_@snek_left"
 _RIGHT = "_@snek_right"
 _MAX_EXPRESSION_BYTES = 800
@@ -50,76 +53,146 @@ def _failure(
     )
 
 
-def _name(identifier: str) -> ast.Name:
-    return ast.Name(id=identifier, ctx=ast.Load())
+def _is_native_coroutine(value: object) -> bool:
+    return type(value) is CoroutineType
 
 
-def _store(identifier: str, value: ast.expr) -> ast.Assign:
-    return ast.Assign(targets=[ast.Name(id=identifier, ctx=ast.Store())], value=value)
+class _AssertionBuilder:
+    def __init__(self, assertion: ast.Assert) -> None:
+        self.assertion = assertion
 
+    def _position[Node: ast.stmt | ast.expr | ast.keyword](self, node: Node) -> Node:
+        # Position only new nodes. Reused operands, conditions and messages
+        # already have their original source spans from the parser.
+        assertion = self.assertion
+        node.lineno = assertion.lineno
+        node.col_offset = assertion.col_offset
+        node.end_lineno = assertion.end_lineno
+        node.end_col_offset = assertion.end_col_offset
+        return node
 
-def _check(
-    condition: ast.expr,
-    expression: str,
-    message: ast.expr | None,
-    operator: str = "",
-    *,
-    clause: str | None = None,
-) -> ast.If:
-    args: list[ast.expr] = [
-        ast.Constant(value=expression),
-        ast.Constant(value=operator),
-    ]
-    if operator:
-        args.extend((_name(_LEFT), _name(_RIGHT)))
-    else:
-        args.extend((ast.Constant(value=None), ast.Constant(value=None)))
-    if message is not None:
-        args.append(message)
-    keywords = (
-        [ast.keyword(arg="clause", value=ast.Constant(value=clause))]
-        if clause is not None
-        else []
-    )
-    failure = ast.Call(func=_name(_FAILURE), args=args, keywords=keywords)
-    return ast.If(test=condition, body=[ast.Pass()], orelse=[ast.Raise(exc=failure)])
+    def _name(self, identifier: str) -> ast.Name:
+        return self._position(ast.Name(id=identifier, ctx=ast.Load()))
 
+    def _constant(self, value: str | None) -> ast.Constant:
+        return self._position(ast.Constant(value=value))
 
-def _instrument_check(
-    node: ast.Assert,
-    condition: ast.expr,
-    expression: str,
-    *,
-    clause: str | None = None,
-) -> ast.stmt:
-    if not isinstance(condition, ast.Compare) or len(condition.ops) > _MAX_CHECKS:
-        # Leave other predicates in Python's conditional context. In particular,
-        # never materialize or replay the result of an or/not expression.
-        return ast.copy_location(
-            _check(condition, expression, node.msg, clause=clause), node
+    def _store(self, identifier: str, value: ast.expr) -> ast.Assign:
+        target = self._position(ast.Name(id=identifier, ctx=ast.Store()))
+        return self._position(ast.Assign(targets=[target], value=value))
+
+    def _check(
+        self,
+        condition: ast.expr,
+        expression: str,
+        operator: str = "",
+        *,
+        clause: str | None = None,
+    ) -> ast.If:
+        args: list[ast.expr] = [self._constant(expression), self._constant(operator)]
+        if operator:
+            args.extend((self._name(_LEFT), self._name(_RIGHT)))
+        else:
+            args.extend((self._constant(None), self._constant(None)))
+        if self.assertion.msg is not None:
+            args.append(self.assertion.msg)
+        keywords = (
+            [self._position(ast.keyword(arg="clause", value=self._constant(clause)))]
+            if clause is not None
+            else []
+        )
+        failure = self._position(
+            ast.Call(func=self._name(_FAILURE), args=args, keywords=keywords)
+        )
+        return self._position(
+            ast.If(
+                test=condition,
+                body=[self._position(ast.Pass())],
+                orelse=[self._position(ast.Raise(exc=failure))],
+            )
         )
 
-    # a < b < c: evaluate b once, only reach c after the first check.
-    # Compare with the original operator, not its supposed inverse.
-    body: list[ast.stmt] = [_store(_LEFT, condition.left)]
-    for index, (op, operand) in enumerate(
-        zip(condition.ops, condition.comparators, strict=True)
-    ):
-        if index:
-            body.append(_store(_LEFT, _name(_RIGHT)))
-        body.append(_store(_RIGHT, operand))
-        compare = ast.Compare(left=_name(_LEFT), ops=[op], comparators=[_name(_RIGHT)])
-        body.append(
-            _check(compare, expression, node.msg, _OPERATORS[type(op)], clause=clause)
+    def instrument_check(
+        self,
+        condition: ast.expr,
+        expression: str,
+        *,
+        clause: str | None = None,
+    ) -> ast.stmt:
+        if isinstance(
+            condition, (ast.Call, ast.Name, ast.Attribute, ast.Subscript, ast.Await)
+        ):
+            # Keep both the misuse error and ordinary truth testing at the assertion.
+            # Only inspect the value's type; the coroutine might belong to the caller.
+            is_coroutine = self._position(
+                ast.Call(
+                    func=self._name(_IS_COROUTINE),
+                    args=[self._name(_PREDICATE)],
+                    keywords=[],
+                )
+            )
+            error = self._position(
+                ast.Call(
+                    func=self._name(_TYPE_ERROR),
+                    args=[
+                        self._constant(
+                            "Cannot assert the truth of a coroutine; await it first"
+                        )
+                    ],
+                    keywords=[],
+                )
+            )
+            guard = self._position(
+                ast.If(
+                    test=is_coroutine,
+                    body=[self._position(ast.Raise(exc=error))],
+                    orelse=[],
+                )
+            )
+            # Truth conversion can itself raise, at the predicate's original span.
+            predicate = ast.copy_location(self._name(_PREDICATE), condition)
+            return self._position(
+                ast.Try(
+                    body=[
+                        self._store(_PREDICATE, condition),
+                        guard,
+                        self._check(predicate, expression, clause=clause),
+                    ],
+                    handlers=[],
+                    orelse=[],
+                    finalbody=[self._store(_PREDICATE, self._constant(None))],
+                )
+            )
+        if not isinstance(condition, ast.Compare) or len(condition.ops) > _MAX_CHECKS:
+            # Leave other predicates in Python's conditional context. In particular,
+            # never materialize or replay the result of an or/not expression.
+            return self._check(condition, expression, clause=clause)
+
+        # a < b < c: evaluate b once, only reach c after the first check.
+        # Compare with the original operator, not its supposed inverse.
+        body: list[ast.stmt] = [self._store(_LEFT, condition.left)]
+        for index, (op, operand) in enumerate(
+            zip(condition.ops, condition.comparators, strict=True)
+        ):
+            if index:
+                body.append(self._store(_LEFT, self._name(_RIGHT)))
+            body.append(self._store(_RIGHT, operand))
+            compare = self._position(
+                ast.Compare(
+                    left=self._name(_LEFT), ops=[op], comparators=[self._name(_RIGHT)]
+                )
+            )
+            body.append(
+                self._check(compare, expression, _OPERATORS[type(op)], clause=clause)
+            )
+        # Clear references before the next clause and even on cancellation, partial
+        # evaluation, or a caught assertion failure.
+        clear: list[ast.stmt] = [
+            self._store(key, self._constant(None)) for key in (_LEFT, _RIGHT)
+        ]
+        return self._position(
+            ast.Try(body=body, handlers=[], orelse=[], finalbody=clear)
         )
-    # Clear references before the next clause and even on cancellation, partial
-    # evaluation, or a caught assertion failure.
-    clear: list[ast.stmt] = [
-        _store(key, ast.Constant(value=None)) for key in (_LEFT, _RIGHT)
-    ]
-    return ast.copy_location(
-        ast.Try(body=body, handlers=[], orelse=[], finalbody=clear), node
-    )
 
 
 class _Rewrite(ast.NodeTransformer):
@@ -165,6 +238,7 @@ class _Rewrite(ast.NodeTransformer):
         ):
             return node
         expression = self._expression(condition)
+        builder = _AssertionBuilder(node)
         if (
             isinstance(condition, ast.BoolOp)
             and isinstance(condition.op, ast.And)
@@ -178,12 +252,12 @@ class _Rewrite(ast.NodeTransformer):
             # A false check raises, so later clauses run only after success.
             # Limit emitted checks (and copies of the lazy message) as a whole.
             return [
-                _instrument_check(
-                    node, value, expression, clause=self._expression(value)
+                builder.instrument_check(
+                    value, expression, clause=self._expression(value)
                 )
                 for value in condition.values
             ]
-        return _instrument_check(node, condition, expression)
+        return builder.instrument_check(condition, expression)
 
 
 class _TestSourceLoader(SourceFileLoader):
@@ -200,13 +274,13 @@ class _TestSourceLoader(SourceFileLoader):
             return compile(source, filename, "exec", dont_inherit=True)
         tree = ast.parse(source, filename=filename)
         _Rewrite(source).visit(tree)
-        return compile(
-            ast.fix_missing_locations(tree), filename, "exec", dont_inherit=True
-        )
+        return compile(tree, filename, "exec", dont_inherit=True)
 
     @override
     def exec_module(self, module: ModuleType) -> None:
         vars(module)[_FAILURE] = _failure
+        vars(module)[_IS_COROUTINE] = _is_native_coroutine
+        vars(module)[_TYPE_ERROR] = TypeError
         with registering_cases(module):
             super().exec_module(module)
 

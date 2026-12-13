@@ -3,14 +3,15 @@
 lazy import pdb  # noqa: T100
 lazy import sys
 lazy import time
-lazy from collections.abc import Callable, Coroutine, Iterator, Sequence
+lazy from collections.abc import Callable, Coroutine, Sequence
 lazy from contextlib import nullcontext
 lazy from dataclasses import replace
-lazy from inspect import iscoroutine
 lazy from pathlib import Path
-lazy from types import TracebackType
+lazy from types import AsyncGeneratorType, CoroutineType, GeneratorType, TracebackType
 lazy from typing import Any, cast
 
+lazy from snektest._exception_groups import walk_group_members
+lazy from snektest._typing_configuration import typing_configuration
 lazy from snektest.benchmark import collect_benchmarks
 lazy from snektest.benchmark_baseline import BenchmarkBaseline
 lazy from snektest.diagnostics import (
@@ -59,14 +60,13 @@ lazy from snektest.task_cleanup import (
     task_scope,
 )
 lazy from snektest.thread_observation import observe_background_failures
-lazy from snektest.type_contracts import typing_configuration
 
 
 async def _await_test_body(
     coro: Coroutine[Any, Any, object],
     timeout: float | None,  # noqa: ASYNC109
-) -> None:
-    """Await an async test body, optionally bounding it with a timeout.
+) -> object:
+    """Await an async test body and return its value, optionally with a timeout.
 
     The timeout only fires while the body is suspended on an `await`; a test that
     never yields to the loop (sync work, or a CPU-bound coroutine) cannot be
@@ -74,15 +74,15 @@ async def _await_test_body(
     raised itself is left to propagate unchanged.
     """
     if timeout is None:
-        await coro
-        return
+        return await coro
     cancel_scope = runtime_timeout(timeout)
+    value: object = None
     cancellation_traceback = None
     body_raised_timeout = False
     try:
         async with cancel_scope:
             try:
-                await coro
+                value = await coro
             except cancelled_errors() as error:
                 # Drop this wrapper's await frame; the raise below adds it back.
                 cancellation_traceback = error.__traceback__
@@ -99,27 +99,37 @@ async def _await_test_body(
                 cancellation_traceback
             ) from None
         raise
+    return value
+
+
+def _reject_test_return(kind: type[object]) -> None:
+    # Read the native type name without invoking an instance or metaclass hook.
+    name = type.__dict__["__name__"].__get__(kind)
+    name_limit = 80
+    prefix = cast("str", str.__getitem__(name, slice(name_limit + 1)))
+    name = prefix if len(prefix) <= name_limit else prefix[:name_limit] + "…"
+    message = f"Tests must return None, got {name}. Use assert instead of return to check a value."
+    if kind is GeneratorType or kind is AsyncGeneratorType:
+        message += (
+            " Snektest did not run the generator body; write a test without yield."
+        )
+    elif kind is CoroutineType:
+        message += (
+            " Snektest did not await the returned coroutine; did you forget an await?"
+        )
+    raise TypeError(message)
 
 
 def _is_assertion_failure(error: Exception) -> bool:
-    if not isinstance(error, ExceptionGroup):
-        return isinstance(error, AssertionFailure)
+    if not issubclass(type(error), ExceptionGroup):
+        return issubclass(type(error), AssertionFailure)
 
-    # Inspect the original members, not the bounded diagnostic. An iterator stack
-    # handles deep groups without recursion; shared subgroups need only one visit.
-    pending: list[Iterator[Exception]] = [iter(error.exceptions)]
-    seen_groups = {id(error)}
-    while pending:
-        member = next(pending[-1], None)
-        if member is None:
-            pending.pop()
-        elif isinstance(member, ExceptionGroup):
-            if id(member) not in seen_groups:
-                seen_groups.add(id(member))
-                pending.append(iter(member.exceptions))
-        elif not isinstance(member, AssertionFailure):
-            return False
-    return True
+    # Inspect the original members, not the bounded diagnostic.
+    group = cast("BaseExceptionGroup[BaseException]", error)
+    return all(
+        issubclass(type(member), (ExceptionGroup, AssertionFailure))
+        for member in walk_group_members(group)
+    )
 
 
 def _task_leak_message(
@@ -163,11 +173,12 @@ def _with_background_failures(
     test_result: TestResult,
     failures: list[BackgroundFailure],
 ) -> TestResult:
+    """Classify newly observed failures without promoting earlier diagnostics."""
     if not failures:
         return test_result
-    failures = [*test_result.background_failures, *failures]
+    all_failures = (*test_result.background_failures, *failures)
     if isinstance(test_result.result, (FailedResult, ErrorResult)):
-        return replace(test_result, background_failures=tuple(failures))
+        return replace(test_result, background_failures=all_failures)
 
     primary = next(
         (failure for failure in failures if failure.origin != "thread_leak"),
@@ -189,7 +200,7 @@ def _with_background_failures(
     return replace(
         test_result,
         result=result,
-        background_failures=tuple(failures),
+        background_failures=all_failures,
     )
 
 
@@ -296,9 +307,17 @@ async def _execute_test(  # noqa: C901, PLR0912, PLR0915
         test_start = time.monotonic()
         try:
             with activity("body"):
-                res = test_case.call()
-                if iscoroutine(res):
-                    await _await_test_body(res, timeout)
+                value: object = test_case.call()
+                # Unlike isinstance (and inspect.iscoroutine), identity doesn't
+                # consult a user-defined __class__ on a returned object.
+                if type(value) is CoroutineType:
+                    value = await _await_test_body(value, timeout)
+                if value is not None:
+                    kind = type(value)
+                    # Don't retain the value in the error traceback or assume
+                    # ownership of a returned generator or coroutine.
+                    del value
+                    _reject_test_return(kind)
             duration = time.monotonic() - test_start
             if test_case.expected_failure_reason is None:
                 result = PassedResult(
@@ -451,7 +470,7 @@ async def _execute_test(  # noqa: C901, PLR0912, PLR0915
         else:
             result = _task_leak_result(message, result, task_cleanup.notes)
 
-    return TestResult(
+    test_result = TestResult(
         name=test_case.name,
         duration=duration,
         result=result,
@@ -469,6 +488,17 @@ async def _execute_test(  # noqa: C901, PLR0912, PLR0915
             )
             for diagnostic in (*body_cleanup_failures, *task_cleanup.failures)
         ),
+    )
+    return _with_background_failures(
+        test_result,
+        [
+            BackgroundFailure(
+                exception=diagnostic,
+                label="Unretrieved asyncio task exception",
+                origin="task_cleanup",
+            )
+            for diagnostic in task_cleanup.unretrieved
+        ],
     )
 
 

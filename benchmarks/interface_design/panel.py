@@ -15,6 +15,7 @@ lazy from typing import Literal
 
 lazy from pydantic import BaseModel, TypeAdapter
 
+lazy from ._author_guidance import AuthorGuidance
 lazy from .async_study import Key, measure_suite
 lazy from .async_summary import Probe, Submission
 lazy from .evaluate import freeze
@@ -48,6 +49,7 @@ class Panel:
     setup: Callable[[Path, str, str], None]
     controls: Callable[[], None]
     comparisons: tuple[tuple[str, str, Literal["score", "discovery"]], ...]
+    skill_family: str
     trace: bool = False
 
     def assignments(self) -> list[Key]:
@@ -60,8 +62,9 @@ class Panel:
             for arm in rng.sample(self.arms, len(self.arms))
         ]
 
-    def stage(self, work: Path) -> None:
+    def stage(self, work: Path, *, historical: bool = False) -> None:
         work.mkdir(parents=True, exist_ok=False)
+        guidance = AuthorGuidance(work, historical=historical)
         prompt = (ROOT / "prompts/author.md").read_text()
         jobs = []
         for i, (task, arm, author) in enumerate(self.assignments()):
@@ -71,9 +74,14 @@ class Panel:
                 {
                     "id": folder.name,
                     "model": AUTHORS[author],
-                    "task": prompt.format(folder=folder),
+                    "task": guidance.task(
+                        folder,
+                        f"{self.skill_family}-{arm}",
+                        prompt.format(folder=folder),
+                    ),
                 }
             )
+        guidance.record()
         (work / "jobs.json").write_text(json.dumps(jobs, indent=2))
 
     def replay(self, archive: Path, output: Path) -> None:
@@ -214,6 +222,9 @@ class Panel:
         )
         parser.add_argument("path", type=Path, nargs="?")
         parser.add_argument("--output", type=Path)
+        parser.add_argument(
+            "--historical", action="store_true", help="use original author guidance"
+        )
         parser.add_argument("--nonresponses", type=Path)
         opt = parser.parse_args()
         if opt.action == "controls":
@@ -223,7 +234,7 @@ class Panel:
             parser.error("expected a path")
         path = Path(opt.path).resolve()
         if opt.action == "stage":
-            self.stage(path)
+            self.stage(path, historical=opt.historical)
         elif opt.action == "summary":
             self.summarize(path)
         elif opt.output is None:

@@ -8,8 +8,7 @@ lazy import symtable
 lazy import sys
 lazy import tomllib
 lazy from collections.abc import Callable, Generator, Iterator
-lazy from contextlib import AbstractContextManager, contextmanager, suppress
-lazy from contextvars import ContextVar
+lazy from contextlib import AbstractContextManager, suppress
 lazy from dataclasses import dataclass
 lazy from functools import wraps
 lazy from hashlib import sha256
@@ -23,6 +22,7 @@ lazy from typing import Any, cast
 lazy import trio
 lazy from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
+lazy from snektest._typing_configuration import current_typing_configuration
 lazy from snektest.decorators import fixture
 lazy from snektest.models import AssertionFailure, BadRequestError, SnektestError
 lazy from snektest.runtime import current_backend, timeout
@@ -34,9 +34,6 @@ _READ_BYTES = 65_536
 _REAP_SECONDS = 5.0
 _PACKAGE = Path(__file__).resolve().parent
 _MARKER_NOTE = "snektest static assertion reference"
-_configuration: ContextVar[Path | None] = ContextVar(
-    "typing_configuration", default=None
-)
 type _Span = tuple[tuple[int, int], tuple[int, int]]
 
 
@@ -126,18 +123,8 @@ async def _cached_diagnostics(
     return report.root, report.diagnostics
 
 
-@contextmanager
-def typing_configuration(path: Path | None) -> Generator[None]:
-    """Scope one explicit native ty configuration to a run/worker incarnation."""
-    token = _configuration.set(path.resolve() if path is not None else None)
-    try:
-        yield
-    finally:
-        _configuration.reset(token)
-
-
 def _configuration_identity() -> tuple[Path, bytes] | None:
-    path = _configuration.get()
+    path = current_typing_configuration()
     return None if path is None else (path, sha256(path.read_bytes()).digest())
 
 
@@ -635,7 +622,7 @@ async def _diagnostics(path: Path) -> tuple[Path, list[_Diagnostic]]:
         (overlay / "type_contracts.pyi").write_text(
             implementation_stub, encoding="utf-8"
         )
-        config = _configuration.get()
+        config = current_typing_configuration()
         if config is None:
             config = scratch / "ty.toml"
             config.write_text('[rules]\nall = "error"\n', encoding="utf-8")

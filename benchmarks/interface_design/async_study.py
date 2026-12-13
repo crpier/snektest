@@ -14,6 +14,7 @@ lazy from typing import Literal
 
 lazy from pydantic import TypeAdapter, ValidationError
 
+lazy from ._author_guidance import AuthorGuidance
 lazy from .evaluate import assigned_import, freeze
 lazy from .group_check import Report
 lazy from .prepare import MODELS, ROOT, SCENARIOS, TEST, TIMED_OUT, invoke, prepare
@@ -50,8 +51,9 @@ def setup(folder: Path, task: str, arm: str) -> None:
         shutil.copyfile(helpers / f"{arm}.py.txt", folder / "probe.py")
 
 
-def stage(work: Path) -> None:
+def stage(work: Path, *, historical: bool = False) -> None:
     work.mkdir(parents=True, exist_ok=False)
+    guidance = AuthorGuidance(work, historical=historical)
     prompt = (ROOT / "prompts/author.md").read_text()
     jobs = []
     for i, (task, arm, model) in enumerate(assignments()):
@@ -61,9 +63,12 @@ def stage(work: Path) -> None:
             {
                 "id": folder.name,
                 "model": MODELS[model],
-                "task": prompt.format(folder=folder),
+                "task": guidance.task(
+                    folder, f"async-{arm}", prompt.format(folder=folder)
+                ),
             }
         )
+    guidance.record()
     (work / "jobs.json").write_text(json.dumps(jobs, indent=2))
 
 
@@ -300,6 +305,9 @@ def main() -> None:
     parser.add_argument("action", choices=("stage", "freeze", "replay", "controls"))
     parser.add_argument("path", type=Path, nargs="?")
     parser.add_argument("--output", type=Path)
+    parser.add_argument(
+        "--historical", action="store_true", help="use original author guidance"
+    )
     opt = parser.parse_args()
     if opt.action == "controls":
         controls()
@@ -308,7 +316,7 @@ def main() -> None:
         parser.error("expected a directory")
     path = Path(opt.path).resolve()
     if opt.action == "stage":
-        stage(path)
+        stage(path, historical=opt.historical)
     elif opt.output is None:
         parser.error("missing --output")
     elif opt.action == "freeze":

@@ -1,6 +1,7 @@
 """Stage the fixed head-to-head author trial in a new directory."""
 
 lazy import argparse
+lazy import json
 lazy import os
 lazy import shlex
 lazy import shutil
@@ -13,6 +14,13 @@ lazy from typing import TypedDict
 lazy from pydantic import TypeAdapter
 
 lazy import snektest
+lazy from benchmarks.comparison.guidance_manifest import freeze_guidance
+lazy from benchmarks.comparison.stage_guidance import (
+    MODES,
+    GuidanceMode,
+    guidance_files,
+    write_guidance,
+)
 
 ROOT = Path(__file__).resolve().parent
 REPO = ROOT.parents[1]
@@ -51,22 +59,45 @@ class Job(TypedDict):
     rep: int
 
 
-def _workspace(folder: Path, job: Job, prompt: str, *, classic: bool) -> None:
+class FreshJob(Job):
+    guidance: GuidanceMode
+
+
+def _workspace(
+    folder: Path,
+    job: Job,
+    prompt: str,
+    *,
+    classic: bool,
+    files: dict[str, bytes] | None = None,
+) -> None:
     folder.mkdir()
     task = job["task"]
     framework = job["framework"]
     scenario = SCENARIOS / task
     for source, target in (("spec.md", "SPEC.md"), ("subject.py.txt", "subject.py")):
         shutil.copyfile(scenario / source, folder / target)
-    guide_name = "classic" if classic and framework == "snektest" else framework
-    guides = ROOT / "guides"
-    guide = (guides / f"{guide_name}.md").read_bytes()
-    if task in ASYNC:
-        guide += (guides / "async.md").read_bytes()
-    (folder / "GUIDE.md").write_bytes(guide)
-    if guide_name == "classic":
-        prompt = prompt.replace(REDESIGN_PROMPT, CLASSIC_PROMPT)
-    (folder / "prompt.txt").write_text(prompt.format(folder=folder), encoding="utf-8")
+    if files is None:
+        guide_name = "classic" if classic and framework == "snektest" else framework
+        guides = ROOT / "guides"
+        guide = (guides / f"{guide_name}.md").read_bytes()
+        if task in ASYNC:
+            guide += (guides / "async.md").read_bytes()
+        (folder / "GUIDE.md").write_bytes(guide)
+        if guide_name == "classic":
+            prompt = prompt.replace(REDESIGN_PROMPT, CLASSIC_PROMPT)
+    else:
+        write_guidance(folder, files)
+    framework_name = "Snektest" if framework == "snektest" else "pytest"
+    assertions = (
+        "Snektest assertion helpers"
+        if classic and framework == "snektest"
+        else "native Python assert"
+    )
+    (folder / "prompt.txt").write_text(
+        prompt.format(folder=folder, framework=framework_name, assertions=assertions),
+        encoding="utf-8",
+    )
     (folder / "pyproject.toml").write_text(CONFIG, encoding="utf-8")
     (folder / ".runner").write_text(f"{framework}\n", encoding="utf-8")
     check = folder / "check"
@@ -162,6 +193,40 @@ def _restore(folder: Path, job_id: str, statuses: list[str]) -> None:
     shutil.copyfile(folder / f".attempt{len(statuses)}/source.txt", folder / TEST)
 
 
+def _stage_frozen(root: Path, jobs: list[Job], *, first: bool) -> None:
+    shutil.copyfile(BASELINE / "jobs.json", root / "jobs.json")
+    prompt = (ROOT / "prompt.txt").read_text(encoding="utf-8")
+    (root / "prompt.txt").write_text(prompt, encoding="utf-8")
+    history = TypeAdapter(dict[str, list[str]]).validate_json(
+        (BASELINE / "checks.json").read_bytes()
+    )
+    shutil.copyfile(BASELINE / "usage.json", root / "usage.json")
+    for job in jobs:
+        job_id = job["id"]
+        folder = root / "work" / job_id
+        _workspace(folder, job, prompt, classic=False)
+        statuses = history[job_id]
+        _restore(folder, job_id, statuses[:1] if first else statuses)
+
+
+def _stage_fresh(
+    root: Path, jobs: list[Job], mode: GuidanceMode, *, classic: bool
+) -> None:
+    by_framework = guidance_files(mode, classic=classic)
+    fresh_jobs: list[FreshJob] = [{**job, "guidance": mode} for job in jobs]
+    (root / "jobs.json").write_text(
+        json.dumps(fresh_jobs, indent=2) + "\n", encoding="utf-8"
+    )
+    prompt = (ROOT / "guides/fresh-prompt.txt").read_text(encoding="utf-8")
+    (root / "prompt.txt").write_text(prompt, encoding="utf-8")
+    for job in jobs:
+        folder = root / "work" / job["id"]
+        _workspace(
+            folder, job, prompt, classic=classic, files=by_framework[job["framework"]]
+        )
+    freeze_guidance(root, mode, classic=classic)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run", metavar="RUN", type=Path)
@@ -169,9 +234,18 @@ def main() -> int:
     parser.add_argument(
         "--first", action="store_true", help="restore first checks only (with --frozen)"
     )
+    parser.add_argument(
+        "--guidance",
+        choices=MODES,
+        help="fresh author guidance (default: product; incompatible with --frozen)",
+    )
     parser.add_argument("--check", action="store_true", help=argparse.SUPPRESS)
     options = parser.parse_args()
     root = options.run.absolute()
+    if options.guidance is not None and (
+        options.frozen or options.first or options.check
+    ):
+        parser.error("--guidance applies only to fresh staging")
     if options.check:
         root = root.resolve()
         ty = shutil.which("ty")
@@ -189,6 +263,8 @@ def main() -> int:
             "direct fixtures and native assertions; use that checkout or omit --frozen"
         )
 
+    if not options.frozen and root.resolve().is_relative_to(REPO):
+        parser.error("fresh run directory must be outside the benchmark checkout")
     try:
         root.mkdir(parents=True, exist_ok=False)
     except FileExistsError:
@@ -196,33 +272,12 @@ def main() -> int:
     root = root.resolve()
     (root / "work").mkdir()
     (root / "tmp").mkdir()
-    jobs_file = BASELINE / "jobs.json"
-    jobs = TypeAdapter(list[Job]).validate_json(jobs_file.read_bytes())
-    shutil.copyfile(jobs_file, root / "jobs.json")
-    prompt = (ROOT / "prompt.txt").read_text(encoding="utf-8")
-    (root / "prompt.txt").write_text(
-        prompt.replace(
-            REDESIGN_PROMPT,
-            "the assigned guide's assertion style for behavior checks and its "
-            "exception context manager where applicable",
-        )
-        if classic
-        else prompt,
-        encoding="utf-8",
-    )
-    history: dict[str, list[str]] = {}
+    jobs = TypeAdapter(list[Job]).validate_json((BASELINE / "jobs.json").read_bytes())
     if options.frozen:
-        history = TypeAdapter(dict[str, list[str]]).validate_json(
-            (BASELINE / "checks.json").read_bytes()
-        )
-        shutil.copyfile(BASELINE / "usage.json", root / "usage.json")
-    for job in jobs:
-        job_id = job["id"]
-        folder = root / "work" / job_id
-        _workspace(folder, job, prompt, classic=classic)
-        if options.frozen:
-            statuses = history[job_id]
-            _restore(folder, job_id, statuses[:1] if options.first else statuses)
+        _stage_frozen(root, jobs, first=bool(options.first))
+    else:
+        mode = TypeAdapter(GuidanceMode).validate_python(options.guidance or "product")
+        _stage_fresh(root, jobs, mode, classic=classic)
     return 0
 
 

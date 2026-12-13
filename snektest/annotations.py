@@ -4,6 +4,7 @@ lazy from collections.abc import AsyncGenerator, Callable, Generator
 lazy from collections.abc import Coroutine as _Coroutine
 lazy from dataclasses import dataclass
 lazy from enum import StrEnum
+lazy from functools import cache
 lazy from pathlib import Path
 lazy from typing import Annotated, Any, NewType, override
 
@@ -101,4 +102,13 @@ class PyFileType:
 
 PyFile = NewType("PyFile", Path)
 PyFilePath = Annotated[PyFile, PyFileType()]
-validate_PyFilePath = TypeAdapter[PyFilePath](PyFilePath).validate_python
+
+
+@cache
+def _python_file_adapter() -> TypeAdapter[PyFilePath]:
+    return TypeAdapter[PyFilePath](PyFilePath)
+
+
+def validate_PyFilePath(value: object, /, **options: Any) -> PyFilePath:  # noqa: N802 -- keep the existing validator name
+    """Use Pydantic's full path validation only on explicit request."""
+    return _python_file_adapter().validate_python(value, **options)

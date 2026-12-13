@@ -1,6 +1,7 @@
 """Tests for the --pdb CLI flag."""
 
 import os
+import shlex
 import subprocess
 from textwrap import dedent
 
@@ -30,13 +31,14 @@ def test_pdb_stops_on_failure() -> None:
     result = subprocess.run(
         ["uv", "run", "snektest", "--pdb", str(test_file)],
         input=b"p value\nc\n",
-        capture_output=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
         timeout=5,
         check=False,
         env={**os.environ, "RICH_WIDTH": "200"},
     )
 
-    combined_output = result.stdout.decode() + result.stderr.decode()
+    combined_output = result.stdout.decode()
 
     normalized_output = os.path.normcase(combined_output).casefold()
     normalized_test_file = os.path.normcase(str(test_file)).casefold()
@@ -45,10 +47,21 @@ def test_pdb_stops_on_failure() -> None:
     assert_in(f"{normalized_test_file}::test_failure", normalized_output)
     assert_in(f"> {normalized_test_file}(8)test_failure()", normalized_output)
     assert_in("-> assert_eq(value, 2)", normalized_output)
-    assert_in("(pdb) 1", normalized_output)
-    assert_in("traceback (most recent call last):", normalized_output)
-    assert_in("e       1 != 2", normalized_output)
-    assert_in("assertionfailure: 1 != 2", normalized_output)
+    assert_in("\n(Pdb) 1", combined_output)
+    before_prompt = combined_output.partition("\n(Pdb) ")[0]
+    assert_in("Traceback (most recent call last):", before_prompt)
+    assert_in("E       1 != 2", before_prompt)
+    assert_eq(combined_output.count("1 != 2"), 1, msg=combined_output)
+
+    selector = f"{test_file}::test_failure"
+    if os.name == "nt":
+        # PowerShell doubles single-quote delimiters inside a literal.
+        quotes = "'\u2018\u2019\u201a\u201b"
+        escaped = selector.translate(str.maketrans({q: q * 2 for q in quotes}))
+        quoted_selector = f"'{escaped}'"
+    else:
+        quoted_selector = shlex.quote(selector)
+    assert_in(f"Rerun: snektest {quoted_selector}", before_prompt.splitlines())
     assert_in("1 failed, 0 passed", normalized_output)
 
 
