@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   gate:
-    uses: $/.github/workflows/quality.yml
+    uses: ./.github/workflows/quality.yml
 
   build:
     name: Verify and build distributions

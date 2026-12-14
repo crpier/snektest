@@ -4,6 +4,8 @@ Notable user-facing changes are recorded here.
 
 ## Unreleased
 
+## 0.17.0
+
 - Preserve the original test or import error when exception notes are malformed.
   Reporting no longer calls user-defined note properties or iterators.
 - Keep passing body and function teardown output in JUnit when comparing or
