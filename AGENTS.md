@@ -20,6 +20,10 @@ results, effects, and recovery with visible expectations; use fixtures for
 resource ownership and isolation. The repository's own no-mocks and
 assertion-helper rules below are contributor policies, not downstream rules.
 
+**Async progress:** Assert contract-established facts before waiting for later
+progress. See `--agent-docs async` and `--example async` for bounded waits and
+final result checks.
+
 ## Development Commands
 
 ### Agent authoring benchmarks
@@ -160,8 +164,9 @@ User-facing changes belong in `CHANGELOG.md`; private security reports follow
    descriptors and cached failures before receiving work; each descriptor replay uses
    the configured timeout, and failed replay stops that child and aborts the run.
    Decoder exceptions use bounded, safe diagnostics even when their message formatter
-   raises. The coordinator schedules mutex-compatible ordinals and reports in manifest
-   order. Active and completed-but-unreported cases are capped at twice the worker
+   raises. `_DispatchSchedule` owns ordinal reservations, mutex release on completion
+   or crash, and ordered draining. Publication retains the reservation. The
+   coordinator owns reads, child replacement and shutdown. Active and completed-but-unreported cases are capped at twice the worker
    count, which bounds the result backlog behind an early slow case. Fail-fast lowers
    dispatch to one active case so a later body cannot start.
 5. **Test Execution** (`execute_test`): Capture stdout/stderr, require terminal `None` after at most one native coroutine await (`TypeError` for other returns; never iterate generators), teardown function fixtures, and return a process-neutral `TestResult`.
@@ -244,6 +249,8 @@ off-loop within one continuously running loop, so hosted async services remain
 live between publication requests. Reject cached async setup wait cycles across
 fixture tasks without cancelling ordinary shared setup.
 
+`_teardown_fixture_attempt` records generator teardown before reaping tasks;
+keep pending setup shutdown and cache lifetime specific to each scope.
 All fixture state and teardown is owned by a `FixtureRegistry` (`fixtures.py`),
 created fresh per run and reached ambiently through a `ContextVar` (set by
 `run_tests` via `use_registry`). Direct calls use this registry; tests take no
@@ -771,6 +778,13 @@ adapters and returned by `run_tests_programmatic`. It owns status and teardown
 counts, total duration, collection diagnostics, test results, and session/run
 teardown diagnostics. Function teardown counts use individual failures, not
 affected tests.
+
+Keep CLI reporter selection and error documents in `_cli_reporting.py`. JUnit
+needs passing captures even when a baseline defers the console summary.
+For `SystemExit` reaching the CLI, preserve integer codes (including 0), map
+other payloads to 2, mark progress interrupted, and leave history untouched.
+Use `_exception_notes.py` for stored notes without invoking user properties;
+apply display limits at the caller.
 
 `--json-output` writes one schema-version-1 document to stdout for runs and CLI
 errors. It retains framework version, exit code, every status, output, warnings,

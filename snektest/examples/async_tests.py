@@ -1,5 +1,9 @@
 """Asyncio tests, async fixtures, and properties.
 
+Save as test_async.py. To see the revision check before the delivery wait:
+    snektest --collect-only test_async.py
+    snektest test_async.py::test_publish_delivers_to_next_revision
+
 Await async helpers and fixtures. Use `ty check --error all` to catch bare
 forgotten calls rather than relying on runtime warnings. Await tasks or use a
 TaskGroup to retrieve their failures before the owning scope ends. See
@@ -20,7 +24,6 @@ lazy from hypothesis import strategies as st
 
 lazy from snektest import (
     assert_eq,
-    assert_false,
     assert_raises_group,
     fixture,
     temporary_directory,
@@ -43,6 +46,37 @@ async def test_async_code() -> None:
     """
     username = await fetch_username()
     assert_eq(username.upper(), "ADA")
+
+
+class RevisionFeed:
+    """Publish to the next revision's mailbox and return the assigned revision."""
+
+    def __init__(self, revision: int) -> None:
+        self._revision = revision
+        self._mailboxes: dict[int, asyncio.Queue[str]] = {}
+
+    def updates_for(self, revision: int) -> asyncio.Queue[str]:
+        if revision not in self._mailboxes:
+            self._mailboxes[revision] = asyncio.Queue()
+        return self._mailboxes[revision]
+
+    async def publish(self, message: str) -> int:
+        self._revision += 1
+        await self.updates_for(self._revision).put(message)
+        return self._revision
+
+
+@test(mark="fast")
+async def test_publish_delivers_to_next_revision() -> None:
+    feed = RevisionFeed(revision=7)
+    updates = feed.updates_for(8)
+
+    revision = await feed.publish("draft approved")
+
+    # A wrong revision can send the update to a different mailbox.
+    assert_eq(revision, 8)
+    delivered = await asyncio.wait_for(updates.get(), timeout=1)
+    assert_eq(delivered, "draft approved")
 
 
 def blocking_uppercase(value: str) -> str:
@@ -72,32 +106,40 @@ async def test_missing_settings() -> None:
     assert_eq(error.filename, str(missing))
 
 
-async def serve_until_cancelled() -> None:
-    """Represent background work owned by a fixture."""
-    _ = await asyncio.Event().wait()
+async def serve_uppercase(
+    requests: asyncio.Queue[str], replies: asyncio.Queue[str], ready: asyncio.Event
+) -> None:
+    ready.set()
+    while True:
+        request = await requests.get()
+        replies.put_nowait(request.upper())
 
 
 @fixture
-async def background_server() -> AsyncGenerator[asyncio.Task[None]]:
+async def background_server() -> AsyncGenerator[
+    tuple[asyncio.Queue[str], asyncio.Queue[str]]
+]:
     """Keep background work alive until fixture teardown."""
+    requests = asyncio.Queue[str]()
+    replies = asyncio.Queue[str]()
+    ready = asyncio.Event()
     # TaskGroup waits for cancellation and propagates unexpected failures.
     async with asyncio.TaskGroup() as tasks:
-        server_task = tasks.create_task(serve_until_cancelled())
+        server_task = tasks.create_task(serve_uppercase(requests, replies, ready))
         try:
             # Protect setup before yielding as well as normal fixture teardown.
-            await asyncio.sleep(0)
-            yield server_task
+            _ = await asyncio.wait_for(ready.wait(), timeout=1)
+            yield requests, replies
         finally:
-            if not server_task.done():
-                _ = server_task.cancel()
+            _ = server_task.cancel()
 
 
 @test(mark="fast")
 async def test_fixture_owned_background_task() -> None:
-    """Fixture-owned tasks are not classified as test leaks."""
-    server_task = await background_server()
-    await asyncio.sleep(0)
-    assert_false(server_task.done())
+    """Exercise the fixture-owned service; readiness is not a reply."""
+    requests, replies = await background_server()
+    requests.put_nowait("ada")
+    assert_eq(await asyncio.wait_for(replies.get(), timeout=1), "ADA")
 
 
 @settings(max_examples=1, phases=[Phase.generate], database=None, deadline=None)

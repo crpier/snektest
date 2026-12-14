@@ -4,6 +4,8 @@ These are the open questions and deferred work from the breaking-change redesign
 
 ## Release and reliability checks
 
+For the reporting fixes, interruption policy, dispatch and cleanup changes, see the [internal architecture review](architecture-review.md).
+
 - **CI time budget.** Measure the complete release gate on the supported runners. The two test passes alone have exceeded the workflow's 15-minute limit locally. Check the slowest phases and runner variance before changing the timeout or splitting jobs. Preserve coverage, forced-lazy execution and independent artifact tests.
 - **Native Windows checks.** Exercise copy-pasted `Rerun:` and `Replay order:` commands under PowerShell, including spaces, quotes and bracketed case IDs. Verify local debugger behavior and Library Skill installation with and without symlink support. A copied skill needs an explicit refresh after updates.
 - **SQLite worker shutdown.** Recheck the `aiosqlite` 0.22.1 close/worker-exit race when upgrading. Compare repeated downstream runs with a genuine leaked-thread control. Don't exempt threads by name or weaken leak detection to accommodate a driver race.

@@ -78,19 +78,26 @@ If the status is the only public distinction, a scoped `capture_logs` check
 can expose an unexpected in-process handler exception. A logged exception
 can also be part of a successful retry; don't treat every error log as a failure.
 
-Wait for evidence that processing has advanced, then assert what happened.
-If a task should retry in two seconds, wait for the retry to be scheduled and
-check its delay. Waiting specifically for a two-second retry turns an observed
-180-second delay into a misleading timeout. A successful worker exit doesn't
-prove the application stored the right result. Check the user-visible effect.
+**Assert what must already be true before waiting for what should happen next.**
+Check only facts established by the contract or a synchronization point.
+For example, check the assigned revision as soon as publication returns. A
+wrong revision can route the notification elsewhere, so waiting first can turn
+that bug into a timeout. Still wait for the notification and check its contents.
+Print `snektest --example async` to see both checks in one test.
 
-Await the work whose result you check; synchronize through readiness or
-completion signals rather than elapsed sleeps. Own background tasks and shut
-them down even on failure. An async fixture's context belongs to its own task:
-yield a resource explicitly rather than relying on a fixture's ContextVar
-mutation to reach a test. Use timeouts as bounds, not synchronization. A
-runner deadline is not a hard bound on blocking code, native shutdown, or
-an external service.
+When the result isn't known yet, wait for the operation, not the answer you
+hope to see. Wait for a retry to be scheduled, then check its delay. Waiting
+specifically for a two-second retry hides a 180-second delay behind a timeout.
+A successful worker exit still doesn't prove the application stored the right
+result.
+
+Synchronize on a real progress signal with a bounded wait, not a sleep. A
+readiness signal proves readiness, not completion; yielding control proves
+neither. Own background tasks and shut them down even on failure. An async
+fixture's context belongs to its own task: yield a resource explicitly rather
+than relying on a fixture's ContextVar mutation to reach a test. A runner
+deadline is not a hard bound on blocking code, native shutdown, or an external
+service.
 
 ## Design review: what Snektest checks
 

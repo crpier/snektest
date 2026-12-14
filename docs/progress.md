@@ -77,9 +77,11 @@ A finished test's `status` is its normalized test outcome (`passed`, `failed`,
 use `completed`, `error`, or `interrupted`. A failed body may therefore have an
 `error` activity and an expected-failure test outcome. Activity status is not an
 alternative result classification. The final run status is `completed` for exit
-0, `failed` for an ordinary exit 1, `error` for command errors, or `interrupted`
-for observed cancellation/KeyboardInterrupt/SystemExit. Interrupted SystemExit
-retains its exit code. No exception messages are included in progress records.
+0 on normal completion, `failed` for an ordinary exit 1, `error` for command errors,
+or `interrupted` for observed cancellation/KeyboardInterrupt/SystemExit. For
+`SystemExit` reaching the CLI, `interrupted` takes precedence even with explicit
+code 0 or 1. Both output modes preserve integer codes; omitted or non-integer
+codes (including `None`) become 2. No exception messages are included in progress records.
 Use the final result document for failure diagnostics and counts.
 
 ## Reading a live or incomplete stream

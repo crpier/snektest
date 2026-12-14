@@ -5,7 +5,7 @@ from __future__ import annotations
 lazy import os
 lazy import sys
 lazy import time
-lazy from collections.abc import Callable, Sequence
+lazy from collections.abc import Callable, Iterator, Sequence
 lazy from contextlib import suppress
 lazy from dataclasses import dataclass, field
 lazy from functools import partial
@@ -141,7 +141,6 @@ class _Worker:
     connection: ProcessConnection
     identifier: int
     process: BaseProcess
-    active_ordinal: int | None = None
     waiting_for_run_fixture: bool = False
 
 
@@ -330,21 +329,19 @@ async def _serve_host(
                 interrupted = isinstance(
                     exc, (SystemExit, KeyboardInterrupt, *cancelled_errors())
                 )
+                exit_code: int | str | None = 1
+                if isinstance(exc, SystemExit):
+                    # Only transport supported values; arbitrary payloads use the
+                    # command's interruption exit code.
+                    code: object = getattr(exc, "code", 2)
+                    exit_code = code if isinstance(code, (int, str, type(None))) else 2
                 connection.send(
                     RunFixtureFailed(
                         message.identity,
                         failure,
                         _host_setup_output(output, setup_warnings),
                         interruption=type(exc).__name__ if interrupted else None,
-                        # SystemExit accepts arbitrary objects despite its code annotation.
-                        exit_code=(
-                            exc.code
-                            if isinstance(exc, SystemExit)
-                            and isinstance(
-                                getattr(exc, "code", 1), (int, str, type(None))
-                            )
-                            else 1
-                        ),
+                        exit_code=exit_code,
                     )
                 )
             else:
@@ -630,18 +627,6 @@ async def _start_worker(  # noqa: PLR0913
     )
 
 
-def _next_runnable_ordinal(
-    pending: list[int],
-    manifest: tuple[CaseManifest, ...],
-    active_mutexes: set[str],
-) -> int | None:
-    for index, ordinal in enumerate(pending):
-        mutex = manifest[ordinal].mutex
-        if mutex is None or mutex not in active_mutexes:
-            return pending.pop(index)
-    return None
-
-
 def _worker_crash_result(
     case: CaseManifest,
     *,
@@ -670,6 +655,68 @@ def _worker_crash_result(
         result=ErrorResult(exception=diagnostic),
         warnings=(),
     )
+
+
+class _DispatchSchedule:
+    """Own reservations and the bounded, ordered window over one manifest.
+
+    A reservation outlives individual reads, including publication requests.
+    Its mutex is released on completion, but its window slot remains occupied
+    until the result is reportable.
+    """
+
+    def __init__(
+        self, manifest: tuple[CaseManifest, ...], *, workers: int, fail_fast: bool
+    ) -> None:
+        self._manifest: tuple[CaseManifest, ...] = manifest
+        self._pending: list[int] = list(range(len(manifest)))
+        self._active: dict[int, int] = {}  # worker identifier -> reserved ordinal
+        self._active_mutexes: set[str] = set()
+        self._finished: dict[int, TestResult] = {}
+        self._next_report: int = 0
+        self._fail_fast: bool = fail_fast
+        self._window: int = 1 if fail_fast else workers * 2
+
+    @property
+    def has_pending(self) -> bool:
+        return bool(self._pending)
+
+    def stop_dispatch(self) -> None:
+        self._pending.clear()
+
+    def reserve(self, worker_id: int) -> int | None:
+        if worker_id in self._active or (
+            len(self._active) + len(self._finished) >= self._window
+        ):
+            return None
+        for index, ordinal in enumerate(self._pending):
+            mutex = self._manifest[ordinal].mutex
+            if mutex is not None and mutex in self._active_mutexes:
+                continue
+            del self._pending[index]
+            self._active[worker_id] = ordinal
+            if mutex is not None:
+                self._active_mutexes.add(mutex)
+            return ordinal
+        return None
+
+    def complete(self, worker_id: int, result: TestResult) -> None:
+        ordinal = self._active.pop(worker_id)
+        if (mutex := self._manifest[ordinal].mutex) is not None:
+            self._active_mutexes.remove(mutex)
+        self._finished[ordinal] = result
+
+    def complete_crash(self, worker_id: int, *, exit_code: int | None) -> None:
+        case = self._manifest[self._active[worker_id]]
+        self.complete(worker_id, _worker_crash_result(case, exit_code=exit_code))
+
+    def drain(self) -> Iterator[TestResult]:
+        while self._next_report in self._finished:
+            result = self._finished.pop(self._next_report)
+            self._next_report += 1
+            if self._fail_fast and result.is_actionable_failure:
+                self.stop_dispatch()
+            yield result
 
 
 async def run_tests_parallel(  # noqa: C901, PLR0912, PLR0913, PLR0915
@@ -731,22 +778,20 @@ async def run_tests_parallel(  # noqa: C901, PLR0912, PLR0913, PLR0915
                 )
             )
 
-        pending = list(range(len(canonical_manifest)))
-        active_mutexes: set[str] = set()
+        schedule = _DispatchSchedule(
+            canonical_manifest, workers=requested_workers, fail_fast=fail_fast
+        )
         receive_tasks: dict[Task[object], _Worker] = {}
-        results_by_ordinal: dict[int, TestResult] = {}
         reported_results: list[TestResult] = []
-        next_report_ordinal = 0
         next_worker_identifier = requested_workers
         replacements_needed = 0
-        run_ahead_limit = 1 if fail_fast else requested_workers * 2
-        while pending or receive_tasks or publication.pending:
+        while schedule.has_pending or receive_tasks or publication.pending:
             if publication.pending and not receive_tasks:
                 await publication.publish(
                     [worker.connection for worker in worker_processes]
                 )
                 if publication.interrupted:
-                    pending.clear()
+                    schedule.stop_dispatch()
                 for worker in worker_processes:
                     if not worker.waiting_for_run_fixture:
                         continue
@@ -754,7 +799,7 @@ async def run_tests_parallel(  # noqa: C901, PLR0912, PLR0913, PLR0915
                     receive_task = spawn(run_sync(worker.connection.recv))
                     receive_tasks[receive_task] = worker
 
-            if replacements_needed and not receive_tasks and pending:
+            if replacements_needed and not receive_tasks and schedule.has_pending:
                 for _ in range(replacements_needed):
                     worker_processes.append(
                         await _start_worker(
@@ -776,30 +821,14 @@ async def run_tests_parallel(  # noqa: C901, PLR0912, PLR0913, PLR0915
 
             if not replacements_needed and not publication.pending:
                 for worker in worker_processes:
-                    unreported_case_count = len(results_by_ordinal) + sum(
-                        active_worker.active_ordinal is not None
-                        for active_worker in worker_processes
-                    )
-                    if unreported_case_count >= run_ahead_limit:
-                        break
-                    if (
-                        worker.active_ordinal is not None
-                        or worker.waiting_for_run_fixture
-                    ):
-                        continue
-                    ordinal = _next_runnable_ordinal(
-                        pending, canonical_manifest, active_mutexes
-                    )
+                    ordinal = schedule.reserve(worker.identifier)
                     if ordinal is None:
                         continue
                     worker.connection.send(_Execute(ordinal))
-                    worker.active_ordinal = ordinal
-                    if (mutex := canonical_manifest[ordinal].mutex) is not None:
-                        active_mutexes.add(mutex)
                     receive_task = spawn(run_sync(worker.connection.recv))
                     receive_tasks[receive_task] = worker
 
-            if not receive_tasks and pending:
+            if not receive_tasks and schedule.has_pending:
                 if replacements_needed:
                     continue
                 msg = "parallel scheduler has pending tests but no active workers"
@@ -810,17 +839,12 @@ async def run_tests_parallel(  # noqa: C901, PLR0912, PLR0913, PLR0915
             completed, _ = await wait(receive_tasks, first_completed=True)
             for receive_task in completed:
                 worker = receive_tasks.pop(receive_task)
-                ordinal = cast("int", worker.active_ordinal)
                 try:
                     message = receive_task.result()
                 except EOFError, OSError:
-                    worker.active_ordinal = None
-                    if (mutex := canonical_manifest[ordinal].mutex) is not None:
-                        active_mutexes.remove(mutex)
                     await run_sync(worker.process.join)
-                    results_by_ordinal[ordinal] = _worker_crash_result(
-                        canonical_manifest[ordinal],
-                        exit_code=worker.process.exitcode,
+                    schedule.complete_crash(
+                        worker.identifier, exit_code=worker.process.exitcode
                     )
                     worker_processes.remove(worker)
                     worker.connection.close()
@@ -835,18 +859,11 @@ async def run_tests_parallel(  # noqa: C901, PLR0912, PLR0913, PLR0915
                 if not isinstance(message, _ExecutionFinished):
                     msg = f"worker {worker.identifier + 1} sent invalid result message"
                     raise RunInfrastructureError(msg)
-                worker.active_ordinal = None
-                if (mutex := canonical_manifest[ordinal].mutex) is not None:
-                    active_mutexes.remove(mutex)
-                results_by_ordinal[ordinal] = message.result
+                schedule.complete(worker.identifier, message.result)
 
-            while next_report_ordinal in results_by_ordinal:
-                test_result = results_by_ordinal.pop(next_report_ordinal)
+            for test_result in schedule.drain():
                 reporter.test_finished(test_result)
                 reported_results.append(result_for_retention(reporter, test_result))
-                next_report_ordinal += 1
-                if fail_fast and test_result.is_actionable_failure:
-                    pending.clear()
 
         retained_directories: list[RetainedDirectory] = []
         session_failures: list[TeardownFailure] = []

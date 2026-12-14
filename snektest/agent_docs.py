@@ -23,11 +23,14 @@ Extract a domain comparison when the same stable invariant really recurs;
 make its expected inputs explicit and keep scenario-specific checks in the test.
 Don't compute the oracle with the production logic you're testing.
 
-Await the relevant work or synchronize with a readiness signal instead of
-sleeping. Join or cancel and await owned background work. Start with ordinary
-tests; add cases for named boundaries, Hypothesis for invariants across inputs,
-or schema checks for protocol contracts. None substitutes for checking an
-application-specific effect. These are authoring choices, not runtime rules.
+Assert what must already be true before waiting for what should happen next.
+Only check facts established by the contract or synchronization, and keep the
+final result check. See `snektest --agent-docs async` for a publication example.
+
+Start with ordinary tests; add cases for named boundaries, Hypothesis for
+invariants across inputs, or schema checks for protocol contracts. None
+substitutes for checking an application-specific effect. These are authoring
+choices, not runtime rules.
 
 Print `snektest --example basic` and run the rejected reservation selector to
 see an error, a preserved effect, and a successful follow-up checked together.
@@ -378,6 +381,20 @@ Ordinary tests and cases must finish with `None` after at most one native
 coroutine await. Other returns are `TypeError` (`ERROR`); Snektest does not
 iterate generators. Use `ty check --error all` for `unused-coroutine` on bare
 async helper or fixture calls. Runtime warnings alone don't reliably fail tests.
+
+### Check what must already be true
+
+Assert what must already be true before waiting for what should happen next.
+After a publish call returns, check the assigned revision before waiting for a
+notification routed by that revision. A wrong revision can send the notification
+elsewhere; waiting first hides that failure behind a timeout. Still check the
+delivered result after the wait.
+
+Use the contract or a real progress signal to decide when a fact must hold.
+Bound the wait for that signal; don't sleep to give work time to run.
+Readiness or yielding control is not completion. Save the output of
+`snektest --example async` as `test_async.py` and run the selector
+`test_async.py::test_publish_delivers_to_next_revision` for both checks.
 
 ### Deadlines
 
@@ -779,8 +796,14 @@ quarantines uncaptured stdout/stderr, inherited child output, and descriptor
 writes as `uncaptured_output`. Collect-only emits a versioned `collection`
 document. List supported versions with `--output-schema-versions`.
 
-`--junit-output PATH` emits one synthetic error case per fixture teardown
-failure. Group members, causes, and unsuppressed contexts are bounded summaries
+When `SystemExit` reaches the CLI, console and JSON retain integer codes
+(including 0). No argument, `None`, or other non-integers mean exit 2.
+An interruption is an error document even for exit 0; check `kind` before
+using counts. Use `exception.add_note(text)` for diagnostic context. Reports
+read stored notes, not custom note properties or arbitrary iterators.
+
+`--junit-output PATH` retains captured passing output even with benchmark
+baseline flags. It emits one synthetic error case per fixture teardown failure. Group members, causes, and unsuppressed contexts are bounded summaries
 within their case. XML 1.0-forbidden characters (including NUL and lone
 surrogates) are replaced with U+FFFD in text and attributes. JSON and
 programmatic results keep the original strings.

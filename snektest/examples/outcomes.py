@@ -3,7 +3,13 @@
 An ExceptionGroup from a task group counts as one failure (or XFAIL) if
 every leaf is a Snektest assertion failure. Mixed groups remain errors.
 
-JUnit replaces XML-forbidden characters with U+FFFD in text and attributes.
+Use skip() for an unavailable environment, not SystemExit. SystemExit reaching
+the CLI interrupts the run even with integer code 0; non-integers (including
+None) give exit 2. For unexpected failures, use exception.add_note(text) to
+provide context. Reporters read stored notes rather than custom properties.
+
+JUnit retains captured passing output even during benchmark baseline updates
+and comparisons. It replaces XML-forbidden characters with U+FFFD.
 JSON and programmatic outcomes retain the original strings.
 """
 
