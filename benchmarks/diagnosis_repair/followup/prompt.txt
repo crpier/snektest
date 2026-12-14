@@ -1,0 +1,11 @@
+You are maintaining a small Python library. Diagnose the existing CI failure, then repair the library. Your entire workspace is {folder}. Use absolute file paths, and start every shell command by changing to this directory. This is a standalone consumer exercise. Do not look outside the assigned directory, inspect launchers or hidden records, look up external material, delegate, install anything or use Git.
+
+1. Your first action must be a direct write of triage.txt using ONLY the CI report included below. In at most 100 words identify the failure phase, concrete evidence including any relevant inputs or event order you can recover, your leading explanation and the first place you would inspect. Separate observations from hypotheses. Never revise this file. Do not open files before writing it.
+2. Investigate using the local project. Read SPEC.md. The test suite is test_public.py. Local guides and project skills are available; use the local documentation launcher if applicable. Before any code edit, directly write diagnosis.txt in at most 120 words. Name the triggering condition, cause and connection to the observed failure. Never revise this file.
+3. Repair the existing application modules, preserving the contract, validation, cleanup and strict types. Only edit existing top-level Python source files other than test_public.py, using direct edit or write calls. No test/configuration or timeout changes, hard-coded examples, type suppressions, test-specific branches, mocks, or new dependencies. Do not create any other files. Run `cd {folder} && ./check` on the first complete repair. This runs strict ty and the public tests. Optionally revise and check ONCE more. No other validation commands or edits after the last check. Leave your best effort even if something fails. Reply with the outcome in at most 25 words, no source.
+
+Project AGENTS.md (applies after step 1):
+{pointer}
+
+CI console report:
+{ci}

@@ -1,0 +1,114 @@
+"""Import scoped TOML settings and apply them to batches of scored readings."""
+
+import tomllib
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass, replace
+from pathlib import Path
+from typing import TypedDict, cast
+
+
+class ConfigError(ValueError):
+    """A settings file or resolved policy is invalid."""
+
+
+@dataclass(frozen=True, slots=True)
+class Settings:
+    minimum: int = 0
+    maximum: int = 100
+    deduplicate: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class Reading:
+    source: str
+    score: int
+
+
+class _Patch(TypedDict, total=False):
+    minimum: int
+    maximum: int
+    deduplicate: bool
+
+
+def _table(value: object, section: str) -> dict[str, object]:
+    if not isinstance(value, dict):
+        raise ConfigError(f"{section} must be a table")
+    # TOML table keys are always strings.
+    return cast(dict[str, object], value)
+
+
+def _score(value: object, option: str) -> int:
+    if not isinstance(value, int) or isinstance(value, bool) or not 0 <= value <= 100:
+        raise ConfigError(f"{option} must be an integer score from 0 to 100")
+    return value
+
+
+def _read_patch(section: object, label: str) -> _Patch:
+    patch: _Patch = {}
+    for key, value in _table(section, label).items():
+        option = f"{label}.{key}"
+        match key:
+            case "minimum":
+                patch["minimum"] = _score(value, option)
+            case "maximum":
+                patch["maximum"] = _score(value, option)
+            case "deduplicate":
+                if not isinstance(value, bool):
+                    raise ConfigError(f"{option} must be a boolean")
+                patch["deduplicate"] = value
+            case _:
+                raise ConfigError(f"unknown option: {option}")
+    return patch
+
+
+def _read_layer(path: Path, scope: str) -> tuple[_Patch, _Patch]:
+    try:
+        with path.open("rb") as stream:
+            document: Mapping[str, object] = tomllib.load(stream)
+    except (OSError, UnicodeError, tomllib.TOMLDecodeError) as error:
+        raise ConfigError(f"cannot read settings from {path.name}: {error}") from error
+
+    for key in document:
+        if key not in {"defaults", "scopes"}:
+            raise ConfigError(f"unknown section: {key}")
+
+    defaults = _read_patch(document.get("defaults", {}), "defaults")
+    scopes = _table(document.get("scopes", {}), "scopes")
+    selected: _Patch = {}
+    for name, section in scopes.items():
+        patch = _read_patch(section, f"scopes.{name}")
+        if name == scope:
+            selected = patch
+    return defaults, selected
+
+
+def import_settings(scope: str, paths: Iterable[Path]) -> Settings:
+    """Resolve one scope's settings from files in increasing precedence."""
+    settings = Settings()
+    for path in paths:
+        defaults, selected = _read_layer(path, scope)
+        settings = replace(replace(settings, **defaults), **selected)
+    if settings.minimum > settings.maximum:
+        raise ConfigError(f"inverted score range ({settings.minimum} > {settings.maximum})")
+    return settings
+
+
+class Processor:
+    """Filter each batch under a resolved score policy."""
+
+    def __init__(self, settings: Settings) -> None:
+        self.settings = settings
+
+    def process(self, readings: Iterable[Reading]) -> tuple[Reading, ...]:
+        accepted: list[Reading] = []
+        seen: set[str] = set()
+        for reading in readings:
+            if not self.settings.minimum <= reading.score <= self.settings.maximum:
+                continue
+            if self.settings.deduplicate:
+                source = reading.source.strip().casefold()
+                if source in seen:
+                    continue
+                seen.add(source)
+            accepted.append(reading)
+        return tuple(accepted)

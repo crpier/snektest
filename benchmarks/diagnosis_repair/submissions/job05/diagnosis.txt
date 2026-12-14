@@ -1,0 +1,1 @@
+The first job’s release dequeues and resolves the withdrawn waiter’s ticket, reserving the slot for it. Cancellation then reaches that waiter before it resumes acquisition. The cancellation handler only removes tickets still in the queue, so it leaves the reserved slot occupied without an owner to release it. The next shipment’s ticket is never resolved, and its deadline expires.

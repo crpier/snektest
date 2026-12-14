@@ -1,0 +1,23 @@
+import asyncio
+
+
+class DuplicateTicket(ValueError):
+    pass
+
+
+class TicketDesk:
+    def __init__(self) -> None:
+        self._tickets: list[str] = []
+
+    def submit(self, ticket: str) -> None:
+        self._tickets.append(ticket)
+
+    def queued(self) -> tuple[str, ...]:
+        return tuple(self._tickets)
+
+    async def watch(self, ready: asyncio.Event, stopped: asyncio.Event) -> None:
+        try:
+            ready.set()
+            _ = await asyncio.Event().wait()
+        finally:
+            stopped.set()

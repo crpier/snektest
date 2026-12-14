@@ -1,0 +1,842 @@
+"""Stage and audit six paired repair jobs without launching a model."""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import random
+import re
+import shutil
+import signal
+import stat
+import subprocess
+import sys
+import time
+from dataclasses import dataclass
+from importlib.metadata import distribution, version
+from pathlib import Path
+from tempfile import TemporaryDirectory, mkdtemp
+from typing import TypedDict, cast
+
+COMMANDS = {
+    "snektest": ("snektest", "--no-cache"),
+    "pytest": ("pytest", "-q", "-p", "pytest_asyncio.plugin", "-p", "no:cacheprovider"),
+}
+VERSIONS = {"ty": "1.4.0", "pytest": "9.2.0", "pytest-asyncio": "1.5.0"}
+CONFIG = b"""[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+"""
+STRICT = "strict.ty.toml"
+TEST = "test_public.py"
+NOTES = ("triage.txt", "diagnosis.txt")
+MUTABLE = {"app.py", *NOTES}
+LIMIT = 128 * 1024
+DEADLINE = 15
+
+
+class FileStamp(TypedDict):
+    sha256: str
+    mode: int
+
+
+class Tree(TypedDict):
+    files: dict[str, FileStamp]
+    dirs: list[str]
+
+
+class Job(TypedDict):
+    subject: str
+    arm: str
+    selectors: list[str]
+    tree: Tree
+
+
+class Step(TypedDict):
+    argv: list[str]
+    exit_code: int
+    timed_out: bool
+    truncated: bool
+    seconds: float
+    log: str
+
+
+class NoteStamp(TypedDict):
+    sha256: str
+    mtime_ns: int
+
+
+def digest(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def dump(path: Path, value: object) -> None:
+    path.write_text(
+        json.dumps(value, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
+
+
+def regular(path: Path) -> os.stat_result:
+    info = path.lstat()
+    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+        raise ValueError(f"not a single-link regular file: {path.name}")
+    return info
+
+
+def read_file(path: Path) -> bytes:
+    if regular(path).st_size > LIMIT:
+        raise ValueError(f"file exceeds {LIMIT} bytes: {path.name}")
+    return path.read_bytes()
+
+
+def directory(path: Path) -> None:
+    if not stat.S_ISDIR(path.lstat().st_mode):
+        raise ValueError(f"not an ordinary directory: {path.name}")
+
+
+def inventory(folder: Path) -> Tree:
+    directory(folder)
+    files: dict[str, FileStamp] = {}
+    dirs: list[str] = []
+    for path in sorted(folder.rglob("*")):
+        name = path.relative_to(folder).as_posix()
+        mode = path.lstat().st_mode
+        if stat.S_ISDIR(mode):
+            dirs.append(name)
+        else:
+            files[name] = {
+                "sha256": digest(read_file(path)),
+                "mode": stat.S_IMODE(mode),
+            }
+    return {"files": files, "dirs": dirs}
+
+
+def audit(folder: Path, frozen: Tree) -> None:
+    now = inventory(folder)
+    if now["dirs"] != frozen["dirs"]:
+        raise ValueError("unexpected, missing, or replaced directory")
+    if "app.py" not in now["files"]:
+        raise ValueError("missing app.py")
+    for name in sorted((now["files"].keys() | frozen["files"].keys()) - MUTABLE):
+        if now["files"].get(name) != frozen["files"].get(name):
+            raise ValueError(f"unexpected, missing, or changed frozen file: {name}")
+
+
+def save_notes(work: Path, out: Path) -> dict[str, NoteStamp]:
+    notes: dict[str, NoteStamp] = {}
+    for name in NOTES:
+        path = work / name
+        if not path.exists():
+            continue
+        data = read_file(path)
+        (out / name).write_bytes(data)
+        notes[name] = {"sha256": digest(data), "mtime_ns": path.stat().st_mtime_ns}
+    return notes
+
+
+@dataclass(frozen=True)
+class Runtime:
+    checkout: Path
+    private: Path
+    ty: str
+    pytest_overlay: Path
+
+    @classmethod
+    def load(cls, checkout: Path, private: Path) -> Runtime:
+        ty = shutil.which("ty")
+        if ty is None or any(version(name) != pin for name, pin in VERSIONS.items()):
+            raise ValueError(f"expected pinned packages: {VERSIONS}")
+        if sys.flags.optimize:
+            raise ValueError("use unoptimized Python")
+        # uv exposes the extra runner packages at runtime via a .pth file.
+        # ty needs that import root explicitly; use the pinned installation's metadata.
+        overlay = Path(str(distribution("pytest-asyncio").locate_file(""))).resolve()
+        if not (overlay / "pytest_asyncio" / "__init__.py").is_file():
+            raise ValueError("could not locate the pinned pytest-asyncio package")
+        return cls(checkout, private, ty, overlay)
+
+    def normalize(self, text: str, scratch: Path) -> str:
+        replacements = {
+            str(scratch / "work"): ".",
+            str(scratch): "<scratch>",
+            str(self.checkout): "<checkout>",
+            str(self.pytest_overlay): "<pytest-overlay>",
+            str(self.private.parent): "<run>",
+            str(Path.home()): "<home>",
+            sys.base_prefix: "<base-python>",
+            sys.prefix: "<python-env>",
+        }
+        if (cache := os.environ.get("UV_CACHE_DIR")) is not None:
+            replacements[str(Path(cache).resolve())] = "<uv-cache>"
+        for path in sorted(replacements, key=len, reverse=True):
+            if path != os.path.sep:
+                text = text.replace(path, replacements[path])
+        return text
+
+    def run(
+        self, out: Path, label: str, argv: list[str], inputs: dict[str, bytes]
+    ) -> Step:
+        with TemporaryDirectory(prefix="process-", dir=self.private) as tmp:
+            scratch = Path(tmp)
+            work = scratch / "work"
+            work.mkdir()
+            for name, data in inputs.items():
+                (work / name).write_bytes(data)
+            for name in ("cache", "tmp", "home"):
+                (scratch / name).mkdir()
+            env = {
+                k: v
+                for k, v in os.environ.items()
+                if not k.startswith(("PYTHON", "PYTEST"))
+            }
+            env.update(
+                PYTHONPATH=str(self.checkout),
+                PYTHONNOUSERSITE="1",
+                PYTHONHASHSEED="0",
+                PYTHONUTF8="1",
+                PYTHONDONTWRITEBYTECODE="1",
+                PYTEST_DISABLE_PLUGIN_AUTOLOAD="1",
+                XDG_CACHE_HOME=str(scratch / "cache"),
+                TMPDIR=str(scratch / "tmp"),
+                TEMP=str(scratch / "tmp"),
+                TMP=str(scratch / "tmp"),
+                HOME=str(scratch / "home"),
+                NO_COLOR="1",
+                TERM="dumb",
+                RAYON_NUM_THREADS="2",
+            )
+            start = time.monotonic()
+            timed_out = False
+            with (scratch / "output").open("w+b") as stream:
+                with subprocess.Popen(
+                    argv,
+                    cwd=work,
+                    env=env,
+                    stdin=subprocess.DEVNULL,
+                    stdout=stream,
+                    stderr=subprocess.STDOUT,
+                    start_new_session=(os.name == "posix"),
+                ) as proc:
+                    try:
+                        code = proc.wait(timeout=DEADLINE)
+                    except subprocess.TimeoutExpired:
+                        timed_out = True
+                        if os.name == "posix":
+                            try:
+                                os.killpg(proc.pid, signal.SIGKILL)
+                            except ProcessLookupError:
+                                pass
+                        else:
+                            proc.kill()
+                        code = proc.wait()
+                _ = stream.seek(0)
+                data = stream.read(LIMIT + 1)
+            truncated = len(data) > LIMIT
+            log = out / f"{label}.log"
+            text = self.normalize(
+                data[:LIMIT].decode("utf-8", errors="replace"), scratch
+            )
+            log.write_text(
+                text + ("\n[output truncated]\n" if truncated else ""), encoding="utf-8"
+            )
+            return {
+                "argv": [self.normalize(arg, scratch) for arg in argv],
+                "exit_code": code,
+                "timed_out": timed_out,
+                "truncated": truncated,
+                "seconds": round(time.monotonic() - start, 3),
+                "log": log.name,
+            }
+
+    def public(
+        self, out: Path, arm: str, inputs: dict[str, bytes], *, collect: bool = False
+    ) -> Step:
+        args = ["--collect-only"] if collect else []
+        return self.run(
+            out,
+            "collect" if collect else "public",
+            [
+                sys.executable,
+                "-B",
+                "-m",
+                *COMMANDS[arm],
+                *args,
+                TEST,
+            ],
+            inputs,
+        )
+
+    def types(self, out: Path, inputs: dict[str, bytes]) -> Step:
+        return self.run(
+            out,
+            "types",
+            [
+                self.ty,
+                "check",
+                "--config-file",
+                STRICT,
+                "--python",
+                sys.executable,
+                "--extra-search-path",
+                str(self.checkout),
+                "--extra-search-path",
+                str(self.pytest_overlay),
+                "--output-format",
+                "concise",
+                "app.py",
+                TEST,
+            ],
+            inputs,
+        )
+
+
+def exited(step: Step, expected: int) -> bool:
+    return (
+        not (step["timed_out"] or step["truncated"]) and step["exit_code"] == expected
+    )
+
+
+def log_text(out: Path, step: Step) -> str:
+    return (out / step["log"]).read_text(encoding="utf-8")
+
+
+def passed(out: Path, step: Step, count: int) -> bool:
+    # Match the final default console summary, not assertion text or a progress line.
+    lines = log_text(out, step).rstrip().splitlines()
+    return (
+        exited(step, 0)
+        and bool(lines)
+        and bool(
+            re.fullmatch(
+                rf"[=─ ]*{count} passed(?:, \d+ warnings?)? in [0-9.]+s[=─ ]*",
+                lines[-1],
+            )
+        )
+        and count > 0
+    )
+
+
+def check_main(folder: Path) -> int:
+    private = folder.parents[1] / "private"
+    jobs = cast(dict[str, Job], json.loads((private / "jobs.json").read_bytes()))
+    job = jobs[folder.name]
+    checkout = Path((private / "checkout").read_text(encoding="utf-8").rstrip("\n"))
+    runtime = Runtime.load(checkout, private)
+    for index in (1, 2):
+        out = private / "checks" / folder.name / str(index)
+        try:
+            out.mkdir()
+        except FileExistsError:
+            continue
+        break
+    else:
+        print("Check budget exhausted (two attempts).", file=sys.stderr)
+        return 2
+    evidence: dict[str, object] = {
+        "started_ns": time.time_ns(),
+        "checked": False,
+        "ok": False,
+    }
+    try:
+        audit(folder, job["tree"])
+        inputs = {
+            name: read_file(folder / name)
+            for name in ("app.py", TEST, "pyproject.toml", STRICT)
+        }
+        (out / "app.py.txt").write_bytes(inputs["app.py"])
+        evidence.update(
+            app_sha256=digest(inputs["app.py"]), notes=save_notes(folder, out)
+        )
+        types = runtime.types(out, inputs)
+        public = runtime.public(out, job["arm"], inputs)
+        ok = exited(types, 0) and passed(out, public, len(job["selectors"]))
+        evidence.update(types=types, public=public, ok=ok, checked=True)
+        for step in (types, public):
+            print(
+                f"=== {step['log']} (exit={step['exit_code']}, timeout={step['timed_out']}) ==="
+            )
+            print(log_text(out, step), end="\n")
+        return 0 if ok else 1
+    except (OSError, ValueError) as exc:
+        evidence["error"] = str(exc)
+        print(f"Check rejected: {exc}", file=sys.stderr)
+        return 2
+    finally:
+        evidence["finished_ns"] = time.time_ns()
+        dump(out / "check.json", evidence)
+
+
+# === OPERATOR ONLY ===
+# Stage copies the check-only prefix above; no rubric, asset paths, or grade code there.
+
+SUBJECTS = ("ledger", "dispatch", "overlay")
+ASSETS = (
+    "SPEC.md",
+    "app.py.txt",
+    "test_snektest.py.txt",
+    "test_pytest.py.txt",
+    "fixed.py.txt",
+    "shallow.py.txt",
+    "hidden.py.txt",
+    "KEY.md",
+)
+STRICT_SOURCE = Path("benchmarks/comparison/score-strict.ty.toml")
+CHECK = b"""#!/bin/sh
+set -eu
+if [ "$#" -ne 0 ]; then
+    echo 'Usage: ./check' >&2
+    exit 2
+fi
+job=$(cd -P "$(dirname "$0")" && pwd -P)
+private=$(cd "$job/../../private" && pwd -P)
+IFS= read -r checkout < "$private/checkout"
+IFS= read -r UV_CACHE_DIR < "$private/uv-cache"
+export UV_CACHE_DIR
+XDG_CACHE_HOME=$(mktemp -d "$private/launch.XXXXXXXX")
+export XDG_CACHE_HOME
+trap 'rmdir "$XDG_CACHE_HOME" 2>/dev/null || true' EXIT
+export PYTHONDONTWRITEBYTECODE=1
+unset VIRTUAL_ENV UV_RUN_RECURSION_DEPTH PYTHONOPTIMIZE PYTHONPATH PYTHONHOME
+cd "$checkout"
+uv run --offline --no-sync --locked --with pytest==9.2.0 --with pytest-asyncio==1.5.0 \\
+    python -B "$private/check_driver.py" "$job"
+"""
+
+
+def load_assets(script: Path) -> dict[str, dict[str, bytes]]:
+    assets = script.parent / "assets"
+    directory(assets)
+    subjects = {}
+    for subject in SUBJECTS:
+        directory(assets / subject)
+        subjects[subject] = {
+            name: read_file(assets / subject / name) for name in ASSETS
+        }
+    return subjects
+
+
+def hashes(assets: dict[str, dict[str, bytes]]) -> dict[str, dict[str, str]]:
+    return {
+        subject: {name: digest(data) for name, data in files.items()}
+        for subject, files in assets.items()
+    }
+
+
+def inputs(
+    files: dict[str, bytes], app: bytes, arm: str, strict: bytes
+) -> dict[str, bytes]:
+    return {
+        "app.py": app,
+        TEST: files[f"test_{arm}.py.txt"],
+        "pyproject.toml": CONFIG,
+        STRICT: strict,
+    }
+
+
+def collected(out: Path, step: Step) -> list[str]:
+    selectors = [
+        str(match[1])
+        for match in re.finditer(
+            r"^test_public\.py::([^\r\n]+)$",
+            log_text(out, step),
+            re.MULTILINE,
+        )
+    ]
+    return (
+        selectors if exited(step, 0) and len(selectors) == len(set(selectors)) else []
+    )
+
+
+def broken_case(
+    out: Path, step: Step, arm: str, subject: str, selectors: list[str]
+) -> str | None:
+    if not exited(step, 1):
+        return None
+    text = log_text(out, step)
+    if arm == "snektest":
+        seen = [
+            (str(match[1]), str(match[2]))
+            for match in re.finditer(
+                r"^test_public\.py::(.+?) \.\.\. (FAIL|ERROR) \(",
+                text,
+                re.MULTILINE,
+            )
+        ]
+        wanted = "FAIL" if subject == "ledger" else "ERROR"
+    else:
+        seen = [
+            (str(match[2]).split(" - ", 1)[0], str(match[1]))
+            for match in re.finditer(
+                r"^(FAILED|ERROR) test_public\.py::(.+)$",
+                text,
+                re.MULTILINE,
+            )
+        ]
+        wanted = "ERROR" if subject == "overlay" else "FAILED"
+    if len(seen) != 1:
+        return None
+    name, status = seen[0]
+    marker = {
+        "ledger": "\nE " if arm == "snektest" else "AssertionError",
+        "dispatch": "TimeoutError",
+        "overlay": "Fixture setup:" if arm == "snektest" else "ERROR at setup of",
+    }[subject]
+    return name if status == wanted and name in selectors and marker in text else None
+
+
+def hidden_run(
+    runtime: Runtime, out: Path, files: dict[str, bytes], app: bytes
+) -> Step:
+    return runtime.run(
+        out,
+        "hidden",
+        [sys.executable, "-B", "hidden.py"],
+        {"app.py": app, "hidden.py": files["hidden.py.txt"]},
+    )
+
+
+def verified(out: Path, step: Step) -> bool:
+    return exited(step, 0) and "VERIFIED" in log_text(out, step).splitlines()
+
+
+def preflight(
+    root: Path, runtime: Runtime, assets: dict[str, dict[str, bytes]], strict: bytes
+) -> int:
+    all_ok = True
+    summary: dict[str, object] = {}
+    for subject, files in assets.items():
+        baseline: dict[str, list[str]] = {}
+        for variant in ("app", "fixed", "shallow"):
+            app = files[f"{variant}.py.txt"]
+            out = root / subject / variant
+            out.mkdir(parents=True)
+            arms: dict[str, object] = {}
+            selected: dict[str, list[str]] = {}
+            failures: list[str | None] = []
+            ok = True
+            for arm in COMMANDS:
+                dest = out / arm
+                dest.mkdir()
+                source = inputs(files, app, arm, strict)
+                collect = runtime.public(dest, arm, source, collect=True)
+                public = runtime.public(dest, arm, source)
+                types = runtime.types(dest, source)
+                selectors = selected[arm] = collected(dest, collect)
+                failure = (
+                    broken_case(dest, public, arm, subject, selectors)
+                    if variant == "app"
+                    else None
+                )
+                failures.append(failure)
+                ok &= bool(selectors) and exited(types, 0)
+                if variant != "app":
+                    ok &= passed(dest, public, len(selectors))
+                arms[arm] = {
+                    "collect": collect,
+                    "public": public,
+                    "types": types,
+                    "selectors": selectors,
+                    "broken_case": failure,
+                }
+            if variant == "app":
+                baseline = selected
+                ok &= failures[0] is not None and failures[0] == failures[1]
+            ok &= selected == baseline and set(selected["snektest"]) == set(
+                selected["pytest"]
+            )
+            hidden = hidden_run(runtime, out, files, app)
+            if variant == "fixed":
+                ok &= verified(out, hidden)
+            else:
+                text = log_text(out, hidden).rstrip().splitlines()
+                ok &= exited(hidden, 1) and "VERIFIED" not in text
+                if variant == "shallow":
+                    ok &= bool(text) and bool(
+                        re.match(r"^AssertionError(?::|$)", text[-1])
+                    )
+            report = {"ok": ok, "arms": arms, "hidden": hidden}
+            dump(out / "preflight.json", report)
+            summary[f"{subject}/{variant}"] = ok
+            all_ok &= ok
+            print(f"{subject}/{variant}: {'OK' if ok else 'FAIL'}")
+    dump(
+        root / "preflight.json",
+        {
+            "ok": all_ok,
+            "variants": summary,
+            "assets": hashes(assets),
+            "strict_sha256": digest(strict),
+        },
+    )
+    return 0 if all_ok else 1
+
+
+def stage(
+    root: Path,
+    runtime: Runtime,
+    assets: dict[str, dict[str, bytes]],
+    strict: bytes,
+    script: Path,
+    seed: int,
+) -> int:
+    # Loaded only from the verified checkout, not from either workspace arm.
+    sys.path.insert(0, str(runtime.checkout))
+    from benchmarks.comparison.stage_guidance import guidance_files, write_guidance
+
+    guidance = guidance_files("product", classic=False)
+    private = runtime.private
+    for name in ("checks", "baseline"):
+        (private / name).mkdir()
+    (root / "work").mkdir()
+    (private / "checkout").write_text(f"{runtime.checkout}\n", encoding="utf-8")
+    cache = Path(os.environ["UV_CACHE_DIR"]).resolve()
+    (private / "uv-cache").write_text(f"{cache}\n", encoding="utf-8")
+    check_source = script.read_text(encoding="utf-8").split(
+        "\n# === OPERATOR ONLY ===\n", 1
+    )[0]
+    (private / "check_driver.py").write_text(
+        check_source
+        + '\n\nif __name__ == "__main__":\n    sys.exit(check_main(Path(sys.argv[1])))\n',
+        encoding="utf-8",
+    )
+    rng = random.Random(seed)
+    subjects = list(SUBJECTS)
+    rng.shuffle(subjects)
+    jobs: dict[str, Job] = {}
+    for subject in subjects:
+        files = assets[subject]
+        arms = list(COMMANDS)
+        rng.shuffle(arms)
+        counterpart: tuple[set[str], str] | None = None
+        for arm in arms:
+            name = f"job{len(jobs) + 1:02d}"
+            folder = root / "work" / name
+            folder.mkdir(mode=0o700)
+            out = private / "baseline" / name
+            out.mkdir()
+            source = inputs(files, files["app.py.txt"], arm, strict)
+            collect = runtime.public(out, arm, source, collect=True)
+            public = runtime.public(out, arm, source)
+            selectors = collected(out, collect)
+            failure = broken_case(out, public, arm, subject, selectors)
+            dump(
+                out / "baseline.json",
+                {
+                    "collect": collect,
+                    "public": public,
+                    "selectors": selectors,
+                    "broken_case": failure,
+                },
+            )
+            if failure is None or (
+                counterpart is not None and counterpart != (set(selectors), failure)
+            ):
+                raise ValueError(
+                    f"{name} does not match the paired broken control; see private/baseline"
+                )
+            counterpart = set(selectors), failure
+            for filename, data in source.items():
+                (folder / filename).write_bytes(data)
+            (folder / "SPEC.md").write_bytes(files["SPEC.md"])
+            (folder / "CI.txt").write_bytes((out / public["log"]).read_bytes())
+            write_guidance(folder, guidance[arm])
+            launcher = folder / "check"
+            launcher.write_bytes(CHECK)
+            launcher.chmod(0o700)
+            (private / "checks" / name).mkdir()
+            jobs[name] = {
+                "subject": subject,
+                "arm": arm,
+                "selectors": selectors,
+                "tree": inventory(folder),
+            }
+    dump(private / "jobs.json", jobs)
+    dump(
+        private / "staged.json",
+        {
+            "seed": seed,
+            "assets": hashes(assets),
+            "strict_sha256": digest(strict),
+            "versions": VERSIONS,
+            "control_hashes": control_hashes(private),
+        },
+    )
+    print(f"Staged {len(jobs)} jobs in {root / 'work'}")
+    return 0
+
+
+def control_hashes(private: Path) -> dict[str, str]:
+    return {
+        name: digest(read_file(private / name))
+        for name in ("jobs.json", "check_driver.py", "checkout", "uv-cache")
+    }
+
+
+def check_history(path: Path, sha: str, out: Path) -> list[dict[str, object]]:
+    directory(path)
+    numbers = sorted(p.name for p in path.iterdir())
+    if numbers not in (["1"], ["1", "2"]):
+        raise ValueError("no checks or invalid check history")
+    evidence: list[dict[str, object]] = []
+    for number in numbers:
+        attempt = path / number
+        directory(attempt)
+        record = cast(dict[str, object], json.loads(read_file(attempt / "check.json")))
+        evidence.append(record)
+        if record.get("checked") is True:
+            if digest(read_file(attempt / "app.py.txt")) != record.get("app_sha256"):
+                raise ValueError("check snapshot digest mismatch")
+        copy = out / f"check-{number}"
+        copy.mkdir()
+        for artifact in sorted(attempt.iterdir()):
+            _ = regular(artifact)
+            _ = shutil.copyfile(artifact, copy / artifact.name)
+    last = evidence[-1]
+    if last.get("checked") is not True or last.get("app_sha256") != sha:
+        raise ValueError("final app.py was not used for the last completed check")
+    for key in ("types", "public"):
+        step = cast(Step, last[key])
+        if step["timed_out"] or step["truncated"]:
+            raise ValueError("last check timed out or exceeded output budget")
+    return evidence
+
+
+def grade_job(
+    runtime: Runtime,
+    folder: Path,
+    out: Path,
+    job: Job,
+    files: dict[str, bytes],
+    strict: bytes,
+) -> dict[str, object]:
+    audit(folder, job["tree"])
+    app = read_file(folder / "app.py")
+    sha = digest(app)
+    (out / "app.py.txt").write_bytes(app)
+    notes = save_notes(folder, out)
+    checks = check_history(runtime.private / "checks" / folder.name, sha, out)
+    arms: dict[str, object] = {}
+    ok = True
+    for arm in COMMANDS:
+        dest = out / arm
+        dest.mkdir()
+        source = inputs(files, app, arm, strict)
+        collect = runtime.public(dest, arm, source, collect=True)
+        public = runtime.public(dest, arm, source)
+        types = runtime.types(dest, source)
+        selectors = collected(dest, collect)
+        arm_ok = (
+            set(selectors) == set(job["selectors"])
+            and passed(dest, public, len(selectors))
+            and exited(types, 0)
+        )
+        ok &= arm_ok
+        arms[arm] = {
+            "ok": arm_ok,
+            "selectors": selectors,
+            "collect": collect,
+            "public": public,
+            "types": types,
+        }
+    hidden: list[dict[str, object]] = []
+    for n in (1, 2):
+        dest = out / f"hidden-{n}"
+        dest.mkdir()
+        step = hidden_run(runtime, dest, files, app)
+        success = verified(dest, step)
+        ok &= success
+        hidden.append({"ok": success, "step": step})
+    return {
+        "ok": ok,
+        "app_sha256": sha,
+        "notes": notes,
+        "checks": checks,
+        "arms": arms,
+        "hidden": hidden,
+    }
+
+
+def grade(
+    root: Path, runtime: Runtime, assets: dict[str, dict[str, bytes]], strict: bytes
+) -> int:
+    private = runtime.private
+    staged = json.loads(read_file(private / "staged.json"))
+    if staged["assets"] != hashes(assets) or staged["strict_sha256"] != digest(strict):
+        raise ValueError("asset or strict-config hashes changed since staging")
+    if staged["control_hashes"] != control_hashes(private):
+        raise ValueError("private check inputs changed since staging")
+    jobs = cast(dict[str, Job], json.loads(read_file(private / "jobs.json")))
+    directory(root / "work")
+    if set(jobs) != {f"job{n:02d}" for n in range(1, 7)} or {
+        p.name for p in (root / "work").iterdir()
+    } != set(jobs):
+        raise ValueError("expected exactly the six staged job directories")
+    directory(private / "checks")
+    out = Path(mkdtemp(prefix="grade-", dir=private))
+    summary: dict[str, bool] = {}
+    for name, job in sorted(jobs.items()):
+        dest = out / name
+        dest.mkdir()
+        try:
+            report = grade_job(
+                runtime, root / "work" / name, dest, job, assets[job["subject"]], strict
+            )
+        except (OSError, ValueError, KeyError) as exc:
+            report = {"ok": False, "rejected": str(exc)}
+        summary[name] = report["ok"] is True
+        dump(
+            dest / "grade.json",
+            {**report, "subject": job["subject"], "assigned_arm": job["arm"]},
+        )
+        print(f"{name}: {'OK' if summary[name] else 'FAIL'}")
+    dump(out / "grade.json", {"ok": all(summary.values()), "jobs": summary})
+    print(f"Evidence: {out}")
+    return 0 if all(summary.values()) else 1
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    for name in ("preflight", "stage", "grade"):
+        sub = commands.add_parser(name)
+        sub.add_argument(
+            "run", type=Path, help="external directory (new for stage and preflight)"
+        )
+        if name == "stage":
+            sub.add_argument("--seed", type=int, required=True)
+    args = parser.parse_args()
+    try:
+        checkout = Path.cwd().resolve()
+        script = Path(__file__).resolve()
+        root = args.run.absolute()
+        if root.resolve().is_relative_to(checkout):
+            raise ValueError("run directory must be outside the checkout")
+        if not os.environ.get("UV_CACHE_DIR", "") or not os.environ.get(
+            "XDG_CACHE_HOME", ""
+        ):
+            raise ValueError(
+                "set UV_CACHE_DIR first, then a private XDG_CACHE_HOME before invoking uv"
+            )
+        strict = read_file(checkout / STRICT_SOURCE)
+        assets = load_assets(script)
+        if args.command == "grade":
+            directory(root)
+            directory(root / "private")
+        else:
+            root.mkdir(mode=0o700)
+            (root / "private").mkdir(mode=0o700)
+        runtime = Runtime.load(checkout, root / "private")
+        if args.command == "preflight":
+            return preflight(root, runtime, assets, strict)
+        if args.command == "stage":
+            return stage(root, runtime, assets, strict, script, args.seed)
+        return grade(root, runtime, assets, strict)
+    except (OSError, ValueError) as exc:
+        print(f"Operator error: {exc}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

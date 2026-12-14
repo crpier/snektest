@@ -1,0 +1,50 @@
+"""Import partner stock manifests and serve the published inventory."""
+
+import sqlite3
+from collections.abc import Generator
+from contextlib import closing, contextmanager
+from pathlib import Path
+from typing import Literal
+
+from partner_file import DeliveryError as DeliveryError
+from partner_file import read_delivery
+from stock_store import Snapshot, StockJournal
+
+type ImportResult = Literal["applied", "duplicate", "stale"]
+
+
+class Inventory:
+    def __init__(self, database: Path) -> None:
+        self._database = database
+        with self._journal(write=True) as journal:
+            journal.initialize()
+
+    @contextmanager
+    def _journal(self, *, write: bool = False) -> Generator[StockJournal]:
+        with closing(sqlite3.connect(self._database, autocommit=True)) as db:
+            db.execute("PRAGMA foreign_keys = ON")
+            db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
+            try:
+                yield StockJournal(db)
+                db.execute("COMMIT")
+            except BaseException:
+                if db.in_transaction:
+                    db.execute("ROLLBACK")
+                raise
+
+    def ingest(self, path: Path, checksum: str) -> ImportResult:
+        delivery = read_delivery(path, checksum)
+        with self._journal(write=True) as journal:
+            current = journal.revision(delivery.depot)
+            advance = current is None or delivery.revision > current
+            if not journal.record(delivery):
+                return "duplicate"
+            if not advance:
+                return "stale"
+
+            journal.publish(delivery)
+            return "applied"
+
+    def snapshot(self, depot: str) -> Snapshot | None:
+        with self._journal() as journal:
+            return journal.snapshot(depot)

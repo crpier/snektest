@@ -1,0 +1,2 @@
+Observations: Startup fails during async fixture setup, before the test gets an outbox. The overnight batch reaches `prepared_outbox` then `connected_outbox`; `open_outbox` calls `relay.restore(records, watermarks.committed)`. Restore reports stopping at 0 with 3 expected, and `open_outbox` wraps `ReplayIncomplete` in `StartupError`. Four other tests pass.
+Hypothesis: Committed journal entries are missing from the replay input or skipped by restore. First inspect `relay.restore` and the records and watermark supplied by `open_outbox`.

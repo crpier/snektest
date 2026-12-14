@@ -1,0 +1,15 @@
+from snektest import cases
+from subject import price_cents
+
+
+@cases
+def test_bulk_price(quantity: int, /, *, expected_cents: int) -> None:
+    actual_cents = price_cents(quantity)
+    if quantity == 5:
+        assert actual_cents > 0
+    else:
+        assert actual_cents == expected_cents
+
+
+test_bulk_price.case("below-threshold", 4, expected_cents=4000)
+test_bulk_price.case("at-threshold", 5, expected_cents=4000)

@@ -1,0 +1,2 @@
+Observations: The test errors during fixture setup, before checking reopened stock. `reopened_inventory` calls `received_backfill`, which passes `*late` to `Inventory(database).ingest`. `journal.record` raises `DeliveryError: conflicting manifest for tideway revision 17`. Four other tests pass.
+Hypothesis: The journal mistakes a legitimate late delivery for a conflicting replay. I’d first inspect the conflict predicate in `stock_store.py:77` and how it relates to the ingest inputs and existing receipts.

@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+set -eu
+D=$(cd "$(dirname "$0")" && pwd)
+cd "$D/src"
+export UV_CACHE_DIR="$D/uv-cache"
+export XDG_CACHE_HOME="$D/xdg-cache"
+export NO_COLOR=1 TERM=dumb COLUMNS=100 PYTHON_COLORS=0
+export PYTHONDONTWRITEBYTECODE=1
+unset FORCE_COLOR VIRTUAL_ENV PYTHONPATH PYTHONOPTIMIZE PYTHONHOME
+phase=${1:?usage: bash frozen.sh before|after}
+lab=benchmarks/diagnosis_repair
+for case in overlay ledger dispatch imports startup; do
+  case $case in
+    imports|startup) asset="$lab/followup/assets/$case"; test_source=test_public ;;
+    *) asset="$lab/assets/$case"; test_source=test_snektest ;;
+  esac
+  target="$D/src/fixture-probes/$case"
+  mkdir -p "$target"
+  if [[ $phase == before ]]; then
+    for src in "$asset"/*.py.txt; do
+      mod=$(basename "$src" .py.txt)
+      case $mod in
+        "$test_source") cp "$src" "$target/test_public.py" ;;
+        app|partner_file|stock_store|journal|manifest|relay) cp "$src" "$target/$mod.py" ;;
+      esac
+    done
+  fi
+  here="fixture-probes/$case"
+  modes=(default)
+  if [[ $phase == after ]]; then modes+=(context); fi
+  if [[ $case == overlay ]]; then modes+=(pytest); fi
+  for mode in "${modes[@]}"; do
+    prefix="$D/evidence/$phase-$case-$mode"
+    args=(snektest --no-cache)
+    file="$here/test_public.py"
+    if [[ $mode == context ]]; then args+=(--fixture-context); fi
+    if [[ $mode == pytest ]]; then
+      file="$here/test_pytest_probe.py"
+      cp "$asset/test_pytest.py.txt" "$file"
+      args=(--with pytest==9.2.0 --with pytest-asyncio==1.5.0 python -m pytest -p no:cacheprovider -q)
+    fi
+    printf '%q ' "PYTHONPATH=$D/src/$here" uv run --locked "${args[@]}" "$file" > "$prefix.command"
+    printf '\n' >> "$prefix.command"
+    code=0
+    PYTHONPATH="$D/src/$here" uv run --locked "${args[@]}" "$file" > "$prefix.stdout" 2> "$prefix.stderr" || code=$?
+    printf '%s\n' "$code" > "$prefix.exit"
+    [[ $code == 1 ]] || { printf '%s failed with %s\n' "$prefix" "$code" >&2; exit 1; }
+  done
+done

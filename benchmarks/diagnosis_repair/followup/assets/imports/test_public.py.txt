@@ -1,0 +1,110 @@
+from collections.abc import Generator
+from hashlib import sha256
+from pathlib import Path
+
+from snektest import assert_raises, fixture, temporary_directory, test
+
+from app import DeliveryError, Inventory
+
+
+def _drop(inbox: Path, name: str, csv: bytes) -> tuple[Path, str]:
+    path = inbox / name
+    path.write_bytes(csv)
+    return path, sha256(csv).hexdigest()
+
+
+@fixture
+def received_backfill() -> Generator[Path]:
+    root = temporary_directory()
+    inbox = root / "incoming"
+    inbox.mkdir()
+    database = root / "stock.sqlite3"
+    latest = _drop(inbox, "stock-tideway-19.csv", b"sku,units\nFOAM-6,32\nTAPE-48,9\n")
+    late = _drop(inbox, "stock-tideway-17.csv", b"sku,units\nFOAM-6,28\n")
+    Inventory(database).ingest(*latest)
+    Inventory(database).ingest(*late)
+    yield database
+
+
+@fixture
+def reopened_inventory() -> Generator[Inventory]:
+    database = received_backfill()
+    yield Inventory(database)
+
+
+@test(mark="medium")
+def test_backfill_preserves_published_stock_after_reopen() -> None:
+    inventory = reopened_inventory()
+    snapshot = inventory.snapshot("tideway")
+    assert snapshot is not None
+    assert snapshot.revision == 19
+    assert snapshot.stock == {"FOAM-6": 32, "TAPE-48": 9}
+
+
+@test(mark="medium")
+def test_newer_manifest_replaces_stock() -> None:
+    root = temporary_directory()
+    inventory = Inventory(root / "stock.sqlite3")
+    original = _drop(root, "stock-dunbank-9.csv", b"sku,units\nFLAT-4,9\nTAPE-48,6\n")
+    next_file = _drop(root, "stock-dunbank-12.csv", b"sku,units\nFLAT-4,2\n")
+    inventory.ingest(*original)
+    result = inventory.ingest(*next_file)
+    assert result == "applied"
+    snapshot = inventory.snapshot("dunbank")
+    assert snapshot is not None
+    assert snapshot.revision == 12
+    assert snapshot.stock == {"FLAT-4": 2}
+
+
+@test(mark="medium")
+def test_active_revision_can_be_retried_after_reopen() -> None:
+    root = temporary_directory()
+    database = root / "stock.sqlite3"
+    file = _drop(root, "stock-ridgemill-4.csv", b"sku,units\nFOAM-6,18\n")
+    first = Inventory(database).ingest(*file)
+    retry = Inventory(database).ingest(*file)
+    assert first == "applied"
+    assert retry == "duplicate"
+
+
+@test(mark="medium")
+def test_different_file_cannot_reuse_active_revision() -> None:
+    root = temporary_directory()
+    inventory = Inventory(root / "stock.sqlite3")
+    original = _drop(root, "stock-harbour-8.csv", b"sku,units\nTAPE-48,4\n")
+    inventory.ingest(*original)
+    conflict = _drop(root, "stock-harbour-8.csv", b"sku,units\nTAPE-48,40\n")
+    with assert_raises(DeliveryError):
+        inventory.ingest(*conflict)
+
+    snapshot = inventory.snapshot("harbour")
+    assert snapshot is not None
+    assert snapshot.revision == 8
+    assert snapshot.stock == {"TAPE-48": 4}
+
+
+@test(mark="medium")
+def test_damaged_file_does_not_consume_revision() -> None:
+    root = temporary_directory()
+    database = root / "stock.sqlite3"
+    inventory = Inventory(database)
+    old = _drop(root, "stock-oxfleet-14.csv", b"sku,units\nFLAT-4,21\n")
+    inventory.ingest(*old)
+    payload = b"sku,units\nFLAT-4,15\n"
+    path, checksum = _drop(root, "stock-oxfleet-15.csv", payload)
+    path.write_bytes(b"sku,units\nFLAT-4,51\n")
+    with assert_raises(DeliveryError):
+        inventory.ingest(path, checksum)
+
+    reopened = Inventory(database)
+    snapshot = reopened.snapshot("oxfleet")
+    assert snapshot is not None
+    assert snapshot.revision == 14
+    assert snapshot.stock == {"FLAT-4": 21}
+    path.write_bytes(payload)
+    result = reopened.ingest(path, checksum)
+    assert result == "applied"
+    after_retry = reopened.snapshot("oxfleet")
+    assert after_retry is not None
+    assert after_retry.revision == 15
+    assert after_retry.stock == {"FLAT-4": 15}

@@ -1,0 +1,2 @@
+Observations: The startup replay test errors during fixture setup: prepared_outbox passes the overnight batch into connected_outbox, which enters open_outbox. Before the fixture yields, relay.restore reports replay stopped at 0 with committed watermark 3. open_outbox wraps ReplayIncomplete in StartupError; four other tests pass.
+Hypothesis: Recovery is failing to read or accept the first committed record. Inspect relay.restore first, then trace how open_outbox supplies its journal records and watermark.

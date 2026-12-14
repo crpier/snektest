@@ -1,0 +1,276 @@
+"""Collect sanitized metrics from explicitly mapped, finished repair pilot sessions."""
+
+import argparse
+import json
+import re
+import sys
+from collections import Counter
+from datetime import datetime
+from pathlib import Path, PurePath
+from typing import Any
+
+# An absolute script path puts the metrics directory, not the checkout, on sys.path.
+sys.path.insert(0, str(Path.cwd()))
+from benchmarks.comparison.usage import (
+    FIELDS,
+    collect,
+    duplicate,
+    session_paths,
+    timestamp,
+)
+
+JOB_ID = re.compile(r"job[0-9]{2}")
+PROMPT_START = "You are maintaining a small Python library."
+PATH_TOKEN = re.compile(r"""(?:^|[\s`"'(<\[=])(/[^\s`"'<>()[\],;]+)""")
+GUIDANCE = frozenset(
+    {"AGENTS.md", "GUIDE.md", "GUIDANCE.md", ".agents/skills/snektest/SKILL.md"}
+)
+READS = {
+    "app.py": "read_app",
+    "test_public.py": "read_test_public",
+    "SPEC.md": "read_spec",
+}
+WRITES = {
+    "triage.txt": "write_triage",
+    "diagnosis.txt": "write_diagnosis",
+    "app.py": "edit_app",
+}
+COUNTED = (*READS.values(), "read_guidance", "unclassified")
+TOTALS = (
+    "matched_sessions",
+    "assistant_calls",
+    "tool_calls",
+    "provider_errors",
+    "aborted_calls",
+    "duplicate_assistant_entries",
+    "elapsed_seconds",
+)
+USAGE_FLAGS = (
+    "unreadable_record",
+    "invalid_message",
+    "missing_assistant_content",
+    "no_clean_terminal_reply",
+    "elapsed_unavailable",
+    "missing_usage",
+    "no_assistant_messages",
+)
+
+
+def lexical_path(raw: object) -> PurePath | None:
+    if not isinstance(raw, str) or not raw or raw.startswith("~") or "\0" in raw:
+        return None
+    path = PurePath(raw)
+    return path if ".." not in path.parts else None
+
+
+def prompt_root(content: object, job: str) -> PurePath:
+    if isinstance(content, list):
+        content = "\n".join(
+            text
+            for block in content
+            if isinstance(block, dict)
+            and block.get("type") == "text"
+            and isinstance(text := block.get("text"), str)
+        )
+    if not isinstance(content, str) or not content.startswith(PROMPT_START):
+        raise ValueError
+    roots = {
+        path
+        for match in PATH_TOKEN.finditer(content)
+        if (path := lexical_path(match[1].rstrip(":.!?"))) is not None
+        and path.is_absolute()
+        and JOB_ID.fullmatch(path.name)
+    }
+    if len(roots) != 1 or (root := next(iter(roots))).name != job:
+        raise ValueError
+    return root
+
+
+def action(block: dict[str, Any], cwd: PurePath | None, root: PurePath) -> str:
+    args = block.get("arguments")
+    name = block.get("name")
+    if name not in ("read", "write", "edit") or not isinstance(args, dict):
+        return "unclassified"
+    path = lexical_path(args.get("path"))
+    if path is None:
+        return "unclassified"
+    if not path.is_absolute() and cwd is not None:
+        path = cwd / path
+    if not path.is_relative_to(root):
+        return "unclassified"
+    target = path.relative_to(root).as_posix()
+    if name == "read":
+        return (
+            "read_guidance" if target in GUIDANCE else READS.get(target, "unclassified")
+        )
+    return WRITES.get(target, "unclassified")
+
+
+def scan(path: Path, job: str) -> dict[str, Any]:
+    root: PurePath | None = None
+    cwd: PurePath | None = None
+    start: datetime | None = None
+    last_id: str | None = None
+    unreliable = False
+    batches: list[list[str]] = []
+    first: dict[str, tuple[int, datetime | None]] = {}
+    seen: set[tuple[str, ...]] = set()
+    with path.open("rb") as stream:
+        for index, line in enumerate(stream):
+            if not line.strip():
+                continue
+            try:
+                entry = json.loads(line)
+            except ValueError, RecursionError:
+                unreliable = True
+                continue
+            if not isinstance(entry, dict):
+                unreliable = True
+                continue
+            if index == 0 and entry.get("type") == "session":
+                candidate = lexical_path(entry.get("cwd"))
+                if candidate is not None and candidate.is_absolute():
+                    cwd = candidate
+            if "parentId" in entry and entry["parentId"] != last_id:
+                unreliable = True
+            if (
+                isinstance(entry_id := entry.get("id"), str)
+                and entry.get("type") != "session"
+            ):
+                last_id = entry_id
+            if entry.get("type") != "message":
+                continue
+            message = entry.get("message")
+            if not isinstance(message, dict):
+                unreliable = True
+                continue
+            role = message.get("role")
+            if root is None:
+                if role == "user":
+                    root = prompt_root(message.get("content"), job)
+                    start = timestamp(entry.get("timestamp"))
+                continue
+            if role == "bashExecution":  # No inspection of Pi shell execution.
+                labels = ["unclassified"]
+            elif role == "assistant":
+                if duplicate(entry, message, seen):
+                    unreliable = True
+                    continue
+                content = message.get("content")
+                if not isinstance(content, list):
+                    unreliable = True
+                    continue
+                labels = [
+                    action(block, cwd, root)
+                    for block in content
+                    if isinstance(block, dict) and block.get("type") == "toolCall"
+                ]
+                if any(not isinstance(block, dict) for block in content):
+                    unreliable = True
+            else:
+                continue
+            if labels:
+                at = timestamp(entry.get("timestamp"))
+                for label in labels:
+                    first.setdefault(label, (len(batches), at))
+                batches.append(labels)
+    if root is None:
+        raise ValueError
+    return milestone_metrics(batches, first, start, unreliable=unreliable)
+
+
+def milestone_metrics(
+    batches: list[list[str]],
+    first: dict[str, tuple[int, datetime | None]],
+    start: datetime | None,
+    *,
+    unreliable: bool,
+) -> dict[str, Any]:
+    def seconds(label: str) -> float | None:
+        _, at = first.get(label, (None, None))
+        return (
+            (at - start).total_seconds()
+            if (not unreliable and start is not None and at is not None and at >= start)
+            else None
+        )
+
+    triage_first = diagnosis_first = "unverified"
+    before = None
+    if not unreliable and batches:
+        initial = set(batches[0])
+        if initial == {"write_triage"}:
+            triage_first = "observed"
+        elif not initial & {"unclassified", "write_triage"}:
+            triage_first = "contradicted"
+        if "edit_app" in first:
+            edit_batch = first["edit_app"][0]
+            counts = Counter(label for batch in batches[:edit_batch] for label in batch)
+            before = {label: counts[label] for label in COUNTED}
+            if (
+                "unclassified" not in counts
+                and "unclassified" not in batches[edit_batch]
+            ):
+                diagnosis_batch = first.get("write_diagnosis", (len(batches), None))[0]
+                if diagnosis_batch < edit_batch:
+                    diagnosis_first = "observed"
+                elif diagnosis_batch > edit_batch:
+                    diagnosis_first = "contradicted"
+    return {
+        "seconds_to_first_explicit": {
+            label: seconds(label) for label in WRITES.values()
+        },
+        "triage_first_action": triage_first,
+        "diagnosis_before_app_edit": diagnosis_first,
+        "counts_before_app_edit": before,
+        "action_history_unreliable": unreliable,
+        "tool_action_batches": batches,
+    }
+
+
+def summarize(path: Path, job: str) -> dict[str, Any]:
+    repair = scan(path, job)
+    usage = collect(path)
+    return {
+        **{key: usage[key] for key in TOTALS},
+        "incomplete": usage["incomplete"],
+        "flags": [flag for flag in USAGE_FLAGS if flag in usage["flags"]],
+        "usage": {key: usage["usage"][key] for key in FIELDS},
+        "missing_usage": {
+            key: usage["missing_usage"][key]
+            for key in FIELDS
+            if key in usage["missing_usage"]
+        },
+        **repair,
+    }
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(prog="collect.py", description=__doc__)
+    parser.add_argument(
+        "--session", action="append", required=True, metavar="JOB=ABSOLUTE_JSONL"
+    )
+    args = parser.parse_args()
+    jobs = set()
+    for mapping in args.session:
+        job, _, filename = mapping.partition("=")
+        if (
+            not JOB_ID.fullmatch(job)
+            or not filename
+            or not Path(filename).is_absolute()
+        ):
+            parser.error("expected an explicit jobNN=absolute JSONL path")
+        jobs.add(job)
+    try:
+        paths = session_paths(args.session, jobs)
+        payload = json.dumps(
+            {job: summarize(path, job) for job, path in paths.items()},
+            indent=2,
+            allow_nan=False,
+        )
+    except OSError, ValueError, RecursionError, OverflowError:
+        parser.error("invalid mapping, pilot prompt, session input, or numeric usage")
+    print(payload)
+
+
+if __name__ == "__main__":
+    main()

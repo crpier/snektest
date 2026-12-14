@@ -1,0 +1,17 @@
+test_public.py::test_retail_rollout_filters_scores ... ERROR (0.00s)
+Rerun: python -m snektest --no-cache test_public.py::test_retail_rollout_filters_scores
+Traceback (most recent call last):
+  File "./test_public.py", line 37, in test_retail_rollout_filters_scores
+        processor = retail_processor()
+  File "./test_public.py", line 31, in retail_processor
+        settings = retail_settings()
+  File "./test_public.py", line 26, in retail_settings
+            yield import_settings("retail", (site, rollout))
+  File "./app.py", line 97, in import_settings
+            settings = _apply(_apply(settings, defaults), selected)
+  File "./app.py", line 88, in _apply
+            raise ConfigError(f"inverted score range ({updated.minimum} > {updated.maximum})")
+ConfigError: inverted score range (70 > 60)
+Fixture setup: retail_processor (function) -> retail_settings (function)
+
+────────────────────────── 1 error, 4 passed in 0.01s ──────────────────────────

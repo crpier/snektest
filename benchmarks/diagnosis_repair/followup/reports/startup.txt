@@ -1,0 +1,26 @@
+test_public.py::test_startup_replays_committed_deliveries ... ERROR (0.00s)
+Rerun: python -m snektest --no-cache test_public.py::test_startup_replays_committed_deliveries
+Traceback (most recent call last):
+  File "./app.py", line 48, in open_outbox
+                await relay.restore(records, watermarks.committed)
+  File "./relay.py", line 63, in restore
+                raise ReplayIncomplete(accepted, committed)
+ReplayIncomplete: journal replay stopped at 0; expected 3
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "./test_public.py", line 36, in test_startup_replays_committed_deliveries
+        outbox = await prepared_outbox(_overnight_batch)
+  File "./test_public.py", line 31, in prepared_outbox
+        yield await connected_outbox(root)
+  File "./test_public.py", line 23, in connected_outbox
+        async with open_outbox(root) as outbox:
+  File "<base-python>/lib/python3.15/contextlib.py", line 276, in __aenter__
+                return await anext(self.gen)
+  File "./app.py", line 50, in open_outbox
+                raise StartupError("could not open delivery queue") from error
+StartupError: could not open delivery queue
+Fixture setup: prepared_outbox (function) -> connected_outbox (function)
+
+────────────────────────── 1 error, 4 passed in 0.02s ──────────────────────────

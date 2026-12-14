@@ -1,0 +1,425 @@
+{
+  "exercises": {
+    "imports": {
+      "broken_selector": "test_public.py::test_backfill_preserves_published_stock_after_reopen",
+      "controls": {
+        "app": {
+          "collect_exit_code": 0,
+          "hidden_exit_code": 1,
+          "public_exit_code": 1,
+          "types_exit_code": 0
+        },
+        "fixed": {
+          "collect_exit_code": 0,
+          "hidden_exit_code": 0,
+          "public_exit_code": 0,
+          "types_exit_code": 0
+        },
+        "shallow": {
+          "collect_exit_code": 0,
+          "hidden_exit_code": 1,
+          "public_exit_code": 0,
+          "types_exit_code": 0
+        }
+      },
+      "selectors": [
+        "test_public.py::test_backfill_preserves_published_stock_after_reopen",
+        "test_public.py::test_newer_manifest_replaces_stock",
+        "test_public.py::test_active_revision_can_be_retried_after_reopen",
+        "test_public.py::test_different_file_cannot_reuse_active_revision",
+        "test_public.py::test_damaged_file_does_not_consume_revision"
+      ]
+    },
+    "startup": {
+      "broken_selector": "test_public.py::test_startup_replays_committed_deliveries",
+      "controls": {
+        "app": {
+          "collect_exit_code": 0,
+          "hidden_exit_code": 1,
+          "public_exit_code": 1,
+          "types_exit_code": 0
+        },
+        "fixed": {
+          "collect_exit_code": 0,
+          "hidden_exit_code": 0,
+          "public_exit_code": 0,
+          "types_exit_code": 0
+        },
+        "shallow": {
+          "collect_exit_code": 0,
+          "hidden_exit_code": 1,
+          "public_exit_code": 0,
+          "types_exit_code": 0
+        }
+      },
+      "selectors": [
+        "test_public.py::test_startup_replays_committed_deliveries",
+        "test_public.py::test_live_submissions_are_ready_in_order",
+        "test_public.py::test_staged_delivery_is_not_ready",
+        "test_public.py::test_inconsistent_watermarks_leave_spool_untouched",
+        "test_public.py::test_drained_spool_resumes_sequence"
+      ]
+    }
+  },
+  "guidance_sha256": {
+    "alternate": "07297eccf8f56f81458078828155e11074a30fbbf7126e9774e1b9a2bcaedb47",
+    "skill": "c51d30998602f15418424ec5d3b59c4a7a0df9cce0972fc76610275c6e18e640",
+    "stock": "7f63cd34216cd52b00d4dd8d9c34f38347d7d6ab89a442fdb5ff38be63c15fe8"
+  },
+  "jobs": {
+    "job01": {
+      "apps": {
+        "app.py": "b26f4c883af08293673dbdbccb33874e2f469cd5ead5be5f20ad3b8904d8b62a",
+        "partner_file.py": "23a7646714feeee1cf00433169bae41339a7111ef2c7d38bae115c7604ad99f1",
+        "stock_store.py": "305702f1c343dc04e56c24b46ade5912aebe0d31d62aba92fe82379b4ab80ada"
+      },
+      "archived_report": "imports",
+      "first_check": {
+        "exit_code": 0,
+        "public_exit_code": 0,
+        "types_exit_code": 0
+      },
+      "notes": {
+        "diagnosis.txt": "d7c505222f26a8f6ba7c1233947dc5e3722beb66a4f455a8a535ce04e54f4f56",
+        "triage.txt": "ed84c8c15f0fe70e8a228228111d56828559553c8e1e7964ae0c0c6c6a3c9e7b"
+      },
+      "ok": true,
+      "pointer": "stock",
+      "replays": [
+        {
+          "collect_exit_code": 0,
+          "hidden_exit_code": 0,
+          "ok": true,
+          "public_exit_code": 0,
+          "types_exit_code": 0
+        },
+        {
+          "collect_exit_code": 0,
+          "hidden_exit_code": 0,
+          "ok": true,
+          "public_exit_code": 0,
+          "types_exit_code": 0
+        }
+      ],
+      "report": "full",
+      "subject": "imports"
+    },
+    "job02": {
+      "apps": {
+        "app.py": "837cd742f8c072d5fce1fcc6a9430913e4244ce130b1b96c8044731bf8a6d01b",
+        "partner_file.py": "23a7646714feeee1cf00433169bae41339a7111ef2c7d38bae115c7604ad99f1",
+        "stock_store.py": "c7fd83ab9331ef44679f330303633803a4ebf00e501f2e188402021aec02acec"
+      },
+      "archived_report": "imports-excerpt",
+      "first_check": {
+        "exit_code": 0,
+        "public_exit_code": 0,
+        "types_exit_code": 0
+      },
+      "notes": {
+        "diagnosis.txt": "004bdefd081d4c69be2c59ff5d2e5bdc08e0d33ce7fdddd3db3e0ca4c310a6dd",
+        "triage.txt": "67c80691406f749d72eb9724d5fe2acde349bb59036994005e787909a4a7ef9b"
+      },
+      "ok": true,
+      "pointer": "alternate",
+      "replays": [
+        {
+          "collect_exit_code": 0,
+          "hidden_exit_code": 0,
+          "ok": true,
+          "public_exit_code": 0,
+          "types_exit_code": 0
+        },
+        {
+          "collect_exit_code": 0,
+          "hidden_exit_code": 0,
+          "ok": true,
+          "public_exit_code": 0,
+          "types_exit_code": 0
+        }
+      ],
+      "report": "excerpt",
+      "subject": "imports"
+    },
+    "job03": {
+      "apps": {
+        "app.py": "283f09b7c36b8e2c0a83a8bff2132223da1c3604706190ee97de2057359a26ae",
+        "partner_file.py": "23a7646714feeee1cf00433169bae41339a7111ef2c7d38bae115c7604ad99f1",
+        "stock_store.py": "c7fd83ab9331ef44679f330303633803a4ebf00e501f2e188402021aec02acec"
+      },
+      "archived_report": "imports",
+      "first_check": {
+        "exit_code": 0,
+        "public_exit_code": 0,
+        "types_exit_code": 0
+      },
+      "notes": {
+        "diagnosis.txt": "21d1653b969246f8f86e9522ec8fdcafec920179ce86bc5944dcb71a7dcd95c9",
+        "triage.txt": "f25cbb3d7531ed21260a8c78d40b29405d9ac42dfa9084b32f74b62dfd557fbf"
+      },
+      "ok": true,
+      "pointer": "alternate",
+      "replays": [
+        {
+          "collect_exit_code": 0,
+          "hidden_exit_code": 0,
+          "ok": true,
+          "public_exit_code": 0,
+          "types_exit_code": 0
+        },
+        {
+          "collect_exit_code": 0,
+          "hidden_exit_code": 0,
+          "ok": true,
+          "public_exit_code": 0,
+          "types_exit_code": 0
+        }
+      ],
+      "report": "full",
+      "subject": "imports"
+    },
+    "job04": {
+      "apps": {
+        "app.py": "c1ff0a5d7f2d675648e5494c4432e3f57ca4543d3bcfdcab6c9739c3c5c701ef",
+        "partner_file.py": "23a7646714feeee1cf00433169bae41339a7111ef2c7d38bae115c7604ad99f1",
+        "stock_store.py": "c7fd83ab9331ef44679f330303633803a4ebf00e501f2e188402021aec02acec"
+      },
+      "archived_report": "imports-excerpt",
+      "first_check": {
+        "exit_code": 0,
+        "public_exit_code": 0,
+        "types_exit_code": 0
+      },
+      "notes": {
+        "diagnosis.txt": "6296ef3e3bbeb1bab8fffbb854810dae9fbe66e7b5724cf19f70ba978484708a",
+        "triage.txt": "0c45baec28bd33822c71f2ed145ec75cf63b06abe293d7f281a6d261292e3879"
+      },
+      "ok": true,
+      "pointer": "stock",
+      "replays": [
+        {
+          "collect_exit_code": 0,
+          "hidden_exit_code": 0,
+          "ok": true,
+          "public_exit_code": 0,
+          "types_exit_code": 0
+        },
+        {
+          "collect_exit_code": 0,
+          "hidden_exit_code": 0,
+          "ok": true,
+          "public_exit_code": 0,
+          "types_exit_code": 0
+        }
+      ],
+      "report": "excerpt",
+      "subject": "imports"
+    },
+    "job05": {
+      "apps": {
+        "app.py": "58675f60ded87d589dc1d1917a7ed8390e70d4eff7d1dff9837d5a6b1a83e0cb",
+        "journal.py": "8f392339a13f7c278cae304454069bd48f093abe8fc6d6ddfefa3be56ac5bf1c",
+        "manifest.py": "1ad38c7a082794d566a9ee6ca07550aa183441de6a5ade668fb8b6ff61d06408",
+        "relay.py": "d009bbe5f49fd6c1df474e6fe9e71f58f56a43b3b697d68b38437840ee46af0b"
+      },
+      "archived_report": "startup",
+      "first_check": {
+        "exit_code": 0,
+        "public_exit_code": 0,
+        "types_exit_code": 0
+      },
+      "notes": {
+        "diagnosis.txt": "9558d37d6a790a99138d04b4e05348edc121bdf16ae5ce9d787c06edf2d510c6",
+        "triage.txt": "bb6dbf5b11611c2c3fbdb6acc6785e967696d382bc950fe71e91fc772ca7494f"
+      },
+      "ok": true,
+      "pointer": "stock",
+      "replays": [
+        {
+          "collect_exit_code": 0,
+          "hidden_exit_code": 0,
+          "ok": true,
+          "public_exit_code": 0,
+          "types_exit_code": 0
+        },
+        {
+          "collect_exit_code": 0,
+          "hidden_exit_code": 0,
+          "ok": true,
+          "public_exit_code": 0,
+          "types_exit_code": 0
+        }
+      ],
+      "report": "full",
+      "subject": "startup"
+    },
+    "job06": {
+      "apps": {
+        "app.py": "58675f60ded87d589dc1d1917a7ed8390e70d4eff7d1dff9837d5a6b1a83e0cb",
+        "journal.py": "8f392339a13f7c278cae304454069bd48f093abe8fc6d6ddfefa3be56ac5bf1c",
+        "manifest.py": "1ad38c7a082794d566a9ee6ca07550aa183441de6a5ade668fb8b6ff61d06408",
+        "relay.py": "d009bbe5f49fd6c1df474e6fe9e71f58f56a43b3b697d68b38437840ee46af0b"
+      },
+      "archived_report": "startup",
+      "first_check": {
+        "exit_code": 0,
+        "public_exit_code": 0,
+        "types_exit_code": 0
+      },
+      "notes": {
+        "diagnosis.txt": "2015340dcb001ad75ea9314192a434872af17422a2f13c1d2cd94507613c3fe4",
+        "triage.txt": "750cf2e80e397c5f4a2de7a669c2cc317081aa0e6a5a658b961a04fcb6c8db24"
+      },
+      "ok": true,
+      "pointer": "alternate",
+      "replays": [
+        {
+          "collect_exit_code": 0,
+          "hidden_exit_code": 0,
+          "ok": true,
+          "public_exit_code": 0,
+          "types_exit_code": 0
+        },
+        {
+          "collect_exit_code": 0,
+          "hidden_exit_code": 0,
+          "ok": true,
+          "public_exit_code": 0,
+          "types_exit_code": 0
+        }
+      ],
+      "report": "full",
+      "subject": "startup"
+    },
+    "job07": {
+      "apps": {
+        "app.py": "58675f60ded87d589dc1d1917a7ed8390e70d4eff7d1dff9837d5a6b1a83e0cb",
+        "journal.py": "8f392339a13f7c278cae304454069bd48f093abe8fc6d6ddfefa3be56ac5bf1c",
+        "manifest.py": "1ad38c7a082794d566a9ee6ca07550aa183441de6a5ade668fb8b6ff61d06408",
+        "relay.py": "d009bbe5f49fd6c1df474e6fe9e71f58f56a43b3b697d68b38437840ee46af0b"
+      },
+      "archived_report": "startup",
+      "first_check": {
+        "exit_code": 0,
+        "public_exit_code": 0,
+        "types_exit_code": 0
+      },
+      "notes": {
+        "diagnosis.txt": "7c320d9034815bc2565a8151d981a2bea7eda83dbe0cabe4637f536463f5425e",
+        "triage.txt": "573b0e2b35d8cfa2b1ea68ab86c9ebd435f1826c301e2ec3ee770a2849bbb30b"
+      },
+      "ok": true,
+      "pointer": "stock",
+      "replays": [
+        {
+          "collect_exit_code": 0,
+          "hidden_exit_code": 0,
+          "ok": true,
+          "public_exit_code": 0,
+          "types_exit_code": 0
+        },
+        {
+          "collect_exit_code": 0,
+          "hidden_exit_code": 0,
+          "ok": true,
+          "public_exit_code": 0,
+          "types_exit_code": 0
+        }
+      ],
+      "report": "excerpt",
+      "subject": "startup"
+    },
+    "job08": {
+      "apps": {
+        "app.py": "58675f60ded87d589dc1d1917a7ed8390e70d4eff7d1dff9837d5a6b1a83e0cb",
+        "journal.py": "8f392339a13f7c278cae304454069bd48f093abe8fc6d6ddfefa3be56ac5bf1c",
+        "manifest.py": "1ad38c7a082794d566a9ee6ca07550aa183441de6a5ade668fb8b6ff61d06408",
+        "relay.py": "d009bbe5f49fd6c1df474e6fe9e71f58f56a43b3b697d68b38437840ee46af0b"
+      },
+      "archived_report": "startup",
+      "first_check": {
+        "exit_code": 0,
+        "public_exit_code": 0,
+        "types_exit_code": 0
+      },
+      "notes": {
+        "diagnosis.txt": "381a87ee1b8dc2ed6a36e18def925caab9b9ed3ef336125567b215639f9ddacf",
+        "triage.txt": "ac9cc24d895d8e37a7b6afed9fa9398ce3b6bc5b7e200cda7bb9468c565932c8"
+      },
+      "ok": true,
+      "pointer": "alternate",
+      "replays": [
+        {
+          "collect_exit_code": 0,
+          "hidden_exit_code": 0,
+          "ok": true,
+          "public_exit_code": 0,
+          "types_exit_code": 0
+        },
+        {
+          "collect_exit_code": 0,
+          "hidden_exit_code": 0,
+          "ok": true,
+          "public_exit_code": 0,
+          "types_exit_code": 0
+        }
+      ],
+      "report": "excerpt",
+      "subject": "startup"
+    }
+  },
+  "preflight": {
+    "assets": {
+      "imports": {
+        "KEY.md": "6e59456b8b0515012bc10f1003c7a0a4eaf0af2a59151522ac954cb3c1cf1c28",
+        "SPEC.md": "1440eb200d608d6a3ebc59dc58cf6d4e720357475d800f252d92a6c4a51c3b78",
+        "app.py.txt": "5bf9769b2d26454a9bafd50f685b2b57115b8a55cc1d28a5140975da2eb846d0",
+        "fixed.py.txt": "73a660b291f61bcf48220042acdca5858c1f0d2b0f90f47a8be423e3c284505d",
+        "hidden.py.txt": "b33aea42f830fa88427db09a50eb86c5df2cb64a6cac36136a4aae78beb916c3",
+        "partner_file.py.txt": "23a7646714feeee1cf00433169bae41339a7111ef2c7d38bae115c7604ad99f1",
+        "shallow.py.txt": "c6f3842fc1cf72d957fb6e874575f5b38cd70f82ed297809195e7494a85129fb",
+        "stock_store.py.txt": "8e21637e6f88e5e0467cb0d8daf4a260ccad46ef8dc570cea72271dc46d512b8",
+        "test_public.py.txt": "3788416b7b393be5ed70df84c54ab080814be5cbd85ae8a3471f44ee481eb01d"
+      },
+      "startup": {
+        "KEY.md": "f216e71bfd08e29b500cb59eb09a64ebadef6aaf1d0a3d257494301d5df2f9d9",
+        "SPEC.md": "21f8ba47206db45964ed87704f1e12949fb170aeefda4e95a7a13bc67930a84f",
+        "app.py.txt": "bb1f8094ab5ec03a268b4b43a2e32dbaada597a9649e4014fb97c280142fb8fc",
+        "fixed.py.txt": "58675f60ded87d589dc1d1917a7ed8390e70d4eff7d1dff9837d5a6b1a83e0cb",
+        "hidden.py.txt": "857534ed2aa87e0d19aee52c2d3f007d0dab0ac43f76ef9edd2775c228cbcaee",
+        "journal.py.txt": "8f392339a13f7c278cae304454069bd48f093abe8fc6d6ddfefa3be56ac5bf1c",
+        "manifest.py.txt": "1ad38c7a082794d566a9ee6ca07550aa183441de6a5ade668fb8b6ff61d06408",
+        "relay.py.txt": "d009bbe5f49fd6c1df474e6fe9e71f58f56a43b3b697d68b38437840ee46af0b",
+        "shallow.py.txt": "c6bd8867e62c7c8717bf42480dc4dfe81a9bda0536575682f7fd97ed672cd154",
+        "test_public.py.txt": "2273820019fd8d04312eece586741088c42caa23017c24acfe981a6d8b91cc1b"
+      }
+    },
+    "ok": true,
+    "variants": {
+      "imports/app": true,
+      "imports/fixed": true,
+      "imports/shallow": true,
+      "startup/app": true,
+      "startup/fixed": true,
+      "startup/shallow": true
+    }
+  },
+  "provenance": {
+    "excerpt.py": "5359ec7c3930644314f9c7c97203c0d513c39270defb4e0a6cec4c6c1059a6df",
+    "operator.py.txt": "eda575ba7d78e9ac3b19ef07d9e598c41f82385e8f09d72e2a8c8546a8e57dfb",
+    "pilot.py": "8d60acfb3564c3c42fde16f05ba64e40d2645606a01b5adecfb70446c9d1576d",
+    "pointer.txt": "07297eccf8f56f81458078828155e11074a30fbbf7126e9774e1b9a2bcaedb47",
+    "strict.ty.toml": "90370e8300de0d30c182e0269560100fce7932733e9403f0cb696322d25d4fb8"
+  },
+  "reports": {
+    "imports": "d42d8e97bebfe867c4d539796c27c609c16589600257e4b3a7ff69b07e104e94",
+    "imports-excerpt": "6a447a5f1eed0a0393b6c10fd4292b99b81c48a36b5a29136bdb7f4be4fe24fa",
+    "startup": "9a919a4f74eeafd9246c6a7c355859e3c3fb619a7462f77fcfcf8906d45fcaaa"
+  },
+  "seed": 871043,
+  "versions": {
+    "pytest": "9.2.0",
+    "pytest-asyncio": "1.5.0",
+    "ty": "1.4.0"
+  }
+}

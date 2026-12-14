@@ -1,0 +1,235 @@
+import asyncio
+from collections.abc import AsyncGenerator, Awaitable, Callable
+from contextlib import asynccontextmanager, suppress
+
+from app import Dispatcher, Load, QueueFull
+
+
+class Jobs:
+    def __init__(self) -> None:
+        self.tasks: list[asyncio.Task[str]] = []
+
+    async def submit(
+        self, dispatcher: Dispatcher, key: str, work: Callable[[], Awaitable[str]]
+    ) -> asyncio.Task[str]:
+        submitted = asyncio.Event()
+
+        async def send() -> str:
+            submitted.set()
+            return await dispatcher.run(key, work)
+
+        task = asyncio.create_task(send())
+        self.tasks.append(task)
+        await submitted.wait()
+        return task
+
+
+@asynccontextmanager
+async def job_scope() -> AsyncGenerator[Jobs]:
+    jobs = Jobs()
+    try:
+        yield jobs
+    finally:
+        for task in jobs.tasks:
+            if not task.done():
+                _ = task.cancel()
+        _ = await asyncio.gather(*jobs.tasks, return_exceptions=True)
+
+
+async def expect_cancelled(task: asyncio.Task[str]) -> None:
+    with suppress(asyncio.CancelledError):
+        _ = await task
+    assert task.cancelled(), "withdrawn work did not finish as cancelled"
+
+
+async def handoff_preserves_fifo_and_key_isolation() -> None:
+    dispatcher = Dispatcher()
+    release_north = asyncio.Event()
+    release_east = asyncio.Event()
+    release_older = asyncio.Event()
+    older_started = asyncio.Event()
+    calls: list[str] = []
+    loop = asyncio.get_running_loop()
+
+    async def north() -> str:
+        await release_north.wait()
+        _ = loop.call_soon(withdrawn.cancel)
+        return "north loaded"
+
+    async def east() -> str:
+        await release_east.wait()
+        return "east loaded"
+
+    async def record(label: str) -> str:
+        calls.append(label)
+        if label == "older":
+            older_started.set()
+            await release_older.wait()
+        return label
+
+    async with job_scope() as jobs:
+        north_job = await jobs.submit(dispatcher, "north", north)
+        east_job = await jobs.submit(dispatcher, "east", east)
+        withdrawn = await jobs.submit(dispatcher, "north", lambda: record("withdrawn"))
+        older = await jobs.submit(dispatcher, "north", lambda: record("older"))
+        newer = await jobs.submit(dispatcher, "north", lambda: record("newer"))
+        east_next = await jobs.submit(dispatcher, "east", lambda: record("east-next"))
+
+        release_north.set()
+        await expect_cancelled(withdrawn)
+        assert await north_job == "north loaded"
+        await older_started.wait()
+        assert calls == ["older"], "only the oldest eligible job can start"
+        assert dispatcher.load("north") == Load(True, 1)
+        assert dispatcher.load("east") == Load(True, 1)
+        assert not east_job.done()
+
+        release_older.set()
+        assert await older == "older"
+        assert await newer == "newer"
+        assert calls == ["older", "newer"]
+        release_east.set()
+        assert await east_job == "east loaded"
+        assert await east_next == "east-next"
+        assert calls == ["older", "newer", "east-next"]
+        assert dispatcher.load("north") == dispatcher.load("east") == Load(False, 0)
+
+
+async def lone_withdrawal_reopens_destination() -> None:
+    dispatcher = Dispatcher()
+    release = asyncio.Event()
+    packed: list[str] = []
+    loop = asyncio.get_running_loop()
+
+    async def load_truck() -> str:
+        await release.wait()
+        _ = loop.call_soon(withdrawn.cancel)
+        return "departed"
+
+    async def label(value: str) -> str:
+        packed.append(value)
+        return value
+
+    async with job_scope() as jobs:
+        truck = await jobs.submit(dispatcher, "yard", load_truck)
+        withdrawn = await jobs.submit(dispatcher, "yard", lambda: label("withdrawn"))
+        release.set()
+        assert await truck == "departed"
+        await expect_cancelled(withdrawn)
+        assert packed == []
+        assert dispatcher.load("yard") == Load(False, 0), "idle key kept a reservation"
+        replacement = await dispatcher.try_run("yard", lambda: label("replacement"))
+        assert replacement == "replacement"
+        assert packed == ["replacement"]
+
+
+async def queued_cancellation_does_not_release_another_slot(*, skip_ticket: bool) -> None:
+    dispatcher = Dispatcher()
+    release_first = asyncio.Event()
+    release_second = asyncio.Event()
+    second_started = asyncio.Event()
+    calls: list[str] = []
+
+    async def first() -> str:
+        await release_first.wait()
+        if skip_ticket:
+            _ = withdrawn.cancel()
+        return "first"
+
+    async def second() -> str:
+        calls.append("second")
+        second_started.set()
+        await release_second.wait()
+        return "second"
+
+    async def note(value: str) -> str:
+        calls.append(value)
+        return value
+
+    async with job_scope() as jobs:
+        first_job = await jobs.submit(dispatcher, "bay", first)
+        withdrawn = await jobs.submit(dispatcher, "bay", lambda: note("withdrawn"))
+        second_job = await jobs.submit(dispatcher, "bay", second)
+        third_job = await jobs.submit(dispatcher, "bay", lambda: note("third"))
+
+        if skip_ticket:
+            release_first.set()
+            await expect_cancelled(withdrawn)
+        else:
+            _ = withdrawn.cancel()
+            await expect_cancelled(withdrawn)
+            assert calls == [], "queued cancellation admitted work before the owner left"
+            assert dispatcher.load("bay") == Load(True, 2)
+            release_first.set()
+
+        assert await first_job == "first"
+        await second_started.wait()
+        assert calls == ["second"], "a cancelled ticket let another job bypass the owner"
+        assert dispatcher.load("bay") == Load(True, 1)
+        release_second.set()
+        assert await second_job == "second"
+        assert await third_job == "third"
+        assert calls == ["second", "third"]
+        assert dispatcher.load("bay") == Load(False, 0)
+
+
+async def immediate_rejection_and_running_cancellation() -> None:
+    dispatcher = Dispatcher(max_waiting_per_key=1)
+    started = asyncio.Event()
+    calls: list[str] = []
+
+    async def owner() -> str:
+        started.set()
+        try:
+            await asyncio.Event().wait()
+        finally:
+            calls.append("owner cleaned up")
+        return "owner"
+
+    async def note(value: str) -> str:
+        calls.append(value)
+        return value
+
+    async with job_scope() as jobs:
+        active = await jobs.submit(dispatcher, "yard", owner)
+        await started.wait()
+        waiting = await jobs.submit(dispatcher, "yard", lambda: note("waiting"))
+        try:
+            _ = await dispatcher.try_run("yard", lambda: note("immediate"))
+        except QueueFull as error:
+            assert (error.key, error.limit) == ("yard", 0)
+        else:
+            assert False, "an immediate request bypassed an occupied destination"
+        try:
+            _ = await dispatcher.run("yard", lambda: note("excess"))
+        except QueueFull as error:
+            assert (error.key, error.limit) == ("yard", 1)
+        else:
+            assert False, "a full destination accepted a request"
+
+        assert await dispatcher.run("south", lambda: note("south")) == "south"
+        assert calls == ["south"]
+        _ = active.cancel()
+        await expect_cancelled(active)
+        assert await waiting == "waiting"
+        assert calls == ["south", "owner cleaned up", "waiting"]
+        assert dispatcher.load("yard") == Load(False, 0)
+
+
+async def main() -> None:
+    current = asyncio.current_task()
+    assert current is not None
+    try:
+        async with asyncio.timeout(1.0):
+            await handoff_preserves_fifo_and_key_isolation()
+            await lone_withdrawal_reopens_destination()
+            await queued_cancellation_does_not_release_another_slot(skip_ticket=False)
+            await queued_cancellation_does_not_release_another_slot(skip_ticket=True)
+            await immediate_rejection_and_running_cancellation()
+    finally:
+        assert asyncio.all_tasks() == {current}, "dispatch left an unfinished task"
+    print("VERIFIED")
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

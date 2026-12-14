@@ -1,0 +1,17 @@
+test_public.py::test_backfill_preserves_published_stock_after_reopen ... ERROR (0.04s)
+Rerun: python -m snektest --no-cache test_public.py::test_backfill_preserves_published_stock_after_reopen
+Traceback (most recent call last):
+  File "./test_public.py", line 37, in test_backfill_preserves_published_stock_after_reopen
+        inventory = reopened_inventory()
+  File "./test_public.py", line 31, in reopened_inventory
+        database = received_backfill()
+  File "./test_public.py", line 25, in received_backfill
+        Inventory(database).ingest(*late)
+  File "./app.py", line 44, in ingest
+                if not journal.record(delivery, receipt):
+  File "./stock_store.py", line 77, in record
+                    raise DeliveryError(
+DeliveryError: conflicting manifest for tideway revision 17
+Fixture setup: reopened_inventory (function) -> received_backfill (function)
+
+────────────────────────── 1 error, 4 passed in 0.26s ──────────────────────────

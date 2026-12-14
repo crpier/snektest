@@ -1,0 +1,253 @@
+import asyncio
+from collections.abc import AsyncGenerator
+from dataclasses import dataclass
+
+from snektest import assert_raises, fixture, test
+from subject import Lanes
+
+
+DEADLINE = 2.0
+
+
+@dataclass
+class Contender:
+    task: asyncio.Task[int]
+    checks: asyncio.Queue[None]
+
+    async def next_check(self) -> None:
+        await asyncio.wait_for(self.checks.get(), DEADLINE)
+
+    async def ticket(self) -> int:
+        return await asyncio.wait_for(asyncio.shield(self.task), DEADLINE)
+
+
+class Scenario:
+    def __init__(self) -> None:
+        self.lanes = Lanes({"red": 4, "blue": 3})
+        self.tasks: list[asyncio.Task[int]] = []
+
+    def enqueue(self, lane: str, units: int) -> Contender:
+        checks = asyncio.Queue[None]()
+
+        def checked() -> None:
+            checks.put_nowait(None)
+
+        task = asyncio.create_task(self.lanes.reserve(lane, units, checked=checked))
+        self.tasks.append(task)
+        return Contender(task, checks)
+
+    async def reserve_now(self, lane: str, units: int) -> int:
+        return await self.enqueue(lane, units).ticket()
+
+
+@fixture
+async def scenario() -> AsyncGenerator[Scenario]:
+    running = Scenario()
+    try:
+        yield running
+    finally:
+        for task in running.tasks:
+            if not task.done():
+                task.cancel()
+        await asyncio.gather(*running.tasks, return_exceptions=True)
+
+
+@test
+async def test_exact_capacity_accounting_and_ticket_lifetime() -> None:
+    running = await scenario()
+    lanes = running.lanes
+    assert (lanes.available("red"), lanes.occupied("red")) == (4, 0)
+    assert (lanes.available("blue"), lanes.occupied("blue")) == (3, 0)
+
+    observations: list[tuple[int, int]] = []
+
+    def checked() -> None:
+        observations.append((lanes.available("red"), lanes.occupied("red")))
+
+    async with asyncio.timeout(DEADLINE):
+        first = await lanes.reserve("red", 3, checked=checked)
+    assert observations == [(4, 0)]
+    assert (lanes.available("red"), lanes.occupied("red")) == (1, 3)
+    assert (lanes.available("blue"), lanes.occupied("blue")) == (3, 0)
+
+    second = await running.reserve_now("red", 1)
+    blue = await running.reserve_now("blue", 3)
+    assert (lanes.available("red"), lanes.occupied("red")) == (0, 4)
+    assert (lanes.available("blue"), lanes.occupied("blue")) == (0, 3)
+    assert isinstance(first, int) and isinstance(second, int) and isinstance(blue, int)
+    assert len({first, second, blue}) == 3
+
+    with assert_raises(KeyError):
+        lanes.release(max(first, second, blue) + 1)
+    assert (lanes.available("red"), lanes.occupied("red")) == (0, 4)
+    assert (lanes.available("blue"), lanes.occupied("blue")) == (0, 3)
+
+    lanes.release(first)
+    assert (lanes.available("red"), lanes.occupied("red")) == (3, 1)
+    with assert_raises(KeyError):
+        lanes.release(first)
+    assert (lanes.available("red"), lanes.occupied("red")) == (3, 1)
+    assert (lanes.available("blue"), lanes.occupied("blue")) == (0, 3)
+
+    replacement = await running.reserve_now("red", 3)
+    assert isinstance(replacement, int)
+    assert replacement not in {first, second, blue}
+    lanes.release(blue)
+    assert (lanes.available("blue"), lanes.occupied("blue")) == (3, 0)
+    assert (lanes.available("red"), lanes.occupied("red")) == (0, 4)
+    lanes.release(second)
+    lanes.release(replacement)
+    assert (lanes.available("red"), lanes.occupied("red")) == (4, 0)
+
+
+@test
+async def test_release_wakes_all_and_contenders_that_do_not_fit_wait_again() -> None:
+    running = await scenario()
+    lanes = running.lanes
+    one = await running.reserve_now("red", 1)
+    three = await running.reserve_now("red", 3)
+
+    large = running.enqueue("red", 4)
+    await large.next_check()
+    small = running.enqueue("red", 1)
+    await small.next_check()
+    medium = running.enqueue("red", 2)
+    await medium.next_check()
+    assert not large.task.done() and not small.task.done() and not medium.task.done()
+
+    lanes.release(one)
+    await large.next_check()
+    await small.next_check()
+    await medium.next_check()
+    small_ticket = await small.ticket()
+    assert not large.task.done() and not medium.task.done()
+    assert (lanes.available("red"), lanes.occupied("red")) == (0, 4)
+
+    lanes.release(three)
+    await large.next_check()
+    medium_ticket = await medium.ticket()
+    assert not large.task.done()
+    assert (lanes.available("red"), lanes.occupied("red")) == (1, 3)
+
+    lanes.release(small_ticket)
+    lanes.release(medium_ticket)
+    large_ticket = await large.ticket()
+    assert (lanes.available("red"), lanes.occupied("red")) == (0, 4)
+    lanes.release(large_ticket)
+    assert (lanes.available("red"), lanes.occupied("red")) == (4, 0)
+
+
+@test
+async def test_coalesced_releases_cannot_overbook_equal_contenders() -> None:
+    running = await scenario()
+    lanes = running.lanes
+    first = await running.reserve_now("blue", 1)
+    second = await running.reserve_now("blue", 1)
+    third = await running.reserve_now("blue", 1)
+    left = running.enqueue("blue", 2)
+    right = running.enqueue("blue", 2)
+    await left.next_check()
+    await right.next_check()
+    assert not left.task.done() and not right.task.done()
+
+    lanes.release(first)
+    lanes.release(second)
+    await left.next_check()
+    await right.next_check()
+    done, _ = await asyncio.wait(
+        {left.task, right.task}, timeout=DEADLINE, return_when=asyncio.FIRST_COMPLETED
+    )
+    assert len(done) == 1
+    assert (lanes.available("blue"), lanes.occupied("blue")) == (0, 3)
+    winner, waiting = (left, right) if left.task in done else (right, left)
+    assert not waiting.task.done()
+
+    winner_ticket = await winner.ticket()
+    lanes.release(winner_ticket)
+    waiting_ticket = await waiting.ticket()
+    assert waiting_ticket != winner_ticket
+    assert (lanes.available("blue"), lanes.occupied("blue")) == (0, 3)
+    lanes.release(third)
+    assert (lanes.available("blue"), lanes.occupied("blue")) == (1, 2)
+    lanes.release(waiting_ticket)
+    assert (lanes.available("blue"), lanes.occupied("blue")) == (3, 0)
+
+
+@test
+async def test_one_release_can_admit_multiple_waiters_without_another_release() -> None:
+    running = await scenario()
+    lanes = running.lanes
+    held = await running.reserve_now("red", 4)
+    large = running.enqueue("red", 3)
+    small = running.enqueue("red", 1)
+    await large.next_check()
+    await small.next_check()
+    assert not large.task.done() and not small.task.done()
+
+    lanes.release(held)
+    large_ticket = await large.ticket()
+    small_ticket = await small.ticket()
+    assert len({held, large_ticket, small_ticket}) == 3
+    assert (lanes.available("red"), lanes.occupied("red")) == (0, 4)
+    lanes.release(small_ticket)
+    assert (lanes.available("red"), lanes.occupied("red")) == (1, 3)
+    lanes.release(large_ticket)
+    assert (lanes.available("red"), lanes.occupied("red")) == (4, 0)
+
+
+@test
+async def test_lane_progress_is_independent() -> None:
+    running = await scenario()
+    lanes = running.lanes
+    red = await running.reserve_now("red", 4)
+    blue = await running.reserve_now("blue", 3)
+    red_waiter = running.enqueue("red", 4)
+    blue_waiter = running.enqueue("blue", 2)
+    await red_waiter.next_check()
+    await blue_waiter.next_check()
+
+    lanes.release(blue)
+    blue_ticket = await blue_waiter.ticket()
+    assert not red_waiter.task.done()
+    assert red_waiter.checks.empty(), "a blue release should not wake the red queue"
+    assert (lanes.available("red"), lanes.occupied("red")) == (0, 4)
+    assert (lanes.available("blue"), lanes.occupied("blue")) == (1, 2)
+
+    lanes.release(red)
+    red_ticket = await red_waiter.ticket()
+    assert (lanes.available("red"), lanes.occupied("red")) == (0, 4)
+    assert (lanes.available("blue"), lanes.occupied("blue")) == (1, 2)
+    lanes.release(red_ticket)
+    lanes.release(blue_ticket)
+    assert (lanes.available("red"), lanes.occupied("red")) == (4, 0)
+    assert (lanes.available("blue"), lanes.occupied("blue")) == (3, 0)
+
+
+@test
+async def test_cancelling_a_queued_reservation_preserves_existing_and_waiting_work() -> None:
+    running = await scenario()
+    lanes = running.lanes
+    held = await running.reserve_now("red", 3)
+    cancelled = running.enqueue("red", 4)
+    survivor = running.enqueue("red", 2)
+    await cancelled.next_check()
+    await survivor.next_check()
+    assert not cancelled.task.done() and not survivor.task.done()
+    assert (lanes.available("red"), lanes.occupied("red")) == (1, 3)
+
+    cancelled.task.cancel()
+    with assert_raises(asyncio.CancelledError):
+        await cancelled.ticket()
+    assert cancelled.task.cancelled()
+    assert not survivor.task.done()
+    assert (lanes.available("red"), lanes.occupied("red")) == (1, 3)
+
+    lanes.release(held)
+    survivor_ticket = await survivor.ticket()
+    assert (lanes.available("red"), lanes.occupied("red")) == (2, 2)
+    assert cancelled.checks.empty()
+    lanes.release(survivor_ticket)
+    full = await running.reserve_now("red", 4)
+    assert (lanes.available("red"), lanes.occupied("red")) == (0, 4)
+    lanes.release(full)
+    assert (lanes.available("red"), lanes.occupied("red")) == (4, 0)

@@ -1,0 +1,60 @@
+"""Read the local journal in sequence order."""
+
+import json
+from dataclasses import dataclass
+from pathlib import Path
+
+
+@dataclass(frozen=True)
+class Delivery:
+    sequence: int
+    recipient: str
+    body: str
+
+
+@dataclass(frozen=True)
+class ReplayWindow:
+    after: int
+    through: int
+
+
+def _decode(raw: str, location: str) -> Delivery:
+    try:
+        value: object = json.loads(raw)
+    except json.JSONDecodeError as error:
+        raise ValueError(f"{location}: invalid journal JSON") from error
+    if not isinstance(value, dict):
+        raise ValueError(f"{location}: expected a delivery object")
+
+    sequence: object = value.get("sequence")
+    recipient: object = value.get("recipient")
+    body: object = value.get("body")
+    if type(sequence) is not int or sequence <= 0:
+        raise ValueError(f"{location}: sequence must be a positive integer")
+    if not isinstance(recipient, str) or not isinstance(body, str):
+        raise ValueError(f"{location}: recipient and body must be strings")
+    return Delivery(sequence, recipient, body)
+
+
+def read_window(path: Path, window: ReplayWindow) -> tuple[Delivery, ...]:
+    """Read the available part of the window; the relay checks its end seal."""
+    records: list[Delivery] = []
+    previous = 0
+    expected = window.after + 1
+    with path.open(encoding="utf-8") as stream:
+        for index, raw in enumerate(stream, start=1):
+            location = f"{path.name}:{index}"
+            record = _decode(raw, location)
+            sequence = record.sequence
+            if sequence <= previous:
+                raise ValueError(f"{location}: sequence {sequence} is out of order")
+            previous = sequence
+            if sequence > window.through:
+                break
+            if sequence <= window.after:
+                continue
+            if sequence != expected:
+                raise ValueError(f"{location}: expected delivery {expected}, got {sequence}")
+            records.append(record)
+            expected += 1
+    return tuple(records)

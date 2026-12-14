@@ -1,0 +1,1 @@
+Write, change or review Snektest tests, or diagnose failures involving Snektest behavior such as collection, assertions, fixtures or async cleanup. For application-only fixes, start with the traceback and project code.

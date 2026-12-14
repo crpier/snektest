@@ -1,0 +1,1 @@
+One test errored and four passed. The next shipment was expected to run after a waiter was cancelled, but its dispatch was still awaiting an acquisition ticket when the 0.65-second deadline expired. The traceback shows where it stalled, not why. I would inspect how acquisition handles cancelled tickets and how release hands off the lane.

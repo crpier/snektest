@@ -1,0 +1,27 @@
+import asyncio
+from contextlib import suppress
+
+from snektest import test
+from subject import DuplicateTicket, TicketDesk
+
+
+@test
+async def test_duplicate_ticket_while_watching() -> None:
+    desk = TicketDesk()
+    desk.submit("A-17")
+    ready, stopped = asyncio.Event(), asyncio.Event()
+    watcher = asyncio.create_task(desk.watch(ready, stopped), name="ticket-watcher")
+    _ = await ready.wait()
+
+    try:
+        desk.submit("A-17")
+    except DuplicateTicket as exc:
+        assert str(exc) == "ticket already queued: A-17"
+        assert desk.queued() == ("A-17",)
+        return
+
+    _ = watcher.cancel()
+    with suppress(asyncio.CancelledError):
+        await watcher
+    assert stopped.is_set()
+    assert False, "duplicate submission should raise DuplicateTicket"

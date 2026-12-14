@@ -1,0 +1,127 @@
+F....                                                                    [100%]
+=================================== FAILURES ===================================
+______________ test_next_shipment_runs_after_waiter_is_cancelled _______________
+
+room = <test_public.Workroom object at [address]>
+
+    async def test_next_shipment_runs_after_waiter_is_cancelled(room: Workroom) -> None:
+        release = asyncio.Event()
+        labels: list[str] = []
+        loop = asyncio.get_running_loop()
+
+        async def pack_first() -> str:
+            await release.wait()
+            _ = loop.call_soon(withdrawn.cancel)
+            labels.append("P-101")
+            return "P-101"
+
+        async def pack_withdrawn() -> str:
+            labels.append("P-102")
+            return "P-102"
+
+        async def pack_next() -> str:
+            labels.append("P-103")
+            return "P-103"
+
+        first, first_submitted = room.submit("north-dock", pack_first)
+        await first_submitted.wait()
+        withdrawn, withdrawal_submitted = room.submit("north-dock", pack_withdrawn)
+        await withdrawal_submitted.wait()
+
+        _ = loop.call_soon(release.set)
+        async with asyncio.timeout(0.65):
+>           label = await room.dispatcher.run("north-dock", pack_next)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_public.py:70:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+app.py:61: in run
+    lane = await self._acquire(key)
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = <app.Dispatcher object at [address]>, key = 'north-dock'
+
+    async def _acquire(self, key: str) -> _Lane:
+        lane = self._lanes.get(key)
+        if lane is None:
+            lane = _Lane()
+            self._lanes[key] = lane
+            return lane
+
+        if len(lane.waiting) >= self._limit:
+            raise QueueFull(key, self._limit)
+
+        ticket = asyncio.get_running_loop().create_future()
+        lane.waiting.append(ticket)
+        try:
+>           await ticket
+E           asyncio.exceptions.CancelledError
+
+app.py:80: CancelledError
+
+The above exception was the direct cause of the following exception:
+
+room = <test_public.Workroom object at [address]>
+
+    async def test_next_shipment_runs_after_waiter_is_cancelled(room: Workroom) -> None:
+        release = asyncio.Event()
+        labels: list[str] = []
+        loop = asyncio.get_running_loop()
+
+        async def pack_first() -> str:
+            await release.wait()
+            _ = loop.call_soon(withdrawn.cancel)
+            labels.append("P-101")
+            return "P-101"
+
+        async def pack_withdrawn() -> str:
+            labels.append("P-102")
+            return "P-102"
+
+        async def pack_next() -> str:
+            labels.append("P-103")
+            return "P-103"
+
+        first, first_submitted = room.submit("north-dock", pack_first)
+        await first_submitted.wait()
+        withdrawn, withdrawal_submitted = room.submit("north-dock", pack_withdrawn)
+        await withdrawal_submitted.wait()
+
+        _ = loop.call_soon(release.set)
+>       async with asyncio.timeout(0.65):
+                   ^^^^^^^^^^^^^^^^^^^^^
+
+test_public.py:69:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = <Timeout [expired]>
+exc_type = <class 'asyncio.exceptions.CancelledError'>
+exc_val = CancelledError(), exc_tb = <traceback object at [address]>
+
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_val: BaseException | None,
+        exc_tb: TracebackType | None,
+    ) -> bool | None:
+        assert self._state in (_State.ENTERED, _State.EXPIRING)
+
+        if self._timeout_handler is not None:
+            self._timeout_handler.cancel()
+            self._timeout_handler = None
+
+        if self._state is _State.EXPIRING:
+            self._state = _State.EXPIRED
+
+            if self._task.uncancel() <= self._cancelling and exc_type is not None:
+                # Since there are no new cancel requests, we're
+                # handling this.
+                if issubclass(exc_type, exceptions.CancelledError):
+>                   raise TimeoutError from exc_val
+E                   TimeoutError
+
+<base-python>/lib/python3.15/asyncio/timeouts.py:115: TimeoutError
+=========================== short test summary info ============================
+FAILED test_public.py::test_next_shipment_runs_after_waiter_is_cancelled - Ti...
+1 failed, 4 passed in 0.67s

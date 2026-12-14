@@ -1,0 +1,2 @@
+Observations: Function-fixture setup fails before the test body, in reopened_inventory → received_backfill. The fixture ingests tideway revision 19 (FOAM-6=32, TAPE-48=9), then revision 17 (FOAM-6=28). The second ingest reaches stock_store.py:77 and raises DeliveryError for a conflicting revision 17 manifest. Four tests passed.
+Hypothesis: The journal mistakes a previously unseen older revision for a conflicting replay. Inspect stock_store.py’s record method first, then its caller’s publication logic.

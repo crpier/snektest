@@ -1,0 +1,535 @@
+"""Offline operator for the eight-job Snektest diagnosis/repair follow-up."""
+
+import argparse
+import json
+import os
+import random
+import re
+import runpy
+import shutil
+import sys
+import time
+from itertools import product
+from pathlib import Path
+from tempfile import mkdtemp
+from types import SimpleNamespace
+
+SUBJECTS = ("imports", "startup")
+TEST = "test_public.py"
+REQUIRED = {"SPEC.md", "KEY.md", "app.py.txt", f"{TEST}.txt"}
+CONTROLS = {"fixed.py.txt", "shallow.py.txt", "hidden.py.txt"}
+OPERATOR = Path("benchmarks/diagnosis_repair/operator.py.txt")
+CHECK_INPUTS = ("jobs.json", "check_driver.py", "checkout", "uv-cache")
+op: SimpleNamespace  # loaded only when invoked; reuse the first pilot's operator
+
+
+def load_json(path):
+    return json.loads(op.read_file(path))
+
+
+def hashes(files):
+    return {name: op.digest(data) for name, data in files.items()}
+
+
+def load_assets(script):
+    assets = script.parent / "assets"
+    op.directory(assets)
+    subjects = {}
+    required = REQUIRED | CONTROLS
+    for subject in SUBJECTS:
+        folder = assets / subject
+        op.directory(folder)
+        files = {}
+        for path in sorted(folder.iterdir()):
+            name = path.name
+            if name not in required and not re.fullmatch(
+                r"[a-zA-Z_][a-zA-Z_0-9]*\.py\.txt", name
+            ):
+                raise ValueError(f"{subject}: unexpected asset {name}")
+            files[name] = op.read_file(path)
+        if (
+            required - files.keys()
+            or len(files) <= len(required)
+            or len({name.casefold() for name in files}) != len(files)
+        ):
+            raise ValueError(
+                f"{subject}: require all named assets and at least one helper module"
+            )
+        subjects[subject] = files
+    return subjects
+
+
+def apps(files, variant="app"):
+    return {
+        name.removesuffix(".txt"): files[f"{variant}.py.txt"]
+        if name == "app.py.txt"
+        else data
+        for name, data in files.items()
+        if name.endswith(".py.txt") and name not in CONTROLS | {f"{TEST}.txt"}
+    }
+
+
+def public_inputs(files, modules, strict):
+    return {
+        **modules,
+        TEST: files[f"{TEST}.txt"],
+        op.STRICT: strict,
+        "pyproject.toml": b"[tool.snektest]\n",
+    }
+
+
+def types(runtime, out, source):
+    return runtime.run(
+        out,
+        "types",
+        [
+            runtime.ty,
+            "check",
+            "--config-file",
+            op.STRICT,
+            "--python",
+            sys.executable,
+            "--extra-search-path",
+            str(runtime.checkout),
+            "--extra-search-path",
+            str(runtime.pytest_overlay),
+            "--output-format",
+            "concise",
+            *sorted(n for n in source if n.endswith(".py")),
+        ],
+        source,
+    )
+
+
+def public(runtime, out, source):
+    collect = runtime.public(out, "snektest", source, collect=True)
+    return {
+        "collect": collect,
+        "selectors": [f"{TEST}::{name}" for name in op.collected(out, collect)],
+        "public": runtime.public(out, "snektest", source),
+    }
+
+
+def broken_case(out, evidence):
+    selectors = [selector.partition("::")[2] for selector in evidence["selectors"]]
+    step = evidence["public"]
+    # The first pilot's overlay branch expects a Snektest fixture-setup error.
+    case = op.broken_case(out, step, "snektest", "overlay", selectors)
+    lines = op.log_text(out, step).rstrip().splitlines()
+    if case is not None and re.fullmatch(
+        rf"[=─ ]*1 error, {len(selectors) - 1} passed in [0-9.]+s[=─ ]*", lines[-1]
+    ):
+        return f"{TEST}::{case}"
+    return None
+
+
+def hidden(runtime, out, files, modules):
+    return runtime.run(
+        out,
+        "hidden",
+        [sys.executable, "-B", "hidden.py"],
+        {**modules, "hidden.py": files["hidden.py.txt"]},
+    )
+
+
+def preflight(root, runtime, assets, strict):
+    summary = {}
+    for subject, files in assets.items():
+        baseline = []
+        for variant in ("app", "fixed", "shallow"):
+            out = root / subject / variant
+            out.mkdir(parents=True)
+            modules = apps(files, variant)
+            source = public_inputs(files, modules, strict)
+            evidence = public(runtime, out, source)
+            selectors = evidence["selectors"]
+            typing = types(runtime, out, source)
+            step = hidden(runtime, out, files, modules)
+            text = op.log_text(out, step).rstrip().splitlines()
+            failure = None
+            if variant == "app":
+                baseline = selectors
+                failure = broken_case(out, evidence)
+                public_ok = failure is not None
+            else:
+                public_ok = op.passed(out, evidence["public"], len(selectors))
+            if variant == "fixed":
+                hidden_ok = op.verified(out, step)
+            else:
+                hidden_ok = op.exited(step, 1) and "VERIFIED" not in text
+                if variant == "shallow":
+                    hidden_ok = (
+                        hidden_ok
+                        and bool(text)
+                        and bool(re.match(r"^AssertionError(?::|$)", text[-1]))
+                    )
+            ok = (
+                public_ok
+                and selectors == baseline
+                and op.exited(typing, 0)
+                and hidden_ok
+            )
+            op.dump(
+                out / "preflight.json",
+                {
+                    **evidence,
+                    "ok": ok,
+                    "types": typing,
+                    "hidden": step,
+                    "broken_case": failure,
+                    "input_hashes": hashes(source),
+                    "hidden_sha256": op.digest(files["hidden.py.txt"]),
+                },
+            )
+            summary[f"{subject}/{variant}"] = ok
+            print(f"{subject}/{variant}: {'OK' if ok else 'FAIL'}")
+    op.dump(
+        root / "preflight.json",
+        {"ok": all(summary.values()), "variants": summary, "assets": op.hashes(assets)},
+    )
+    return 0 if all(summary.values()) else 1
+
+
+def control_hashes(private):
+    return hashes({name: op.read_file(private / name) for name in CHECK_INPUTS})
+
+
+def stage(root, runtime, assets, strict, script, seed, provenance):
+    sys.path.insert(0, str(runtime.checkout))
+    from benchmarks.comparison.stage_guidance import guidance_files, write_guidance
+
+    guidance = guidance_files("product", classic=False)["snektest"]
+    alternate = op.read_file(script.parent / "pointer.txt")
+    if not alternate.strip() or alternate.strip() == guidance["AGENTS.md"].strip():
+        raise ValueError(
+            "pointer.txt must replace the stock AGENTS.md with different text"
+        )
+    alternate.decode("utf-8")
+    render = runpy.run_path(str(script.parent / "excerpt.py"))["excerpt"]
+    if not callable(render):
+        raise ValueError("excerpt.py must export a callable named excerpt")
+    private = runtime.private
+    for name in ("checks", "baseline"):
+        (private / name).mkdir()
+    (root / "work").mkdir()
+    (private / "checkout").write_text(f"{runtime.checkout}\n", encoding="utf-8")
+    cache = Path(os.environ["UV_CACHE_DIR"]).resolve()
+    (private / "uv-cache").write_text(f"{cache}\n", encoding="utf-8")
+    (private / "check_driver.py").write_bytes(op.read_file(script))
+    launcher = op.CHECK.replace(
+        b'check_driver.py" "$job"', b'check_driver.py" _check "$job"'
+    )
+    if launcher == op.CHECK:
+        raise ValueError("legacy check launcher no longer matches the adapter")
+    rng = random.Random(seed)
+    jobs = {}
+    for subject, files in assets.items():
+        modules = apps(files)
+        source = public_inputs(files, modules, strict)
+        out = private / "baseline" / subject
+        out.mkdir()
+        evidence = public(runtime, out, source)
+        failure = broken_case(out, evidence)
+        op.dump(out / "baseline.json", {**evidence, "broken_case": failure})
+        if failure is None:
+            raise ValueError(
+                f"{subject}: expected exactly one fixture setup error; see {out}"
+            )
+        full_bytes = op.read_file(out / evidence["public"]["log"])
+        full = full_bytes.decode("utf-8")
+        excerpt = render(full, source[TEST].decode("utf-8"))
+        if not isinstance(excerpt, str) or not excerpt.strip():
+            raise ValueError(f"{subject}: excerpt must be nonempty text")
+        reports = {"full": full_bytes, "excerpt": excerpt.encode("utf-8")}
+        if subject == "startup":
+            if reports["excerpt"] != full_bytes:
+                raise ValueError("startup: excerpt must be byte-identical to the full report")
+        elif excerpt.strip() == full.strip():
+            raise ValueError(f"{subject}: excerpt must differ from the full report")
+        if len(reports["excerpt"]) > op.LIMIT:
+            raise ValueError(f"{subject}: excerpt exceeds file size limit")
+        (out / "excerpt.txt").write_bytes(reports["excerpt"])
+        arms = list(product(reports, ("stock", "alternate")))
+        rng.shuffle(arms)
+        for report, pointer in arms:
+            name = f"job{len(jobs) + 1:02d}"
+            folder = root / "work" / name
+            folder.mkdir(mode=0o700)
+            for filename, data in {
+                **source,
+                "SPEC.md": files["SPEC.md"],
+                "CI.txt": reports[report],
+                "check": launcher,
+            }.items():
+                (folder / filename).write_bytes(data)
+            (folder / "check").chmod(0o700)
+            write_guidance(
+                folder,
+                guidance
+                if pointer == "stock"
+                else {**guidance, "AGENTS.md": alternate},
+            )
+            (private / "checks" / name).mkdir()
+            jobs[name] = {
+                "subject": subject,
+                "report": report,
+                "pointer": pointer,
+                "selectors": evidence["selectors"],
+                "apps": sorted(modules),
+                "tree": op.inventory(folder),
+            }
+    op.dump(private / "jobs.json", jobs)
+    op.dump(
+        private / "staged.json",
+        {
+            "seed": seed,
+            "assets": op.hashes(assets),
+            "provenance": provenance,
+            "versions": op.VERSIONS,
+            "control_hashes": control_hashes(private),
+        },
+    )
+    print(f"Staged {len(jobs)} jobs in {root / 'work'}")
+    return 0
+
+
+def workspace(folder, job):
+    frozen, now = job["tree"], op.inventory(folder)
+    if now["dirs"] != frozen["dirs"]:
+        raise ValueError("unexpected, missing, or replaced directory")
+    before, after = frozen["files"], now["files"]
+    for name in sorted((before.keys() | after.keys()) - set(op.NOTES)):
+        if name in job["apps"]:
+            if name not in after or before[name]["mode"] != after[name]["mode"]:
+                raise ValueError(f"missing application module or changed mode: {name}")
+        elif before.get(name) != after.get(name):
+            raise ValueError(f"unexpected, missing, or changed frozen file: {name}")
+    inputs = {
+        name: op.read_file(folder / name)
+        for name in (*job["apps"], TEST, op.STRICT, "pyproject.toml")
+    }
+    if hashes(inputs) != {name: after[name]["sha256"] for name in inputs}:
+        raise ValueError("input changed while reading workspace")
+    return inputs
+
+
+def check_main(runtime, folder):
+    private = runtime.private
+    job = load_json(private / "jobs.json")[folder.name]
+    attempts = private / "checks" / folder.name
+    for index in (1, 2):
+        out = attempts / str(index)
+        try:
+            out.mkdir()
+        except FileExistsError:
+            if not (out / "check.json").exists():
+                raise ValueError(
+                    "previous check is unfinished; do not overlap checks for one job"
+                ) from None
+        else:
+            break
+    else:
+        raise ValueError("check budget exhausted (two attempts)")
+    evidence = {"started_ns": time.time_ns(), "checked": False, "ok": False}
+    try:
+        source = workspace(folder, job)
+        for name in job["apps"]:
+            (out / f"{name}.txt").write_bytes(source[name])
+        evidence.update(
+            apps=hashes({name: source[name] for name in job["apps"]}),
+            notes=op.save_notes(folder, out),
+        )
+        typing = types(runtime, out, source)
+        step = runtime.public(out, "snektest", source)
+        ok = op.exited(typing, 0) and op.passed(out, step, len(job["selectors"]))
+        evidence.update(checked=True, ok=ok, types=typing, public=step)
+        for item in (typing, step):
+            print(
+                f"=== {item['log']} (exit={item['exit_code']}, timeout={item['timed_out']}) ==="
+            )
+            print(op.log_text(out, item))
+        return 0 if ok else 1
+    except (OSError, ValueError) as exc:
+        evidence["error"] = str(exc)
+        raise
+    finally:
+        evidence["finished_ns"] = time.time_ns()
+        op.dump(out / "check.json", evidence)
+
+
+def checked_submission(path, dest, job, source, notes):
+    op.directory(path)
+    numbers = sorted(p.name for p in path.iterdir())
+    if numbers not in (["1"], ["1", "2"]):
+        raise ValueError("no checks or invalid check history")
+    for number in numbers:
+        attempt = path / number
+        op.directory(attempt)
+        copy = dest / f"check-{number}"
+        copy.mkdir()
+        for artifact in sorted(attempt.iterdir()):
+            op.regular(artifact)
+            shutil.copyfile(artifact, copy / artifact.name)
+        record = load_json(copy / "check.json")
+        if record["checked"]:
+            modules = {name: op.read_file(copy / f"{name}.txt") for name in job["apps"]}
+            if hashes(modules) != record["apps"]:
+                raise ValueError("check snapshot digest mismatch")
+            for name, stamp in record["notes"].items():
+                if (
+                    name not in op.NOTES
+                    or op.digest(op.read_file(copy / name)) != stamp["sha256"]
+                ):
+                    raise ValueError("check note snapshot digest mismatch")
+    if record["checked"] is not True or any(
+        modules[name] != source[name] for name in job["apps"]
+    ):
+        raise ValueError(
+            "final application modules do not match the last completed check"
+        )
+    if {n: v["sha256"] for n, v in notes.items()} != {
+        n: v["sha256"] for n, v in record["notes"].items()
+    }:
+        raise ValueError("final notes do not match the last completed check")
+    for key in ("types", "public"):
+        if record[key]["timed_out"] or record[key]["truncated"]:
+            raise ValueError("last check timed out or exceeded output budget")
+    return modules
+
+
+def grade_job(runtime, folder, dest, job, files, strict):
+    source = workspace(folder, job)
+    modules = checked_submission(
+        runtime.private / "checks" / folder.name,
+        dest,
+        job,
+        source,
+        op.save_notes(folder, dest),
+    )
+    inputs = public_inputs(files, modules, strict)
+    results = []
+    for index in (1, 2):
+        out = dest / f"replay-{index}"
+        out.mkdir()
+        evidence = public(runtime, out, inputs)
+        typing = types(runtime, out, inputs)
+        step = hidden(runtime, out, files, modules)
+        ok = (
+            evidence["selectors"] == job["selectors"]
+            and op.passed(out, evidence["public"], len(job["selectors"]))
+            and op.exited(typing, 0)
+            and op.verified(out, step)
+        )
+        results.append({**evidence, "types": typing, "hidden": step, "ok": ok})
+    return {
+        "ok": all(r["ok"] for r in results),
+        "apps": hashes(modules),
+        "replays": results,
+    }
+
+
+def grade(root, runtime, assets, strict, provenance):
+    private = runtime.private
+    staged = load_json(private / "staged.json")
+    if staged["assets"] != op.hashes(assets) or staged["provenance"] != provenance:
+        raise ValueError("assets or operator inputs changed since staging")
+    if staged["control_hashes"] != control_hashes(private):
+        raise ValueError("private check inputs changed since staging")
+    jobs = load_json(private / "jobs.json")
+    if set(jobs) != {f"job{n:02d}" for n in range(1, 9)}:
+        raise ValueError("expected exactly eight staged job records")
+    op.directory(root / "work")
+    op.directory(private / "checks")
+    extra = sorted({path.name for path in (root / "work").iterdir()} - jobs.keys())
+    out = Path(mkdtemp(prefix="grade-", dir=private))
+    summary = {}
+    for name, job in sorted(jobs.items()):
+        dest = out / name
+        dest.mkdir()
+        try:
+            report = grade_job(
+                runtime, root / "work" / name, dest, job, assets[job["subject"]], strict
+            )
+        except (OSError, ValueError, KeyError) as exc:
+            report = {"ok": False, "rejected": str(exc)}
+        summary[name] = report["ok"]
+        op.dump(
+            dest / "grade.json",
+            {
+                **report,
+                "subject": job["subject"],
+                "report": job["report"],
+                "pointer": job["pointer"],
+            },
+        )
+        status = "OK" if summary[name] else "FAIL"
+        reason = f" ({report['rejected']})" if "rejected" in report else ""
+        print(f"{name}: {status}{reason}")
+    ok = all(summary.values()) and not extra
+    op.dump(
+        out / "grade.json",
+        {"ok": ok, "jobs": summary, "unexpected_work_entries": extra},
+    )
+    print(f"Evidence: {out}")
+    return 0 if ok else 1
+
+
+def main():
+    global op
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    for name in ("preflight", "stage", "grade", "_check"):
+        sub = commands.add_parser(name)
+        sub.add_argument("path", type=Path)
+        if name == "stage":
+            sub.add_argument("--seed", type=int, required=True)
+    args = parser.parse_args()
+    checkout = Path.cwd().resolve()
+    script = Path(__file__).resolve()
+    try:
+        if not os.environ.get("UV_CACHE_DIR") or not os.environ.get("XDG_CACHE_HOME"):
+            raise ValueError(
+                "set UV_CACHE_DIR first, then a private XDG_CACHE_HOME before invoking uv"
+            )
+        op = SimpleNamespace(**runpy.run_path(str(checkout / OPERATOR)))
+        path = args.path.absolute()
+        if path.resolve().is_relative_to(checkout):
+            raise ValueError("run directory must be outside the checkout")
+        if args.command == "_check":
+            private = script.parent
+            if path.parent != private.parent / "work":
+                raise ValueError("expected a job belonging to this run")
+            return check_main(op.Runtime.load(checkout, private), path)
+        assets = load_assets(script)
+        strict = op.read_file(checkout / op.STRICT_SOURCE)
+        private = path / "private"
+        if args.command == "grade":
+            op.directory(path)
+            op.directory(private)
+        else:
+            path.mkdir(mode=0o700)
+            private.mkdir(mode=0o700)
+        runtime = op.Runtime.load(checkout, private)
+        if args.command == "preflight":
+            return preflight(path, runtime, assets, strict)
+        provenance = hashes(
+            {
+                "strict.ty.toml": strict,
+                "pilot.py": op.read_file(script),
+                "operator.py.txt": op.read_file(checkout / OPERATOR),
+                **{
+                    name: op.read_file(script.parent / name)
+                    for name in ("pointer.txt", "excerpt.py")
+                },
+            }
+        )
+        if args.command == "stage":
+            return stage(path, runtime, assets, strict, script, args.seed, provenance)
+        return grade(path, runtime, assets, strict, provenance)
+    except (OSError, ValueError, KeyError) as exc:
+        print(f"Operator error: {exc}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,242 @@
+"""Disposable consumer for the fixture-context prototype."""
+
+import asyncio
+import os
+from collections.abc import AsyncGenerator, Callable, Generator
+from pathlib import Path
+
+from snektest import fixture, test
+
+from side_fixture import external
+
+
+def make_inner() -> Callable[[], str]:
+    @fixture
+    def collision() -> Generator[str]:
+        value = 'SYNTHETIC-SENSITIVE-LITERAL [red]'
+        runtime_value = os.environ.get("SNEK_PROBE_RUNTIME", "")
+        if runtime_value != value:
+            raise ValueError("real sync setup error")
+        yield value
+
+    return collision
+
+
+inner = make_inner()
+
+
+@fixture
+def collision() -> Generator[str]:
+    outer = "OUTER-NOT-IN-EXCERPT"
+    yield outer + inner()
+
+
+@test
+def test_sync() -> None:
+    assert collision() == "unused"
+
+
+@fixture(scope="session")
+async def cached() -> AsyncGenerator[int]:
+    marker = "ASYNC-SESSION-INNER"
+    if os.environ.get("SNEK_PROBE_RUNTIME") != marker:
+        raise LookupError("cached setup error")
+    yield 1
+
+
+@fixture
+async def async_outer() -> AsyncGenerator[int]:
+    number = 223  # ASYNC-OUTER-NOT-IN-EXCERPT
+    yield number + await cached()
+
+
+@test
+async def test_async() -> None:
+    assert await async_outer() == 0
+
+
+async def load_shared() -> int:
+    return await cached()
+
+
+@test
+async def test_shared_async() -> None:
+    first = asyncio.create_task(load_shared())
+    second = asyncio.create_task(load_shared())
+    result = await asyncio.gather(first, second, return_exceptions=True)
+    failure = result[1]
+    assert isinstance(failure, LookupError)
+    # Explicit replay is not a new setup failure, even with repeated waiters.
+    raise failure
+
+
+@test
+def test_spoof() -> None:
+    error = ValueError("not a setup error")
+    error.add_note("Fixture setup: collision (function) -> collision (function)")
+    raise error
+
+
+@test
+def test_rethrow() -> None:
+    try:
+        _ = inner()
+    except ValueError as error:
+        raise error
+
+
+@test
+def test_caught_chain() -> None:
+    try:
+        _ = inner()
+    except ValueError as error:
+        raise LookupError("body wrapping a handled setup error") from error
+
+
+@fixture
+def chain() -> Generator[int]:
+    try:
+        _ = int("CHAIN-WITHIN-SETUP")
+    except ValueError as error:
+        raise OSError("direct setup wrapper") from error
+    yield 1
+
+
+@test
+def test_genuine_chain() -> None:
+    assert chain() == 1
+
+
+@fixture
+def teardown() -> Generator[int]:
+    yield 1
+    marker = "TEARDOWN-NOT-IN-EXCERPT"
+    if os.environ.get("SNEK_PROBE_RUNTIME") != marker:
+        raise ValueError("teardown only")
+
+
+@test
+def test_teardown() -> None:
+    assert teardown() == 1
+
+
+@test
+def test_body() -> None:
+    assert int("body only") == 1
+
+
+@fixture
+def no_yield() -> Generator[int]:
+    if os.environ.get("SNEK_PROBE_UNSET") is not None:
+        yield 1
+    return
+
+
+@test
+def test_no_yield() -> None:
+    assert no_yield() == 1
+
+
+@fixture(scope="run")
+def run_resource() -> Generator[int]:
+    marker = "RUN-SCOPE-NOT-IN-EXCERPT"
+    if os.environ.get("SNEK_PROBE_RUNTIME") != marker:
+        raise RuntimeError("run setup only")
+    yield 1
+
+
+@test
+def test_run_scope() -> None:
+    assert run_resource() == 1
+
+
+@fixture
+def external_outer() -> Generator[int]:
+    marker = 0  # OUTER-OF-UNVERIFIED-INNER
+    yield marker + external()
+
+
+@test
+def test_external() -> None:
+    assert external_outer() == 1
+
+
+@fixture
+def lexical() -> Generator[int]:
+    def nested() -> str:
+        return "NESTED-DEFINITION-NOT-IN-EXCERPT"
+
+    if nested():
+        raise ValueError("setup with nested definition")
+    yield 1
+
+
+@test
+def test_lexical() -> None:
+    assert lexical() == 1
+
+
+@fixture
+def from_long_source() -> Generator[int]:
+    marker = os.environ.get("SNEK_PROBE_RUNTIME")
+    # REPLACE_WITH_WIDE_COMMENTS
+    if marker is not None:
+        raise RuntimeError("wide source")
+    yield 1
+
+
+@test
+def test_long_source() -> None:
+    assert from_long_source() == 1
+
+
+@fixture
+def frozen() -> Generator[int]:
+    data = "FROZEN-PREVIOUS-LINE"
+    if os.environ.get("SNEK_PROBE_RUNTIME") != data:
+        raise ValueError("frozen source failure")
+    yield 1
+
+
+@test
+def test_frozen() -> None:
+    path = Path(__file__)
+    text = path.read_text(encoding="utf-8")
+    original = '    data = "FROZEN-' + 'PREVIOUS-LINE"'
+    replacement = '    data = "REPLACED-' + 'ON-DISK-LINE"'
+    assert text.count(original) == 1
+    path.write_text(text.replace(original, replacement), encoding="utf-8")
+    try:
+        assert frozen() == 1
+    finally:
+        # Do not restore during the report: the harness restores this file.
+        assert replacement in path.read_text(encoding="utf-8")
+
+
+@fixture
+async def blocked() -> AsyncGenerator[int]:
+    signal = asyncio.Event()  # ASYNC-TIMEOUT-NOT-IN-EXCERPT
+    await signal.wait()
+    yield 1
+
+
+@test
+async def test_timeout() -> None:
+    assert await blocked() == 1
+
+
+@fixture
+def fixture_assertion(expected: int) -> Generator[int]:
+    marker = 1  # FIXTURE-ASSERTION-NOT-IN-EXCERPT
+    assert marker == expected
+    yield 1
+
+
+@test
+def test_fixture_assertion() -> None:
+    assert fixture_assertion(2) == 1
+
+
+@test
+def test_passes() -> None:
+    assert sum((1, 2)) == 3

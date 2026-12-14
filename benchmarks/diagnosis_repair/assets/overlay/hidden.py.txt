@@ -1,0 +1,83 @@
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from app import ConfigError, Processor, Reading, Settings, import_settings
+
+
+def write_layer(root: Path, name: str, content: str) -> Path:
+    path = root / name
+    _ = path.write_text(content, encoding="utf-8")
+    return path
+
+
+def expect_rejection(paths: tuple[Path, ...], reason: str) -> None:
+    try:
+        _ = import_settings("export", paths)
+    except ConfigError:
+        return
+    assert False, reason
+
+
+def check_layer_boundary(root: Path) -> None:
+    site = write_layer(
+        root,
+        "site.toml",
+        "[defaults]\nmaximum = 0\n[scopes.export]\nminimum = 100\n"
+        "[scopes.internal]\nminimum = 1\nmaximum = 20\n",
+    )
+    release = write_layer(
+        root,
+        "release.toml",
+        "[defaults]\nmaximum = 99\n[scopes.export]\nmaximum = 100\ndeduplicate = true\n",
+    )
+    try:
+        settings = import_settings("export", (site, release))
+    except ConfigError as error:
+        raise AssertionError("a later layer completes a valid singleton range") from error
+    assert settings == Settings(minimum=100, maximum=100, deduplicate=True)
+
+    low = Reading("europe", 99)
+    first = Reading(" Europe ", 100)
+    duplicate = Reading("EUROPE", 100)
+    other = Reading("asia", 100)
+    processor = Processor(settings)
+    assert processor.process((low, first, duplicate, other)) == (first, other)
+    assert processor.process((duplicate,)) == (duplicate,)
+
+
+def check_validation(root: Path) -> None:
+    for content, reason in (
+        ("[defaults]\nminimum = true\n", "boolean accepted as a score"),
+        ("[defaults]\nmaximum = 101\n", "score above 100 accepted"),
+        ("[scopes.internal]\nformat = 'csv'\n", "unknown unselected option accepted"),
+        ("[defaults\nminimum = 2\n", "malformed TOML accepted"),
+        ("[defaults]\nminimum = 80\nmaximum = 20\n", "inverted range accepted"),
+    ):
+        invalid = write_layer(root, "invalid.toml", content)
+        expect_rejection((invalid,), reason)
+
+    site = write_layer(root, "limits.toml", "[defaults]\nmaximum = 35\n")
+    tenant = write_layer(root, "tenant.toml", "[scopes.export]\nminimum = 40\n")
+    expect_rejection((site, tenant), "inverted range assembled from sparse tables accepted")
+
+
+def check_default_processing() -> None:
+    processor = Processor(import_settings("export", ()))
+    low = Reading("sensor", -1)
+    zero = Reading("sensor", 0)
+    hundred = Reading("Sensor", 100)
+    high = Reading("sensor", 101)
+    assert processor.process((low, zero, hundred, high)) == (zero, hundred)
+
+
+def main() -> None:
+    with TemporaryDirectory(prefix="score-layers-") as directory:
+        root = Path(directory)
+        check_default_processing()
+        check_layer_boundary(root)
+        check_validation(root)
+    print("VERIFIED")
+
+
+if __name__ == "__main__":
+    main()

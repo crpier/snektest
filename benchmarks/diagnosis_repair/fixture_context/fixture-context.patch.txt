@@ -1,0 +1,580 @@
+--- /dev/null
++++ b/snektest/_fixture_context.py
+@@ -0,0 +1,293 @@
++"""Private opt-in source observation for the local CLI console reporter."""
++
++lazy import ast
++lazy from collections.abc import Generator
++lazy from contextlib import contextmanager
++lazy from contextvars import ContextVar
++lazy from dataclasses import dataclass, field
++lazy from inspect import CO_ASYNC_GENERATOR, CO_GENERATOR
++lazy from opcode import opmap
++lazy from threading import get_ident
++lazy from types import CodeType, FrameType, TracebackType
++
++lazy from snektest.models import ErrorResult, ExceptionDiagnostic, TestCase, TestResult
++
++_MAX_MODULE_CHARS = 256 * 1024
++_MAX_RUN_CHARS = 2 * 1024 * 1024
++_MAX_MODULES = 64
++_MAX_TRACEBACK = 128
++_MAX_OBSERVATIONS = 64
++_MAX_LINES = 7
++_MAX_COLUMNS = 100
++_MAX_BYTES = 900
++_RAISE_VARARGS = opmap["RAISE_VARARGS"]
++
++
++@dataclass(frozen=True, slots=True)
++class _Source:
++    code: CodeType
++    lines: tuple[str, ...]
++    first: int
++    last: int
++
++
++@dataclass(slots=True)
++class _Run:
++    sources: dict[int, _Source] = field(default_factory=dict)
++    chars: int = 0
++    modules: int = 0
++    collecting: bool = True
++
++
++@dataclass(frozen=True, slots=True)
++class _Excerpt:
++    before_line: int
++    rows: tuple[str, ...]
++
++
++@dataclass(frozen=True, slots=True)
++class _Setup:
++    traceback: TracebackType
++    excerpt: _Excerpt | None
++
++
++@dataclass(slots=True)
++class _Case:
++    run: _Run
++    test_case: TestCase
++    observations: dict[int, _Setup] = field(default_factory=dict)
++    result: tuple[ExceptionDiagnostic, _Excerpt] | None = None
++    open: bool = True
++    owner_thread: int = field(default_factory=get_ident)
++
++    def _find(self, traceback: TracebackType | None) -> _Setup | None:
++        for _ in range(_MAX_TRACEBACK):
++            if traceback is None:
++                break
++            setup = self.observations.get(id(traceback))
++            if setup is not None and setup.traceback is traceback:
++                return setup
++            # A new explicit raise can append a stale traceback from a caught
++            # setup error. The async driver's genuine delivery is registered
++            # above and follows its original traceback rather than old waiters.
++            offset = traceback.tb_lasti
++            code = traceback.tb_frame.f_code.co_code
++            if (
++                0 <= offset < len(code) - 1
++                and code[offset] == _RAISE_VARARGS
++                and code[offset + 1]
++            ):
++                break
++            traceback = traceback.tb_next
++        else:
++            if traceback is not None:
++                # No fallback to an enclosing fixture when the path is unknown.
++                return _Setup(traceback, None)
++        return None
++
++    def _remember(self, traceback: TracebackType, excerpt: _Excerpt | None) -> None:
++        if len(self.observations) == _MAX_OBSERVATIONS:
++            self.open = False
++            self.observations.clear()
++        if self.open:
++            # Keep anchors alive until the case ends, so IDs cannot be recycled.
++            self.observations[id(traceback)] = _Setup(traceback, excerpt)
++
++    def first_advance_failed(
++        self, traceback: TracebackType | None, frame: FrameType | None
++    ) -> None:
++        if not self.open or traceback is None:
++            return
++        site = traceback.tb_next
++        if site is None or site.tb_frame is not frame:
++            self._remember(traceback, None)
++            return
++        inner = self._find(site)
++        excerpt = self._excerpt(site) if inner is None else inner.excerpt
++        self._remember(traceback, excerpt)
++
++    def delivered(
++        self, traceback: TracebackType | None, origin: TracebackType | None
++    ) -> None:
++        if self.open and traceback is not None:
++            original = self._find(origin)
++            self._remember(
++                traceback, original.excerpt if original is not None else None
++            )
++
++    def error_excerpt(
++        self, test_case: TestCase, traceback: TracebackType
++    ) -> _Excerpt | None:
++        if self.open and self.test_case is test_case:
++            setup = self._find(traceback)
++            return setup.excerpt if setup is not None else None
++        return None
++
++    def _excerpt(self, site: TracebackType) -> _Excerpt | None:
++        code = site.tb_frame.f_code
++        source = self.run.sources.get(id(code))
++        lineno = site.tb_lineno
++        if (
++            source is None
++            or source.code is not code
++            or not source.first < lineno <= source.last
++        ):
++            return None
++        rows: list[str] = []
++        remaining = _MAX_BYTES
++        for number in range(
++            lineno - 1, max(source.first - 1, lineno - _MAX_LINES - 1), -1
++        ):
++            original = source.lines[number - 1]
++            # Expand a bounded prefix, then replace terminal control/format
++            # characters. Literal source is still potentially sensitive.
++            safe = "".join(
++                c if c.isprintable() else "?"
++                for c in original[:_MAX_COLUMNS].expandtabs(4)
++            )
++            prefix = f"  {number} | "
++            width = _MAX_COLUMNS - len(prefix)
++            if len(safe) > width:
++                safe = safe[: width - 1] + "…"
++            row = (prefix + safe).rstrip()
++            size = len(row.encode("utf-8")) + 2  # Reserve for either LF or CRLF.
++            if size > remaining:
++                break
++            remaining -= size
++            rows.append(row)
++        return _Excerpt(lineno, tuple(reversed(rows))) if rows else None
++
++
++_run = ContextVar[_Run | None]("snektest_fixture_context_run", default=None)
++_case = ContextVar[_Case | None]("snektest_fixture_context_case", default=None)
++
++
++@contextmanager
++def observe_fixture_context() -> Generator[None]:
++    run = _Run()
++    token = _run.set(run)
++    try:
++        yield
++    finally:
++        # Offloaded collection can survive cancellation of its awaiter.
++        run.collecting = False
++        run.sources = {}
++        _run.reset(token)
++
++
++def wants_fixture_source(source: str) -> bool:
++    run = _run.get()
++    return (
++        run is not None
++        and run.collecting
++        and _case.get() is None
++        and len(source) <= _MAX_MODULE_CHARS
++        and run.chars + len(source) <= _MAX_RUN_CHARS
++        and run.modules < _MAX_MODULES
++    )
++
++
++def freeze_fixture_source(source: str, tree: ast.Module, module: CodeType) -> None:
++    run = _run.get()
++    if run is None or not wants_fixture_source(source):
++        return
++    destination = run.sources
++    # The decorator location is how CPython locates a decorated code object.
++    # Ambiguous or unrecognized declarations need no diagnostic.
++    declarations: dict[int, ast.FunctionDef | ast.AsyncFunctionDef] = {}
++    ambiguous: set[int] = set()
++    for node in ast.walk(tree):
++        if (
++            isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
++            and node.end_lineno is not None
++        ):
++            start = (
++                node.decorator_list[0].lineno if node.decorator_list else node.lineno
++            )
++            if start in declarations:
++                ambiguous.add(start)
++            declarations[start] = node
++        elif isinstance(node, (ast.Lambda, ast.GeneratorExp)):
++            # Expression code could also begin on a declaration's first line.
++            ambiguous.add(node.lineno)
++    lines = tuple(source.split("\n"))
++    pending = [module]
++    entries: dict[int, _Source] = {}
++    while pending:
++        code = pending.pop()
++        pending.extend(c for c in code.co_consts if isinstance(c, CodeType))
++        first = code.co_firstlineno
++        if (
++            code.co_flags & (CO_GENERATOR | CO_ASYNC_GENERATOR)
++            and first not in ambiguous
++            and (node := declarations.get(first)) is not None
++            and node.end_lineno is not None
++            and node.lineno < node.body[0].lineno
++            and not any(
++                child is not node
++                and isinstance(
++                    child,
++                    (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda),
++                )
++                for child in ast.walk(node)
++            )
++        ):
++            entries[id(code)] = _Source(
++                code, lines, node.body[0].lineno, node.end_lineno
++            )
++    if entries and wants_fixture_source(source):
++        destination.update(entries)
++        run.modules += 1
++        run.chars += len(source)
++
++
++@contextmanager
++def fixture_context_case(test_case: TestCase) -> Generator[None]:
++    run = _run.get()
++    if run is None:
++        yield
++        return
++    parent = _case.get()
++    run.collecting = False
++    case = _Case(run, test_case) if parent is None else None
++    # Nested runners must not publish the outer test's source or contribute to it.
++    case_token = _case.set(case)
++    run_token = _run.set(None) if parent is not None else None
++    try:
++        yield
++    finally:
++        if case is not None:
++            case.open = False
++            case.observations.clear()
++            case.result = None
++        if run_token is not None:
++            _run.reset(run_token)
++        _case.reset(case_token)
++
++
++def current_fixture_capture() -> _Case | None:
++    case = _case.get()
++    return (
++        case
++        if case is not None and case.open and case.owner_thread == get_ident()
++        else None
++    )
++
++
++def stop_observing_fixture_setup(test_case: TestCase) -> None:
++    case = current_fixture_capture()
++    if case is not None and case.test_case is test_case:
++        case.open = False
++        case.observations.clear()
++
++
++def reported_fixture_context(result: TestResult) -> _Excerpt | None:
++    case = _case.get()
++    if (
++        case is None
++        or case.result is None
++        or not isinstance(result.result, ErrorResult)
++    ):
++        return None
++    diagnostic, excerpt = case.result
++    return excerpt if diagnostic is result.result.exception else None
+--- a/snektest/assertion_rewrite.py
++++ b/snektest/assertion_rewrite.py
+@@ -10,6 +10,7 @@
+ lazy from types import CodeType, CoroutineType, ModuleType
+ lazy from typing import override
+
++lazy from snektest._fixture_context import freeze_fixture_source, wants_fixture_source
+ lazy from snektest.declarations import registering_cases
+ lazy from snektest.equality import describe_statement
+ lazy from snektest.models import AssertionFailure, CollectionError
+@@ -273,11 +274,17 @@
+             msg = f"No Python source for test module {fullname}"
+             raise CollectionError(msg)
+         filename = self.get_filename(fullname)
+-        if not re.search(r"\bassert\b", source):
++        rewrite = re.search(r"\bassert\b", source) is not None
++        keep_source = wants_fixture_source(source)
++        if not rewrite and not keep_source:
+             return compile(source, filename, "exec", dont_inherit=True)
+         tree = ast.parse(source, filename=filename)
+-        _Rewrite(source).visit(tree)
+-        return compile(tree, filename, "exec", dont_inherit=True)
++        if rewrite:
++            _Rewrite(source).visit(tree)
++        code = compile(tree, filename, "exec", dont_inherit=True)
++        if keep_source:
++            freeze_fixture_source(source, tree, code)
++        return code
+
+     @override
+     def exec_module(self, module: ModuleType) -> None:
+--- a/snektest/async_fixtures.py
++++ b/snektest/async_fixtures.py
+@@ -8,6 +8,7 @@
+ lazy from sys import exc_info
+ lazy from types import TracebackType
+
++lazy from snektest._fixture_context import current_fixture_capture
+ lazy from snektest.models import (
+     DEFAULT_CLEANUP_TIMEOUT_SECONDS,
+     BadRequestError,
+@@ -168,7 +169,12 @@
+         if isinstance(outcome, _Failure):
+             # Snapshots follow the setup task, not previous waiters' re-raises.
+             _fixture_setup_origin = outcome.traceback
+-            raise outcome.error
++            try:
++                raise outcome.error  # noqa: TRY301 -- anchor this exact delivery frame
++            except Exception:
++                if (capture := current_fixture_capture()) is not None:
++                    capture.delivered(exc_info()[2], outcome.traceback)
++                raise
+         return outcome.value
+
+     def flush_warnings(self) -> None:
+--- a/snektest/cli.py
++++ b/snektest/cli.py
+@@ -10,6 +10,7 @@
+
+ lazy from snektest._case_order import MAX_SHUFFLE_SEED, CaseOrder
+ lazy from snektest._failure_history import History
++lazy from snektest._fixture_context import observe_fixture_context
+ lazy from snektest._rerun import RerunInvocation, order_replay_command
+ lazy from snektest._version import __version__
+ lazy from snektest.agent_docs import (
+@@ -125,6 +126,7 @@
+     fail_fast: bool = False
+     failed: bool = False
+     filters: tuple[str, ...] = ()
++    fixture_context: bool = False
+     full_traceback: bool = False
+     json_output: bool = False
+     junit_output: str | None = None
+@@ -192,6 +194,8 @@
+                     Still-running interval, at least 0.05 seconds (default: 5)
+   --collect-only    List selected test identifiers without running test bodies
+   --full-traceback  Include framework frames in collection error diagnostics
++  --fixture-context Show nearby test source for fixture setup errors (local console only)
++                    May expose source literals
+   --allow-empty     Exit successfully when no tests are selected
+   --reverse         Reverse the selected occurrences after collection and filtering
+   --shuffle SEED    Shuffle the selected occurrences with an ASCII decimal seed (0..4294967295)
+@@ -406,6 +410,7 @@
+     example_name: str | None = None
+     fail_fast = False
+     failed = False
++    fixture_context = False
+     full_traceback = False
+     junit_output: str | None = None
+     junit_option_seen = False
+@@ -502,6 +507,8 @@
+                 collect_only = True
+             elif arg == "--full-traceback":
+                 full_traceback = True
++            elif arg == "--fixture-context":
++                fixture_context = True
+             elif arg == "--junit-output":
+                 junit_output = arguments.value(
+                     arg,
+@@ -641,6 +648,8 @@
+
+     if first_error is not None:
+         return first_error
++    if fixture_context and workers is not None:
++        return ParseError("--fixture-context is local-only; rerun without --workers")
+     if order is not None:
+         if workers is not None:
+             return ParseError("Cannot combine --reverse or --shuffle with --workers")
+@@ -697,6 +706,7 @@
+         fail_fast=fail_fast,
+         failed=failed,
+         filters=tuple(filters),
++        fixture_context=fixture_context,
+         full_traceback=full_traceback,
+         json_output=invocation.json_override is True,
+         junit_output=junit_output,
+@@ -1192,7 +1202,12 @@
+     structured_error: dict[str, object] | None = None
+     structured_exit_code = 2
+     summary: RunResult | None = None
+-    with capture_context:
++    fixture_context = (
++        observe_fixture_context()
++        if options.fixture_context and not options.json_output
++        else nullcontext()
++    )
++    with capture_context, fixture_context:
+         try:
+             summary = cast(
+                 "RunResult",
+--- a/snektest/execution.py
++++ b/snektest/execution.py
+@@ -11,6 +11,11 @@
+ lazy from typing import Any, cast
+
+ lazy from snektest._exception_groups import walk_group_members
++lazy from snektest._fixture_context import (
++    current_fixture_capture,
++    fixture_context_case,
++    stop_observing_fixture_setup,
++)
+ lazy from snektest._typing_configuration import typing_configuration
+ lazy from snektest.benchmark import collect_benchmarks
+ lazy from snektest.benchmark_baseline import BenchmarkBaseline
+@@ -377,11 +382,20 @@
+             if exc_type is None or exc_value is None or traceback is None:
+                 msg = "Invalid exception info gathered. This shouldn't be possible!"
+                 raise UnreachableError(msg) from None
++            capture = current_fixture_capture() if not is_assertion else None
++            excerpt = (
++                capture.error_excerpt(test_case, traceback)
++                if capture is not None
++                and not issubclass(type(error), BaseExceptionGroup)
++                else None
++            )
+             diagnostic = snapshot_exception(
+                 cast("type[BaseException]", exc_type),
+                 cast("BaseException", exc_value),
+                 traceback,
+             )
++            if capture is not None and excerpt is not None:
++                capture.result = diagnostic, excerpt
+             benchmarks = tuple(benchmark_capture.measurements)
+             comparisons = tuple(benchmark_capture.comparisons)
+             if not is_assertion:
+@@ -406,6 +420,8 @@
+         except BaseException as error:
+             duration = time.monotonic() - test_start
+             interruption = error
++        finally:
++            stop_observing_fixture_setup(test_case)
+
+     with (
+         task_scope(test_task_owner),
+@@ -712,13 +728,14 @@
+     ):
+         try:
+             for test_case in test_cases:
+-                test_result = await execute_test(
+-                    test_case,
+-                    capture_output=capture_output,
+-                    timeout=timeout,
+-                    benchmark_baseline=benchmark_baseline,
+-                )
+-                reporter.test_finished(test_result)
++                with fixture_context_case(test_case):
++                    test_result = await execute_test(
++                        test_case,
++                        capture_output=capture_output,
++                        timeout=timeout,
++                        benchmark_baseline=benchmark_baseline,
++                    )
++                    reporter.test_finished(test_result)
+                 test_results.append(result_for_retention(reporter, test_result))
+                 if _maybe_debug_test_result(
+                     test_result,
+--- a/snektest/fixtures.py
++++ b/snektest/fixtures.py
+@@ -15,10 +15,11 @@
+ lazy from os import PathLike
+ lazy from pathlib import Path
+ lazy from pickle import HIGHEST_PROTOCOL, dumps, loads
+-lazy from types import TracebackType
++lazy from types import AsyncGeneratorType, GeneratorType, TracebackType
+ lazy from typing import Any, Literal, cast
+
+ lazy from snektest._call_shape import call_shape
++lazy from snektest._fixture_context import current_fixture_capture
+ lazy from snektest._run_fixture_failure import RunFixtureFailure
+ lazy from snektest.annotations import AsyncFixture, Coroutine, Fixture, Scope
+ lazy from snektest.async_fixtures import AsyncFixtureDriver
+@@ -73,21 +74,45 @@
+ def _first_sync_value[T](
+     _fixture_setup_step: FixtureSetupStep, generator: Generator[T]
+ ) -> T:
++    capture = (
++        current_fixture_capture() if _fixture_setup_step.scope != Scope.RUN else None
++    )
++    frame = (
++        generator.gi_frame
++        if capture is not None and type(generator) is GeneratorType
++        else None
++    )
+     try:
+         return next(generator)
+     except StopIteration:
+         msg = f"Fixture {_fixture_setup_step.name} did not yield a value"
+         raise FixtureError(msg) from None
++    except Exception:
++        if capture is not None:
++            capture.first_advance_failed(sys.exc_info()[2], frame)
++        raise
+
+
+ async def _first_async_value[T](
+     _fixture_setup_step: FixtureSetupStep, generator: AsyncGenerator[T]
+ ) -> T:
++    capture = (
++        current_fixture_capture() if _fixture_setup_step.scope != Scope.RUN else None
++    )
++    frame = (
++        generator.ag_frame
++        if capture is not None and type(generator) is AsyncGeneratorType
++        else None
++    )
+     try:
+         return await anext(generator)
+     except StopAsyncIteration:
+         msg = f"Fixture {_fixture_setup_step.name} did not yield a value"
+         raise FixtureError(msg) from None
++    except Exception:
++        if capture is not None:
++            capture.first_advance_failed(sys.exc_info()[2], frame)
++        raise
+
+
+ @dataclass(eq=False, slots=True)
+--- a/snektest/presenter/errors.py
++++ b/snektest/presenter/errors.py
+@@ -2,6 +2,7 @@
+
+ lazy from rich.console import Console
+
++lazy from snektest._fixture_context import reported_fixture_context
+ lazy from snektest._rerun import RerunInvocation
+ lazy from snektest.models import (
+     BackgroundFailure,
+@@ -63,6 +64,16 @@
+     )
+     if primary is not None:
+         _print_body_exception(console, primary)
++    if (excerpt := reported_fixture_context(result)) is not None:
++        console.print(
++            f"Fixture setup context (before line {excerpt.before_line}):",
++            *excerpt.rows,
++            sep="\n",
++            markup=False,
++            emoji=False,
++            highlight=False,
++            soft_wrap=True,
++        )
+
+     for failure in result.background_failures:
+         if failure.exception != primary:

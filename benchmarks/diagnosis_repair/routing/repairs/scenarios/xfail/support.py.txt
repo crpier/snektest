@@ -1,0 +1,2 @@
+def check_slug(actual: str, expected: str) -> None:
+    assert actual == expected, f"{actual!r} should be {expected!r}"

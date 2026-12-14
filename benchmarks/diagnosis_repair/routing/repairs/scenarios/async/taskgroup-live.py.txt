@@ -1,0 +1,25 @@
+import asyncio
+
+from snektest import assert_raises, test
+from subject import DuplicateTicket, TicketDesk
+
+
+@test
+async def test_duplicate_ticket_while_watching() -> None:
+    desk = TicketDesk()
+    desk.submit("A-17")
+    ready, stopped = asyncio.Event(), asyncio.Event()
+    async with asyncio.TaskGroup() as tasks:
+        watcher = tasks.create_task(desk.watch(ready, stopped), name="ticket-watcher")
+        try:
+            _ = await ready.wait()
+            assert not watcher.done()
+
+            with assert_raises(DuplicateTicket) as caught:
+                desk.submit("A-17")
+            assert str(caught.exception) == "ticket already queued: A-17"
+            assert desk.queued() == ("A-17",)
+        finally:
+            _ = watcher.cancel()
+
+    assert stopped.is_set()

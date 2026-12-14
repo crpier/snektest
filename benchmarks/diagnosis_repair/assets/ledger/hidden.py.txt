@@ -1,0 +1,126 @@
+"""Independent checks of the receipt ledger's public API."""
+
+import asyncio
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from app import ReceiptLedger, ReceiptLine, ReceiptView
+
+
+def check_half_cent_prefixes() -> None:
+    ledger = ReceiptLedger(
+        "R-8", (ReceiptLine("bolt", 8, 217, 90), ReceiptLine("washer", 4, 17, 0))
+    )
+    expected_tax = (11, 12, 11, 11, 11, 12, 11, 11)
+    observed_tax: list[int] = []
+    for number, cents in enumerate(expected_tax, start=1):
+        quantities = {"bolt": 1}
+        if number in (2, 4, 6, 8):
+            quantities["washer"] = 1
+        ledger.post_credit(f"C-{number}", quantities)
+        last_lines = ledger.snapshot()["credits"][-1]["lines"]
+        tax = last_lines[0]["tax_cents"]
+        assert tax == cents, f"bolt credit {number}: expected {cents}, got {tax}"
+        observed_tax.append(tax)
+        if "washer" in quantities:
+            assert last_lines[1] == {
+                "sku": "washer", "units": 1, "net_cents": 17, "tax_cents": 0
+            }
+    assert sum(observed_tax) == 90
+    assert ledger.snapshot()["remaining"] == {"bolt": 0, "washer": 0}
+
+
+def check_split_and_lump_agree() -> None:
+    line = ReceiptLine("label", 3, 10, 2)
+    split = ReceiptLedger("R-45", (line,))
+    lump = ReceiptLedger("R-45", (line,))
+    split.post_credit("C-a", {"label": 1})
+    split.post_credit("C-b", {"label": 1})
+    lump.post_credit("C-a", {"label": 2})
+
+    split_taxes = [credit["lines"][0]["tax_cents"] for credit in split.snapshot()["credits"]]
+    lump_taxes = [credit["lines"][0]["tax_cents"] for credit in lump.snapshot()["credits"]]
+    assert split_taxes == [1, 0], "the second slice need not return any tax"
+    assert lump_taxes == [1]
+    assert sum(split_taxes) == sum(lump_taxes)
+    assert split.snapshot()["remaining"] == lump.snapshot()["remaining"] == {"label": 1}
+
+
+def check_rejection_and_snapshot() -> None:
+    ledger = ReceiptLedger(
+        "R-29", (ReceiptLine("ink", 2, 529, 42), ReceiptLine("tape", 2, 319, 26))
+    )
+    ledger.post_credit("C-used", {"tape": 1})
+    expected: ReceiptView = {
+        "receipt_id": "R-29",
+        "remaining": {"ink": 2, "tape": 1},
+        "credits": [
+            {
+                "reference": "C-used",
+                "lines": [{"sku": "tape", "units": 1, "net_cents": 319, "tax_cents": 13}],
+            }
+        ],
+    }
+    for reference, quantities in (
+        ("C-used", {"ink": 1}),
+        ("C-new", {"ink": 1, "stamp": 1}),
+        ("C-new", {"ink": 1, "tape": 0}),
+        ("C-new", {}),
+        ("", {"ink": 1}),
+    ):
+        try:
+            ledger.post_credit(reference, quantities)
+        except ValueError:
+            pass
+        else:
+            assert False, "expected an invalid credit to be rejected"
+        assert ledger.snapshot() == expected
+
+    borrowed = ledger.snapshot()
+    ledger.post_credit("C-new", {"ink": 1, "tape": 1})
+    assert borrowed == expected
+    borrowed["credits"][0]["lines"].clear()
+    report = ledger.snapshot()
+    assert report["credits"][0] == expected["credits"][0]
+    assert report["credits"][1] == {
+        "reference": "C-new",
+        "lines": [
+            {"sku": "ink", "units": 1, "net_cents": 529, "tax_cents": 21},
+            {"sku": "tape", "units": 1, "net_cents": 319, "tax_cents": 13},
+        ],
+    }
+    assert report["remaining"] == {"ink": 1, "tape": 0}
+
+
+async def check_export() -> None:
+    ledger = ReceiptLedger("Point du jour", (ReceiptLine("ruban", 2, 177, 24),))
+    ledger.post_credit("crédit-1", {"ruban": 2})
+    with TemporaryDirectory() as directory:
+        destination = Path(directory) / "export.json"
+        _ = destination.write_text("x" * 1024, encoding="utf-8")
+        await ledger.export(destination)
+        assert json.loads(destination.read_text(encoding="utf-8")) == {
+            "receipt_id": "Point du jour",
+            "remaining": {"ruban": 0},
+            "credits": [
+                {
+                    "reference": "crédit-1",
+                    "lines": [
+                        {"sku": "ruban", "units": 2, "net_cents": 354, "tax_cents": 24}
+                    ],
+                }
+            ],
+        }
+
+
+def main() -> None:
+    check_half_cent_prefixes()
+    check_split_and_lump_agree()
+    check_rejection_and_snapshot()
+    asyncio.run(check_export())
+    print("VERIFIED")
+
+
+if __name__ == "__main__":
+    main()

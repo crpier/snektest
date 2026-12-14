@@ -1,0 +1,116 @@
+from collections.abc import Generator
+
+from snektest import assert_raises, cases, fixture, test
+from subject import Conflict, Stockroom
+
+
+@fixture
+def stockroom() -> Generator[Stockroom]:
+    yield Stockroom({"left": 8, "right": 3, "reserve": 4})
+
+
+def counts(room: Stockroom) -> tuple[int, int, int]:
+    return room.count("left"), room.count("right"), room.count("reserve")
+
+
+@test
+def test_move_can_transfer_all_available_stock() -> None:
+    room = stockroom()
+    assert counts(room) == (8, 3, 4)
+
+    receipt = room.move("drain", "left", "right", 8)
+    assert receipt == 11
+    assert counts(room) == (0, 11, 4)
+
+
+@test
+def test_retry_returns_original_receipt_after_stock_changes() -> None:
+    room = stockroom()
+    first_receipt = room.move("outbound", "left", "right", 5)
+    assert first_receipt == 8
+    assert counts(room) == (3, 8, 4)
+
+    later_receipt = room.move("onward", "right", "reserve", 2)
+    assert later_receipt == 6
+    assert counts(room) == (3, 6, 6)
+
+    # The source can no longer fund the first move and the target count changed.
+    replay = room.move("outbound", "left", "right", 5)
+    assert replay == 8
+    assert counts(room) == (3, 6, 6)
+
+
+@test
+def test_different_keys_apply_the_same_transfer_independently() -> None:
+    room = stockroom()
+    first = room.move("first", "left", "right", 2)
+    second = room.move("second", "left", "right", 2)
+    assert first == 5
+    assert second == 7
+    assert counts(room) == (4, 7, 4)
+
+    first_retry = room.move("first", "left", "right", 2)
+    second_retry = room.move("second", "left", "right", 2)
+    assert first_retry == 5
+    assert second_retry == 7
+    assert counts(room) == (4, 7, 4)
+
+
+@cases
+def test_changed_request_conflicts_without_replacing_receipt(
+    source: str, target: str, units: int
+) -> None:
+    room = stockroom()
+    receipt = room.move("shipment", "left", "right", 2)
+    assert receipt == 5
+
+    with assert_raises(Conflict):
+        room.move("shipment", source, target, units)
+    assert counts(room) == (6, 5, 4)
+
+    replay = room.move("shipment", "left", "right", 2)
+    assert replay == 5
+    assert counts(room) == (6, 5, 4)
+
+
+test_changed_request_conflicts_without_replacing_receipt.case("source", "reserve", "right", 2)
+test_changed_request_conflicts_without_replacing_receipt.case("target", "left", "reserve", 2)
+test_changed_request_conflicts_without_replacing_receipt.case("units", "left", "right", 3)
+test_changed_request_conflicts_without_replacing_receipt.case("invalid-units", "left", "right", 0)
+
+
+@cases
+def test_rejected_move_leaves_stock_and_key_available(target: str, units: int) -> None:
+    room = stockroom()
+    with assert_raises(ValueError):
+        room.move("shipment", "left", target, units)
+    assert counts(room) == (8, 3, 4)
+
+    receipt = room.move("shipment", "left", "right", 2)
+    assert receipt == 5
+    assert counts(room) == (6, 5, 4)
+
+    replay = room.move("shipment", "left", "right", 2)
+    assert replay == 5
+    assert counts(room) == (6, 5, 4)
+
+
+test_rejected_move_leaves_stock_and_key_available.case("same-bin", "left", 2)
+test_rejected_move_leaves_stock_and_key_available.case("zero-units", "right", 0)
+test_rejected_move_leaves_stock_and_key_available.case("negative-units", "right", -1)
+test_rejected_move_leaves_stock_and_key_available.case("insufficient-stock", "right", 9)
+
+
+@test
+def test_keys_and_stock_are_local_to_each_stockroom() -> None:
+    first_room = stockroom()
+    second_room = stockroom()
+
+    first = first_room.move("shipment", "left", "right", 2)
+    assert first == 5
+    assert counts(second_room) == (8, 3, 4)
+
+    second = second_room.move("shipment", "left", "reserve", 3)
+    assert second == 7
+    assert counts(second_room) == (5, 3, 7)
+    assert counts(first_room) == (6, 5, 4)

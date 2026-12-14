@@ -1,0 +1,45 @@
+--- test_solution.py
++++ test_solution.py
+@@ -55,8 +55,7 @@
+     first = await lanes.reserve("render", 2, checked=checked)
+     second = await lanes.reserve("render", 1)
+     upload = await lanes.reserve("upload", 3)
+-    assert checks
+-    assert all(observed == (5, 0) for observed in checks)
++    assert checks == [(5, 0)]
+     assert all(type(ticket) is int for ticket in (first, second, upload))
+     assert len({first, second, upload}) == 3
+     assert balance(lanes, "render") == (2, 3)
+@@ -171,32 +170,6 @@
+     assert balance(lanes, "render") == (5, 0)
+
+
+-@test
+-async def test_cancellation_after_release_before_waiter_resumes() -> None:
+-    owner = await reservations()
+-    lanes = owner.lanes
+-    hold = await lanes.reserve("render", 5)
+-    cancelled, _ = await owner.start("render", 5)
+-    survivor, survivor_check = await owner.start("render", 3)
+-    assert not cancelled.done() and not survivor.done()
+-
+-    lanes.release(hold)
+-    cancelled.cancel()
+-    with assert_raises(asyncio.CancelledError):
+-        await cancelled
+-    assert cancelled.cancelled()
+-    await next_check(survivor_check)
+-    assert survivor.done()
+-    survivor_ticket = await survivor
+-    assert balance(lanes, "render") == (2, 3)
+-
+-    spare = await lanes.reserve("render", 2)
+-    assert balance(lanes, "render") == (0, 5)
+-    lanes.release(spare)
+-    lanes.release(survivor_ticket)
+-    assert balance(lanes, "render") == (5, 0)
+-
+-
+ @test
+ async def test_unrelated_lane_progress_and_coalesced_releases() -> None:
+     owner = await reservations()

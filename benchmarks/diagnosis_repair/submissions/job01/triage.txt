@@ -1,0 +1,1 @@
+The retail rollout test errors during fixture setup; four tests pass. Applying the rollout default minimum of 70 to the site maximum of 60 raises ConfigError before the retail override of 90 can apply, so score filtering never runs. Next I’d check the specification and import_settings to see whether defaults and the selected scope should be validated together.

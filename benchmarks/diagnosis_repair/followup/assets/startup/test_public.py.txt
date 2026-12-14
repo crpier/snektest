@@ -1,0 +1,105 @@
+import json
+from collections.abc import AsyncGenerator, Callable
+from dataclasses import asdict
+from pathlib import Path
+
+from snektest import fixture, temporary_directory, test
+
+from app import Outbox, StartupError, open_outbox
+from journal import Delivery
+
+
+def _write_spool(
+    root: Path, delivered: int, committed: int, *records: Delivery
+) -> None:
+    state = json.dumps({"delivered": delivered, "committed": committed})
+    _ = (root / "state.json").write_text(state, encoding="utf-8")
+    journal = "".join(json.dumps(asdict(record)) + "\n" for record in records)
+    _ = (root / "journal.jsonl").write_text(journal, encoding="utf-8")
+
+
+@fixture
+async def connected_outbox(root: Path) -> AsyncGenerator[Outbox]:
+    async with open_outbox(root) as outbox:
+        yield outbox
+
+
+@fixture
+async def prepared_outbox(seed: Callable[[Path], None]) -> AsyncGenerator[Outbox]:
+    root = temporary_directory()
+    seed(root)
+    yield await connected_outbox(root)
+
+
+@test(mark="medium")
+async def test_startup_replays_committed_deliveries() -> None:
+    outbox = await prepared_outbox(_overnight_batch)
+
+    assert outbox.take_ready() == Delivery(1, "packing", "Print labels for lane C")
+    assert outbox.take_ready() == Delivery(2, "inventory", "Recount shelf 12")
+    assert outbox.take_ready() == Delivery(3, "packing", "Move cartons to bay 4")
+    assert outbox.take_ready() is None
+
+
+@test(mark="medium")
+async def test_live_submissions_are_ready_in_order() -> None:
+    root = temporary_directory()
+    _write_spool(root, 0, 0)
+
+    async with open_outbox(root) as outbox:
+        first = await outbox.submit("receiving", "Unload trailer")
+        second = await outbox.submit("dispatch", "Assign courier")
+
+        assert first == Delivery(1, "receiving", "Unload trailer")
+        assert second == Delivery(2, "dispatch", "Assign courier")
+        assert outbox.take_ready() == first
+        assert outbox.take_ready() == second
+        assert outbox.take_ready() is None
+
+
+@test(mark="medium")
+async def test_staged_delivery_is_not_ready() -> None:
+    root = temporary_directory()
+    _write_spool(root, 0, 0, Delivery(1, "staging", "Uncommitted draft"))
+
+    async with open_outbox(root) as outbox:
+        assert outbox.take_ready() is None
+
+
+@test(mark="medium")
+async def test_inconsistent_watermarks_leave_spool_untouched() -> None:
+    root = temporary_directory()
+    _write_spool(root, 5, 4)
+    state = root / "state.json"
+    before = state.read_bytes()
+
+    try:
+        async with open_outbox(root):
+            assert False, "an impossible checkpoint must prevent startup"
+    except StartupError:
+        pass
+
+    assert state.read_bytes() == before
+
+
+@test(mark="medium")
+async def test_drained_spool_resumes_sequence() -> None:
+    root = temporary_directory()
+    _write_spool(root, 17, 17)
+
+    async with open_outbox(root) as outbox:
+        assert outbox.take_ready() is None
+        added = await outbox.submit("dispatch", "Open lane B")
+        assert added == Delivery(18, "dispatch", "Open lane B")
+        assert outbox.take_ready() == added
+
+
+def _overnight_batch(root: Path) -> None:
+    _write_spool(
+        root,
+        0,
+        3,
+        Delivery(1, "packing", "Print labels for lane C"),
+        Delivery(2, "inventory", "Recount shelf 12"),
+        Delivery(3, "packing", "Move cartons to bay 4"),
+    )
