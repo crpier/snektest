@@ -1,0 +1,341 @@
+{
+  "job06": {
+    "matched_sessions": 1,
+    "assistant_calls": 6,
+    "tool_calls": 5,
+    "provider_errors": 0,
+    "aborted_calls": 0,
+    "duplicate_assistant_entries": 0,
+    "elapsed_seconds": 26.355,
+    "incomplete": false,
+    "flags": [],
+    "usage": {
+      "input": 7508,
+      "cacheRead": 152576,
+      "cacheWrite": 0,
+      "output": 591,
+      "reasoning": 68,
+      "totalTokens": 160675,
+      "cost.total": 0.0361836,
+      "cost.totalFromProvider": 0
+    },
+    "missing_usage": {},
+    "seconds_to_first_explicit": {
+      "write_triage": 3.845,
+      "write_diagnosis": 11.853,
+      "edit_app": 21.896
+    },
+    "triage_first_action": "observed",
+    "diagnosis_before_app_edit": "unverified",
+    "counts_before_app_edit": {
+      "read_app": 0,
+      "read_test_public": 0,
+      "read_spec": 0,
+      "read_guidance": 0,
+      "unclassified": 1
+    },
+    "action_history_unreliable": false,
+    "tool_action_batches": [
+      [
+        "write_triage"
+      ],
+      [
+        "unclassified"
+      ],
+      [
+        "write_diagnosis"
+      ],
+      [
+        "edit_app"
+      ],
+      [
+        "unclassified"
+      ]
+    ]
+  },
+  "job04": {
+    "matched_sessions": 1,
+    "assistant_calls": 7,
+    "tool_calls": 6,
+    "provider_errors": 0,
+    "aborted_calls": 0,
+    "duplicate_assistant_entries": 0,
+    "elapsed_seconds": 23.186,
+    "incomplete": false,
+    "flags": [],
+    "usage": {
+      "input": 55329,
+      "cacheRead": 124928,
+      "cacheWrite": 0,
+      "output": 576,
+      "reasoning": 0,
+      "totalTokens": 180833,
+      "cost.total": 0.12891080000000002,
+      "cost.totalFromProvider": 0
+    },
+    "missing_usage": {},
+    "seconds_to_first_explicit": {
+      "write_triage": 3.577,
+      "write_diagnosis": 13.559,
+      "edit_app": 18.039
+    },
+    "triage_first_action": "observed",
+    "diagnosis_before_app_edit": "unverified",
+    "counts_before_app_edit": {
+      "read_app": 0,
+      "read_test_public": 0,
+      "read_spec": 0,
+      "read_guidance": 1,
+      "unclassified": 1
+    },
+    "action_history_unreliable": false,
+    "tool_action_batches": [
+      [
+        "write_triage"
+      ],
+      [
+        "read_guidance"
+      ],
+      [
+        "unclassified"
+      ],
+      [
+        "write_diagnosis"
+      ],
+      [
+        "edit_app"
+      ],
+      [
+        "unclassified"
+      ]
+    ]
+  },
+  "job02": {
+    "matched_sessions": 1,
+    "assistant_calls": 8,
+    "tool_calls": 7,
+    "provider_errors": 0,
+    "aborted_calls": 0,
+    "duplicate_assistant_entries": 0,
+    "elapsed_seconds": 27.072,
+    "incomplete": false,
+    "flags": [],
+    "usage": {
+      "input": 55086,
+      "cacheRead": 148736,
+      "cacheWrite": 0,
+      "output": 727,
+      "reasoning": 0,
+      "totalTokens": 204549,
+      "cost.total": 0.13231559999999998,
+      "cost.totalFromProvider": 0
+    },
+    "missing_usage": {},
+    "seconds_to_first_explicit": {
+      "write_triage": 3.837,
+      "write_diagnosis": 16.434,
+      "edit_app": 21.768
+    },
+    "triage_first_action": "observed",
+    "diagnosis_before_app_edit": "unverified",
+    "counts_before_app_edit": {
+      "read_app": 0,
+      "read_test_public": 0,
+      "read_spec": 0,
+      "read_guidance": 1,
+      "unclassified": 2
+    },
+    "action_history_unreliable": false,
+    "tool_action_batches": [
+      [
+        "write_triage"
+      ],
+      [
+        "unclassified"
+      ],
+      [
+        "read_guidance"
+      ],
+      [
+        "unclassified"
+      ],
+      [
+        "write_diagnosis"
+      ],
+      [
+        "edit_app"
+      ],
+      [
+        "unclassified"
+      ]
+    ]
+  },
+  "job03": {
+    "matched_sessions": 1,
+    "assistant_calls": 6,
+    "tool_calls": 5,
+    "provider_errors": 0,
+    "aborted_calls": 0,
+    "duplicate_assistant_entries": 0,
+    "elapsed_seconds": 19.254,
+    "incomplete": false,
+    "flags": [],
+    "usage": {
+      "input": 54424,
+      "cacheRead": 101376,
+      "cacheWrite": 0,
+      "output": 508,
+      "reasoning": 0,
+      "totalTokens": 156308,
+      "cost.total": 0.1240656,
+      "cost.totalFromProvider": 0
+    },
+    "missing_usage": {},
+    "seconds_to_first_explicit": {
+      "write_triage": 4.159,
+      "write_diagnosis": 10.805,
+      "edit_app": 14.687
+    },
+    "triage_first_action": "observed",
+    "diagnosis_before_app_edit": "unverified",
+    "counts_before_app_edit": {
+      "read_app": 0,
+      "read_test_public": 0,
+      "read_spec": 0,
+      "read_guidance": 0,
+      "unclassified": 1
+    },
+    "action_history_unreliable": false,
+    "tool_action_batches": [
+      [
+        "write_triage"
+      ],
+      [
+        "unclassified"
+      ],
+      [
+        "write_diagnosis"
+      ],
+      [
+        "edit_app"
+      ],
+      [
+        "unclassified"
+      ]
+    ]
+  },
+  "job05": {
+    "matched_sessions": 1,
+    "assistant_calls": 8,
+    "tool_calls": 7,
+    "provider_errors": 0,
+    "aborted_calls": 0,
+    "duplicate_assistant_entries": 0,
+    "elapsed_seconds": 29.554,
+    "incomplete": false,
+    "flags": [],
+    "usage": {
+      "input": 30080,
+      "cacheRead": 184320,
+      "cacheWrite": 0,
+      "output": 751,
+      "reasoning": 92,
+      "totalTokens": 215151,
+      "cost.total": 0.086102,
+      "cost.totalFromProvider": 0
+    },
+    "missing_usage": {},
+    "seconds_to_first_explicit": {
+      "write_triage": 3.595,
+      "write_diagnosis": 19.611,
+      "edit_app": 24.064
+    },
+    "triage_first_action": "observed",
+    "diagnosis_before_app_edit": "unverified",
+    "counts_before_app_edit": {
+      "read_app": 0,
+      "read_test_public": 0,
+      "read_spec": 0,
+      "read_guidance": 0,
+      "unclassified": 3
+    },
+    "action_history_unreliable": false,
+    "tool_action_batches": [
+      [
+        "write_triage"
+      ],
+      [
+        "unclassified"
+      ],
+      [
+        "unclassified"
+      ],
+      [
+        "unclassified"
+      ],
+      [
+        "write_diagnosis"
+      ],
+      [
+        "edit_app"
+      ],
+      [
+        "unclassified"
+      ]
+    ]
+  },
+  "job01": {
+    "matched_sessions": 1,
+    "assistant_calls": 6,
+    "tool_calls": 5,
+    "provider_errors": 0,
+    "aborted_calls": 0,
+    "duplicate_assistant_entries": 0,
+    "elapsed_seconds": 22.154,
+    "incomplete": false,
+    "flags": [],
+    "usage": {
+      "input": 26923,
+      "cacheRead": 126208,
+      "cacheWrite": 0,
+      "output": 576,
+      "reasoning": 0,
+      "totalTokens": 153707,
+      "cost.total": 0.0722268,
+      "cost.totalFromProvider": 0
+    },
+    "missing_usage": {},
+    "seconds_to_first_explicit": {
+      "write_triage": 4.052,
+      "write_diagnosis": 12.289,
+      "edit_app": 17.447
+    },
+    "triage_first_action": "observed",
+    "diagnosis_before_app_edit": "unverified",
+    "counts_before_app_edit": {
+      "read_app": 0,
+      "read_test_public": 0,
+      "read_spec": 0,
+      "read_guidance": 0,
+      "unclassified": 1
+    },
+    "action_history_unreliable": false,
+    "tool_action_batches": [
+      [
+        "write_triage"
+      ],
+      [
+        "unclassified"
+      ],
+      [
+        "write_diagnosis"
+      ],
+      [
+        "edit_app"
+      ],
+      [
+        "unclassified"
+      ]
+    ]
+  }
+}

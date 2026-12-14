@@ -4,7 +4,7 @@ import asyncio
 from itertools import product
 from textwrap import dedent
 
-from snektest import assert_eq, assert_in, cases
+from snektest import assert_eq, assert_in, cases, temporary_directory
 from testutils.fixtures import tmp_dir_fixture
 from testutils.helpers import create_test_file, run_test_subprocess
 
@@ -66,6 +66,89 @@ for (setup_case_id, setup_case), (worker_args_id, worker_args) in product(
 ):
     test_failed_setup_retains_task_diagnostics.case(
         f"{setup_case_id}-{worker_args_id}", setup_case, worker_args
+    )
+
+
+@cases(mark="slow")
+def test_failed_teardown_reaps_tasks_before_closing_dependencies(
+    scope: str, worker_args: tuple[str, ...]
+) -> None:
+    path = create_test_file(
+        temporary_directory(),
+        dedent(f"""\
+            import asyncio
+            from collections.abc import AsyncGenerator, Generator
+            from snektest import assert_eq, assert_false, fixture, test
+
+            stop = asyncio.Event()
+
+            @fixture(scope={scope!r})
+            def dependency() -> Generator[str]:
+                yield "resource"
+                print("dependency closed")
+
+            @fixture(scope={scope!r})
+            async def broken() -> AsyncGenerator[str]:
+                value = dependency()
+                started = asyncio.Event()
+
+                async def background() -> None:
+                    try:
+                        started.set()
+                        await stop.wait()
+                    finally:
+                        print("background stopped")
+
+                task = asyncio.create_task(background())
+                await started.wait()
+                yield value
+                assert_false(task.done())
+                print("teardown started")
+                raise ValueError("teardown failed")
+
+            @test
+            async def test_resource() -> None:
+                assert_eq(await broken(), "resource")
+        """),
+    )
+    result = run_test_subprocess(
+        path,
+        "--backend",
+        "asyncio",
+        "--timeout",
+        "5",
+        "--no-cache",
+        *worker_args,
+        timeout=20,
+    )
+
+    assert_eq(result["returncode"], 1, msg=result["stdout"] + result["stderr"])
+    (entry,) = result["tests"]
+    assert_eq(entry["status"], "passed", msg=result["stdout"])
+    report, phase = (entry, "fixture") if scope == "function" else (result, scope)
+    failures = report[f"{phase}_teardown_failures"]
+    assert_eq(
+        [
+            (failure["fixture_name"], failure["exception"]["type"])
+            for failure in failures
+        ],
+        [("broken", "ValueError"), ("broken", "FixtureTaskLeakError")],
+    )
+    error = failures[0]["exception"]
+    assert_eq(error["message"], "teardown failed")
+    assert_eq([frame["function"] for frame in error["traceback"]], ["broken"])
+    assert_eq(
+        report[f"{phase}_teardown_output"],
+        "teardown started\nbackground stopped\ndependency closed\n",
+    )
+    assert_eq(result["stderr"], "")
+
+
+for scope, (worker_args_id, worker_args) in product(
+    ("function", "session", "run"), (("local", ()), ("worker", ("--workers", "1")))
+):
+    test_failed_teardown_reaps_tasks_before_closing_dependencies.case(
+        f"{scope}-{worker_args_id}", scope, worker_args
     )
 
 

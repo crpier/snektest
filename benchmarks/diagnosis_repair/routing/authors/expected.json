@@ -1,0 +1,26 @@
+{
+  "config_sha256": "c18ed81038b953d30bf01dc92d7c8669df3ab434470f972a07931122f5720d28",
+  "scenario_sha256": {
+    "stockroom": "644f32d1e01781aeb76cd31d0c6d8c7e8730622e89df8fdc7024d1c63fa6fd23",
+    "lanes": "79b8a9effe50a8e1ede529c6ff6223874fd06702b69f2a8b270de5e100f4473c"
+  },
+  "runs": {
+    "final-stock": {
+      "job09": ["stockroom", "602f6c150024ad3d86c9ac5b2bfa5ef631938387a16be7cb2c8879018536bb38", 14, 5],
+      "job12": ["lanes", "9a82761cae38bdb61b2ae908f768fc1fa8978983d642dd0bca99c9e55f880ac6", 6, 5]
+    },
+    "final-alternate": {
+      "job10": ["stockroom", "169ec2c69a5e949f9a5805351c383b6fce9be65d785172cd3418f81ae6e4f8c3", 12, 5],
+      "job11": ["lanes", "495e2bf49530c8e835b3fa125ce7125fa20f2c019dccfaaa2aa4ee8c88a90358", 6, 4]
+    },
+    "first-alternate": {
+      "job11": ["lanes", "7dbbd475884eefa1c10cbf7e89ca248bbe96226bdf4bd0fac3e3e8d9c77dce0b", 5, 4]
+    },
+    "first-stock": {
+      "job12": ["lanes", "58f65607b26a6cdfc3a97563d8f3d415351fe3d5e1a37e522302d3108c5ab1ad", 5, 5]
+    },
+    "post-hoc": {
+      "job11": ["lanes", "1bfbb1bba53f0f3a518c20594a5e7ea2956911880f5323823eb53886d880ef4e", 6, 5]
+    }
+  }
+}

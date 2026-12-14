@@ -1,0 +1,71 @@
+"""Move recovered and live deliveries through one in-process relay."""
+
+import asyncio
+from collections import deque
+from dataclasses import dataclass
+
+from journal import Delivery
+
+
+class ReplayIncomplete(ValueError):
+    def __init__(self, reached: int, committed: int) -> None:
+        super().__init__(f"journal replay stopped at {reached}; expected {committed}")
+
+
+@dataclass(frozen=True)
+class _Seal:
+    reached: asyncio.Future[int]
+
+
+@dataclass(frozen=True)
+class _Submission:
+    recipient: str
+    body: str
+    receipt: asyncio.Future[Delivery]
+
+
+class Relay:
+    def __init__(self, delivered: int) -> None:
+        self._inbox: asyncio.Queue[Delivery | _Seal | _Submission] = asyncio.Queue(
+            maxsize=1
+        )
+        self._ready: deque[Delivery] = deque()
+        self._sequence = delivered
+
+    async def run(self) -> None:
+        while True:
+            message = await self._inbox.get()
+            match message:
+                case Delivery():
+                    self._record(message)
+                case _Seal():
+                    if not message.reached.done():
+                        message.reached.set_result(self._sequence)
+                case _Submission():
+                    delivery = Delivery(
+                        self._sequence + 1, message.recipient, message.body
+                    )
+                    self._record(delivery)
+                    if not message.receipt.done():
+                        message.receipt.set_result(delivery)
+
+    def _record(self, delivery: Delivery) -> None:
+        self._ready.append(delivery)
+        self._sequence = delivery.sequence
+
+    async def restore(self, records: tuple[Delivery, ...], committed: int) -> None:
+        for record in records:
+            await self._inbox.put(record)
+        reached = asyncio.Future[int]()
+        await self._inbox.put(_Seal(reached))
+        accepted = await reached
+        if accepted != committed:
+            raise ReplayIncomplete(accepted, committed)
+
+    def take_ready(self) -> Delivery | None:
+        return self._ready.popleft() if self._ready else None
+
+    async def submit(self, recipient: str, body: str) -> Delivery:
+        receipt = asyncio.Future[Delivery]()
+        await self._inbox.put(_Submission(recipient, body, receipt))
+        return await receipt

@@ -1,0 +1,11 @@
+lazy from snektest import cases
+
+
+@cases
+def test_body_exit(code: int | str | None) -> None:
+    raise SystemExit(code)
+
+
+test_body_exit.case("seven", 7)
+test_body_exit.case("none", None)
+test_body_exit.case("text", "stopped")

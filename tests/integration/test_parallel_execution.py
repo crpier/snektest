@@ -7,9 +7,17 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from textwrap import dedent
 
-from snektest import assert_eq, assert_in, assert_le, test
-from testutils.helpers import run_test_subprocess
+from snektest import (
+    assert_eq,
+    assert_in,
+    assert_le,
+    assert_not_in,
+    temporary_directory,
+    test,
+)
+from testutils.helpers import create_test_file, run_test_subprocess
 
 
 @test(mark="slow")
@@ -414,6 +422,144 @@ def test_after_crash() -> None:
     assert_eq(result["passed"], 1)
     assert_eq(result["errors"], 1)
     assert_in("exited unexpectedly", result["tests"][0]["exception"]["message"])
+
+
+@test(mark="slow")
+def test_mutex_case_crash_behind_head_keeps_order_and_restores_replacement() -> None:
+    directory = temporary_directory()
+    test_file = create_test_file(
+        directory,
+        dedent(f"""\
+            import os
+            from collections.abc import Generator
+            from multiprocessing import current_process
+            from pathlib import Path
+
+            from snektest import assert_eq, assert_isinstance, fixture, test
+
+            OUTPUT = Path({str(directory)!r})
+
+            def decode() -> list[str]:
+                (OUTPUT / f"{{current_process().name}}.decoded").touch()
+                return ["ready"]
+
+            class Descriptor:
+                def __reduce__(self) -> tuple[object, tuple[()]]:
+                    return decode, ()
+
+            @fixture(scope="run")
+            def shared() -> Generator[object]:
+                print("shared setup")
+                yield Descriptor()
+                print("shared teardown")
+
+            @fixture(scope="run")
+            def after_worker_loss() -> Generator[None]:
+                # This publication cannot start until the coordinator's reader
+                # for the crashing worker has finished. The head is still active.
+                assert_eq((OUTPUT / "crashing").exists(), True)
+                yield None
+
+            @test
+            def test_head() -> None:
+                assert_eq(shared(), ["ready"])
+                after_worker_loss()
+                _ = (OUTPUT / "head").write_text(current_process().name)
+
+            @test(mutex="shared")
+            def test_crash() -> None:
+                descriptor = assert_isinstance(shared(), list)
+                descriptor.append("only in crashing process")
+                assert_eq((OUTPUT / "head").exists(), False)
+                _ = (OUTPUT / "crashing").write_text(current_process().name)
+                os._exit(17)
+
+            def verify_restored_copy(case: str) -> None:
+                worker = current_process().name
+                # Check that decoding already happened, before this case asks for
+                # the descriptor, rather than allowing a lazy publication to pass.
+                assert_eq((OUTPUT / f"{{worker}}.decoded").exists(), True)
+                assert_eq(shared(), ["ready"])
+                _ = (OUTPUT / case).write_text(worker)
+
+            @test
+            def test_unrelated() -> None:
+                verify_restored_copy("unrelated")
+
+            @test(mutex="shared")
+            def test_same_mutex() -> None:
+                verify_restored_copy("same-mutex")
+        """),
+    )
+
+    result = run_test_subprocess(test_file, "--workers", "2", "--no-cache", timeout=20)
+
+    assert_eq(result["returncode"], 1, msg=result["stdout"] + result["stderr"])
+    assert_eq(
+        [
+            (case["name"].rsplit("::", 1)[-1], case["status"])
+            for case in result["tests"]
+        ],
+        [
+            ("test_head", "passed"),
+            ("test_crash", "error"),
+            ("test_unrelated", "passed"),
+            ("test_same_mutex", "passed"),
+        ],
+    )
+    assert_in(
+        "exited unexpectedly with code 17", result["tests"][1]["exception"]["message"]
+    )
+    consumers = {
+        (directory / "unrelated").read_text(),
+        (directory / "same-mutex").read_text(),
+    }
+    assert_eq(len(consumers), 2)
+    assert_in((directory / "head").read_text(), consumers)
+    assert_not_in((directory / "crashing").read_text(), consumers)
+    assert_eq(result["run_teardown_output"], "shared setup\nshared teardown\n")
+
+
+@test(mark="slow")
+def test_hosted_system_exit_with_object_payload_is_interrupted() -> None:
+    directory = temporary_directory()
+    test_file = create_test_file(
+        directory,
+        dedent(f"""\
+            from collections.abc import Generator
+            from pathlib import Path
+
+            from snektest import fixture, test
+
+            OUTPUT = Path({str(directory)!r})
+
+            @fixture(scope="run")
+            def dependency() -> Generator[None]:
+                yield None
+                (OUTPUT / "cleanup").touch()
+
+            @fixture(scope="run")
+            def resource() -> Generator[None]:
+                dependency()
+                raise SystemExit(object())
+                yield None
+
+            @test
+            def test_interrupted() -> None:
+                resource()
+
+            @test
+            def test_later() -> None:
+                (OUTPUT / "later").touch()
+        """),
+    )
+
+    result = run_test_subprocess(test_file, "--workers", "1", "--no-cache", timeout=20)
+
+    assert_eq(result["error"]["category"], "interrupted")
+    assert_eq(result["returncode"], 2)
+    assert_eq((directory / "cleanup").exists(), True)
+    assert_eq((directory / "later").exists(), False)
 
 
 @test(mark="slow")

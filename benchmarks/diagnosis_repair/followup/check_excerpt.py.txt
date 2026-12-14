@@ -1,0 +1,235 @@
+"""Run from the checkout root with its locked environment. No lab assets are edited."""
+
+import os
+import subprocess
+import sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+SCRATCH = Path(__file__).resolve().parent
+sys.path.insert(0, str(SCRATCH.parent))
+
+from excerpt import excerpt
+
+LAB = Path("benchmarks/diagnosis_repair")
+
+
+def frozen_report(job: str) -> str:
+    return (LAB / "submissions" / job / "CI.txt").read_text(encoding="utf-8")
+
+
+def added_lines(report: str, rendered: str, original_line: str) -> list[str]:
+    before, after = report.split(original_line)
+    assert rendered.startswith(before)
+    assert rendered.endswith(original_line + after)
+    insertion = rendered[len(before) : -len(original_line + after)]
+    expected_newline = "\r\n" if "\r\n" in report else "\n"
+    lines = insertion.split(expected_newline)
+    assert lines.pop() == ""
+    assert 1 <= len(lines) <= 7
+    assert all(len(line) <= 100 for line in lines)
+    assert all(line.isprintable() for line in lines)
+    assert len(insertion.encode("utf-8")) <= 900
+    return lines
+
+
+def calibration() -> tuple[str, str]:
+    source = (LAB / "assets/overlay/test_snektest.py.txt").read_text(encoding="utf-8")
+    report = frozen_report("job02")
+    failing_line = '            yield import_settings("retail", (site, rollout))\n'
+    expected = [
+        "    root = Path(directory)",
+        '    site = write_layer(root, "site.toml", "[defaults]\\nmaximum = 60\\n")',
+        "    rollout = write_layer(",
+        "        root,",
+        '        "rollout.toml",',
+        '        "[defaults]\\nminimum = 70\\n[scopes.retail]\\nmaximum = 90\\n",',
+        "    )",
+    ]
+    lines = added_lines(report, excerpt(report, source), failing_line)
+    assert [line.partition(" | ")[2].removeprefix("    ") for line in lines] == expected
+
+    # Windows path spelling and line endings need no filesystem access.
+    windows = report.replace("./test_public.py", r".\test_public.py").replace(
+        "\n", "\r\n"
+    )
+    windows_source = source.replace("\n", "\r\n")
+    assert (
+        added_lines(
+            windows,
+            excerpt(windows, windows_source),
+            failing_line.replace("\n", "\r\n"),
+        )
+        == lines
+    )
+    return report, source
+
+
+def frozen_controls(report: str, source: str) -> None:
+    for job in ("job01", "job03", "job04", "job05", "job06"):
+        control = frozen_report(job)
+        assert excerpt(control, source) == control, job
+
+    header = '  File "./test_public.py", line 26, in retail_settings\n'
+    row = '            yield import_settings("retail", (site, rollout))\n'
+    controls = {
+        "missing inner site": report.replace(header + row, ""),
+        "missing original source": report.replace(row, ""),
+        "outer frame is a different file": report.replace(
+            './test_public.py", line 31', './another/test_public.py", line 31'
+        ),
+        "inner frame is in another file": report.replace(
+            header, header.replace("test_public.py", "helpers.py")
+        ),
+        "duplicate matching site": report.replace(header + row, (header + row) * 2),
+        "invalid line number": report.replace("line 26,", "line 0,"),
+        "enormous line number": report.replace("line 26,", "line " + "9" * 5000 + ","),
+        "past end of source": report.replace("line 26,", "line 999999,"),
+        "wrong in-bounds line": report.replace("line 26,", "line 25,"),
+        "wrapped frame": report.replace(header, header.replace(", in ", ",\n  in ")),
+        "second traceback": report.replace(
+            "ConfigError:", "Traceback (most recent call last):\nConfigError:"
+        ),
+        "two errors": report.replace("1 error,", "2 error,"),
+        "other failure": report.replace("1 error,", "1 failed, 1 error,"),
+        "ambiguous setup notes": report.replace(
+            "Fixture setup: ", "Fixture setup: another (function)\nFixture setup: "
+        ),
+        "elided setup chain": report.replace(
+            " -> retail_settings", " -> … -> retail_settings"
+        ),
+        "same fixture name at both levels": report.replace(
+            "retail_processor (function)", "retail_settings (function)"
+        ),
+        "colored transcript": "\x1b[0m" + report,
+        "mixed newline transcript": report.replace(
+            "ERROR (0.00s)\n", "ERROR (0.00s)\r\n"
+        ),
+        "already rendered": excerpt(report, source),
+        "oversize transcript": report + " " * 128_000,
+        "missing summary": report.rsplit("\n", 2)[0],
+    }
+    for label, control in controls.items():
+        assert excerpt(control, source) == control, label
+
+    sources = {
+        "different failing source line": source.replace(
+            "(site, rollout)", "(rollout, site)", 1
+        ),
+        "not a fixture declaration": source.replace("@fixture", "@unrelated", 1),
+        "nested scope in fixture": source.replace(
+            "        rollout = write_layer(\n", "        def unrelated(): pass\n", 1
+        ).replace("            root,\n", "        rollout = write_layer(root,\n", 1),
+        "second fixture definition": source
+        + "\n@fixture\ndef retail_settings():\n    yield\n",
+        "oversize source": source + " " * 32_000,
+        "invalid syntax": source + "\n(",
+        "no source": "",
+    }
+    for label, suspect in sources.items():
+        assert excerpt(report, suspect) == report, label
+    for char in ("\t", "\x00", "\x1b", "\x85", "\u2028", "\u202e", "\ud800"):
+        suspect = source.replace("rollout.toml", "rollout" + char + ".toml", 1)
+        assert excerpt(report, suspect) == report, repr(char)
+
+
+SYNTHETIC = """\
+from collections.abc import Generator
+from snektest import fixture, test
+
+@fixture
+def inner() -> Generator[str]:
+    adjacent = "SYNTHETIC-SENSITIVE-LITERAL"
+    if adjacent:
+        raise ValueError("setup failed")
+    yield "after-failure"
+
+@fixture
+def outer() -> Generator[str]:
+    outer_local = "outer-only"
+    yield outer_local + inner()
+
+@fixture
+def resource() -> Generator[int]:
+    yield 1
+    raise ValueError("teardown failed")
+
+@test
+def test_setup() -> None:
+    assert outer() == "test-only"
+
+@test
+def test_other_setup() -> None:
+    assert inner() == "unused"
+
+@test
+def test_teardown() -> None:
+    assert resource() == 1
+
+@test
+def test_body() -> None:
+    assert 1 == 2
+"""
+
+
+def live_report(path: Path, *selectors: str) -> str:
+    env = dict(os.environ, NO_COLOR="1", TERM="dumb", COLUMNS="100", PYTHON_COLORS="0")
+    env.pop("FORCE_COLOR", None)
+    command = [sys.executable, "-m", "snektest", "--no-cache"]
+    completed = subprocess.run(
+        command + [f"{path}::{name}" for name in selectors],
+        env=env,
+        capture_output=True,
+        encoding="utf-8",
+        timeout=15,
+        check=False,
+    )
+    assert completed.returncode == 1, (
+        completed.returncode,
+        completed.stdout,
+        completed.stderr,
+    )
+    assert not completed.stderr, completed.stderr
+    return completed.stdout
+
+
+def live_controls() -> None:
+    failure = '            raise ValueError("setup failed")\n'
+    with TemporaryDirectory(dir=SCRATCH) as workspace:
+        path = Path(workspace) / "test_public.py"
+        path.write_text(SYNTHETIC, encoding="utf-8")
+        report = live_report(path, "test_setup")
+        assert "Fixture setup: outer (function) -> inner (function)" in report
+        assert "SYNTHETIC-SENSITIVE-LITERAL" not in report
+        lines = added_lines(report, excerpt(report, SYNTHETIC), failure)
+        assert [line.partition(" | ")[2] for line in lines] == [
+            '    adjacent = "SYNTHETIC-SENSITIVE-LITERAL"',
+            "    if adjacent:",
+        ]  # Deliberately demonstrates exposure, not redaction.
+
+        for selectors in (
+            ("test_teardown",),
+            ("test_body",),
+            ("test_setup", "test_other_setup"),
+            ("test_setup", "test_teardown"),
+        ):
+            control = live_report(path, *selectors)
+            assert excerpt(control, SYNTHETIC) == control, selectors
+
+        long_comments = "".join(
+            f"        # {i}: " + "🧪" * 300 + "\n" for i in range(7)
+        )
+        wide = SYNTHETIC.replace(failure[4:], long_comments + failure[4:])
+        path.write_text(wide, encoding="utf-8")
+        wide_report = live_report(path, "test_setup")
+        clipped = added_lines(wide_report, excerpt(wide_report, wide), failure)
+        assert len(clipped) == 2
+        for line, i in zip(clipped, (5, 6), strict=True):
+            assert len(line) == 100
+            assert f"# {i}: 🧪" in line and line.endswith("…")
+
+
+if __name__ == "__main__":
+    frozen_controls(*calibration())
+    live_controls()
+    print("Calibration, frozen controls, and real CLI controls passed.")

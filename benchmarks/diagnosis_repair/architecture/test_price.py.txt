@@ -1,0 +1,8 @@
+from snektest import cases
+
+@cases
+def test_price(amount: int) -> None:
+    print("captured pass output", amount)
+
+test_price.case("small order", 2)
+test_price.case("large order", 20)

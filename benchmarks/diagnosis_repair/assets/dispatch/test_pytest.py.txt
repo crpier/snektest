@@ -1,0 +1,181 @@
+import asyncio
+from collections.abc import AsyncGenerator, Awaitable, Callable
+from contextlib import suppress
+
+import pytest_asyncio
+
+from app import Dispatcher, Load, QueueFull
+
+
+class Workroom:
+    def __init__(self) -> None:
+        self.dispatcher = Dispatcher(max_waiting_per_key=2)
+        self.jobs: list[asyncio.Task[str]] = []
+
+    def submit(
+        self, key: str, work: Callable[[], Awaitable[str]]
+    ) -> tuple[asyncio.Task[str], asyncio.Event]:
+        submitted = asyncio.Event()
+
+        async def send() -> str:
+            submitted.set()
+            return await self.dispatcher.run(key, work)
+
+        task = asyncio.create_task(send())
+        self.jobs.append(task)
+        return task, submitted
+
+    async def stop(self) -> None:
+        for task in self.jobs:
+            if not task.done():
+                _ = task.cancel()
+        _ = await asyncio.gather(*self.jobs, return_exceptions=True)
+
+
+@pytest_asyncio.fixture(name="room")
+async def workroom() -> AsyncGenerator[Workroom]:
+    room = Workroom()
+    try:
+        yield room
+    finally:
+        await room.stop()
+
+
+async def test_next_shipment_runs_after_waiter_is_cancelled(room: Workroom) -> None:
+    release = asyncio.Event()
+    labels: list[str] = []
+    loop = asyncio.get_running_loop()
+
+    async def pack_first() -> str:
+        await release.wait()
+        _ = loop.call_soon(withdrawn.cancel)
+        labels.append("P-101")
+        return "P-101"
+
+    async def pack_withdrawn() -> str:
+        labels.append("P-102")
+        return "P-102"
+
+    async def pack_next() -> str:
+        labels.append("P-103")
+        return "P-103"
+
+    first, first_submitted = room.submit("north-dock", pack_first)
+    await first_submitted.wait()
+    withdrawn, withdrawal_submitted = room.submit("north-dock", pack_withdrawn)
+    await withdrawal_submitted.wait()
+
+    _ = loop.call_soon(release.set)
+    async with asyncio.timeout(0.65):
+        label = await room.dispatcher.run("north-dock", pack_next)
+
+    assert label == "P-103"
+    assert await first == "P-101"
+    with suppress(asyncio.CancelledError):
+        _ = await withdrawn
+    assert withdrawn.cancelled()
+    assert labels == ["P-101", "P-103"]
+    assert room.dispatcher.load("north-dock") == Load(False, 0)
+
+
+async def test_same_destination_dispatches_in_submission_order(room: Workroom) -> None:
+    release = asyncio.Event()
+    loaded: list[str] = []
+
+    async def pack(label: str) -> str:
+        if label == "P-201":
+            await release.wait()
+        loaded.append(label)
+        return label
+
+    first, first_submitted = room.submit("north-dock", lambda: pack("P-201"))
+    await first_submitted.wait()
+    second, second_submitted = room.submit("north-dock", lambda: pack("P-202"))
+    await second_submitted.wait()
+    third, third_submitted = room.submit("north-dock", lambda: pack("P-203"))
+    await third_submitted.wait()
+
+    assert room.dispatcher.load("north-dock") == Load(True, 2)
+    release.set()
+    async with asyncio.timeout(0.65):
+        results = await asyncio.gather(first, second, third)
+    assert results == ["P-201", "P-202", "P-203"]
+    assert loaded == ["P-201", "P-202", "P-203"]
+
+
+async def test_a_busy_destination_does_not_block_another(room: Workroom) -> None:
+    release = asyncio.Event()
+
+    async def pack_north() -> str:
+        await release.wait()
+        return "P-301"
+
+    async def pack_west() -> str:
+        return "P-302"
+
+    north, submitted = room.submit("north-dock", pack_north)
+    await submitted.wait()
+    async with asyncio.timeout(0.65):
+        west_label = await room.dispatcher.try_run("west-dock", pack_west)
+
+    assert west_label == "P-302"
+    assert not north.done()
+    assert room.dispatcher.load("north-dock") == Load(True, 0)
+    assert room.dispatcher.load("west-dock") == Load(False, 0)
+    release.set()
+    assert await north == "P-301"
+
+
+async def test_full_queue_rejects_work_and_can_accept_it_later(room: Workroom) -> None:
+    release = asyncio.Event()
+    loaded: list[str] = []
+
+    async def pack(label: str) -> str:
+        await release.wait()
+        loaded.append(label)
+        return label
+
+    first, first_submitted = room.submit("west-dock", lambda: pack("P-401"))
+    await first_submitted.wait()
+    second, second_submitted = room.submit("west-dock", lambda: pack("P-402"))
+    await second_submitted.wait()
+    third, third_submitted = room.submit("west-dock", lambda: pack("P-403"))
+    await third_submitted.wait()
+
+    async with asyncio.timeout(0.65):
+        try:
+            _ = await room.dispatcher.run("west-dock", lambda: pack("P-404"))
+        except QueueFull as error:
+            assert (error.key, error.limit) == ("west-dock", 2)
+        else:
+            assert False, "a full destination accepted a fourth shipment"
+
+    assert loaded == []
+    assert room.dispatcher.load("west-dock") == Load(True, 2)
+    release.set()
+    async with asyncio.timeout(0.65):
+        _ = await asyncio.gather(first, second, third)
+        retried = await room.dispatcher.run("west-dock", lambda: pack("P-404"))
+    assert retried == "P-404"
+    assert loaded == ["P-401", "P-402", "P-403", "P-404"]
+
+
+async def test_a_failed_handler_does_not_prevent_later_work(room: Workroom) -> None:
+
+    async def invalid_label() -> str:
+        raise ValueError("missing postal code")
+
+    async def replacement_label() -> str:
+        return "P-501"
+
+    try:
+        _ = await room.dispatcher.run("west-dock", invalid_label)
+    except ValueError as error:
+        assert str(error) == "missing postal code"
+    else:
+        assert False, "the carrier's rejection was not propagated"
+
+    async with asyncio.timeout(0.65):
+        label = await room.dispatcher.run("west-dock", replacement_label)
+    assert label == "P-501"
+    assert room.dispatcher.load("west-dock") == Load(False, 0)

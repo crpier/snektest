@@ -1,0 +1,58 @@
+"""Lifecycle and caller interface for the delivery outbox."""
+
+import asyncio
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from journal import Delivery, ReplayWindow, read_window
+from manifest import Watermarks, load_watermarks
+from relay import Relay, ReplayIncomplete
+
+
+class StartupError(RuntimeError):
+    """The outbox could not start from the supplied spool."""
+
+
+class Outbox:
+    def __init__(self, relay: Relay) -> None:
+        self._relay = relay
+
+    def take_ready(self) -> Delivery | None:
+        """Remove the oldest currently ready delivery, if any."""
+        return self._relay.take_ready()
+
+    async def submit(self, recipient: str, body: str) -> Delivery:
+        """Add a live delivery and wait until the relay has accepted it."""
+        return await self._relay.submit(recipient, body)
+
+
+def _load_spool(root: Path) -> tuple[Watermarks, tuple[Delivery, ...]]:
+    watermarks = load_watermarks(root / "state.json")
+    window = ReplayWindow(after=watermarks.delivered, through=watermarks.committed)
+    return watermarks, read_window(root / "journal.jsonl", window)
+
+
+@asynccontextmanager
+async def open_outbox(root: Path) -> AsyncGenerator[Outbox]:
+    """Read the spool and wait for ordered replay before exposing the outbox."""
+    try:
+        watermarks, records = await asyncio.to_thread(_load_spool, root)
+    except (OSError, ValueError) as error:
+        raise StartupError("could not open delivery queue") from error
+
+    relay = Relay(watermarks.delivered)
+    relay_task = asyncio.create_task(relay.run(), name="outbox relay")
+    try:
+        try:
+            await relay.restore(records, watermarks.committed)
+        except ReplayIncomplete as error:
+            raise StartupError("could not open delivery queue") from error
+        yield Outbox(relay)
+    finally:
+        _ = relay_task.cancel()
+        (outcome,) = await asyncio.gather(relay_task, return_exceptions=True)
+        if isinstance(outcome, BaseException) and not isinstance(
+            outcome, asyncio.CancelledError
+        ):
+            raise outcome

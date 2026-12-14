@@ -1,0 +1,42 @@
+{
+  "job01": {
+    "guidance": "stock",
+    "repair": "scenarios/fixture/repair.py.txt",
+    "sha256": "c90f28a6e2739e3290dbb802897990ecaf771e963d89e78ccfb889f01c590948"
+  },
+  "job02": {
+    "guidance": "alternate",
+    "repair": "scenarios/fixture/repair.py.txt",
+    "sha256": "c90f28a6e2739e3290dbb802897990ecaf771e963d89e78ccfb889f01c590948"
+  },
+  "job03": {
+    "guidance": "alternate",
+    "repair": "scenarios/async/taskgroup.py.txt",
+    "sha256": "96ee2b64e672dcf488e33f4570e2d6319d3d6491ba781fa1d53a48c854f4c3b8"
+  },
+  "job04": {
+    "guidance": "stock",
+    "repair": "scenarios/async/taskgroup-live.py.txt",
+    "sha256": "e4686e6339b168c080d8c00fc2d5c38e3b004c6ba361bb9fdc41f98af9259514"
+  },
+  "job05": {
+    "guidance": "alternate",
+    "repair": "scenarios/cases/repair.py.txt",
+    "sha256": "4cd0228b9db1489bcba5d7f617c929d72711e84045cefc6cc630e0fed5cb9e79"
+  },
+  "job06": {
+    "guidance": "stock",
+    "repair": "scenarios/cases/repair.py.txt",
+    "sha256": "4cd0228b9db1489bcba5d7f617c929d72711e84045cefc6cc630e0fed5cb9e79"
+  },
+  "job07": {
+    "guidance": "alternate",
+    "repair": "scenarios/xfail/repair.py.txt",
+    "sha256": "c7db4af6adc623a7166c7236543812afa1752bf3cb7d69aa3f46a16f61421822"
+  },
+  "job08": {
+    "guidance": "stock",
+    "repair": "scenarios/xfail/repair.py.txt",
+    "sha256": "c7db4af6adc623a7166c7236543812afa1752bf3cb7d69aa3f46a16f61421822"
+  }
+}

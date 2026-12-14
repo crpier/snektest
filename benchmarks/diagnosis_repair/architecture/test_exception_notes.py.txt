@@ -1,0 +1,54 @@
+lazy import os
+lazy from pathlib import Path
+
+lazy from snektest import cases, test
+
+
+class RaisingNotes(Exception):
+    @property
+    def __notes__(self) -> list[str]:
+        raise RuntimeError("notes getter failed")
+
+
+class NoneNotes(Exception):
+    @property
+    def __notes__(self) -> None:
+        return None
+
+
+class BrokenStr(Exception):
+    def __str__(self) -> str:
+        raise RuntimeError("str failed")
+
+
+def mark_body(label: str) -> None:
+    with Path(os.environ["BODY_LOG"]).open("a", encoding="utf-8") as log:
+        log.write(f"{label} pid={os.getpid()}\n")
+
+
+@cases
+def test_exception(kind: str) -> None:
+    mark_body(kind)
+    match kind:
+        case "normal":
+            error = ValueError("original normal")
+            error.add_note("control note")
+            raise error
+        case "raising":
+            raise RaisingNotes("original raising")
+        case "none":
+            raise NoneNotes("original none")
+        case "broken-str":
+            raise BrokenStr("original broken str")
+    raise AssertionError(f"unknown probe kind: {kind}")
+
+
+test_exception.case("normal", "normal")
+test_exception.case("raising", "raising")
+test_exception.case("none", "none")
+test_exception.case("broken-str", "broken-str")
+
+
+@test
+def test_following() -> None:
+    mark_body("following")

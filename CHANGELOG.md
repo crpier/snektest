@@ -4,11 +4,22 @@ Notable user-facing changes are recorded here.
 
 ## Unreleased
 
+## 0.17.0
+
+- Preserve the original test or import error when exception notes are malformed.
+  Reporting no longer calls user-defined note properties or iterators.
+- Keep passing body and function teardown output in JUnit when comparing or
+  updating benchmark baselines, including with process workers.
+- Align console and JSON interruptions: `SystemExit` reaching the CLI keeps
+  explicit integer codes, including 0. No argument, `None`, or another
+  non-integer now means exit 2, rather than console exit 0 or 1.
 - Reject unknown OpenAPI generation modes and `expected_statuses` outside
   negative generation at collection instead of silently ignoring an expectation.
 - Honor the last JSON/console flag on CLI errors, including usage errors, and
   the valid project reporting default when progress output cannot be created.
 - Skip expression-only subtrees when looking for native assertion statements.
+- Teach async test authors to check already-established facts before waiting
+  for later progress, with a runnable publication example in `--example async`.
 
 - Add `--agent-docs stateful`, a runnable `--example stateful` and a
   [cookbook](docs/controlled-stateful-testing.md) for generating action orders,

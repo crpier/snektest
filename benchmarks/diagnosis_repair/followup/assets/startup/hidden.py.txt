@@ -1,0 +1,94 @@
+"""Operator checks for the delivery outbox contract."""
+
+import asyncio
+import json
+from dataclasses import asdict
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from app import StartupError, open_outbox
+from journal import Delivery
+
+
+def _seed(root: Path, delivered: int, committed: int, *records: Delivery) -> None:
+    root.mkdir(exist_ok=True)
+    state = json.dumps({"delivered": delivered, "committed": committed})
+    _ = (root / "state.json").write_text(state, encoding="utf-8")
+    journal = "".join(json.dumps(asdict(record)) + "\n" for record in records)
+    _ = (root / "journal.jsonl").write_text(journal, encoding="utf-8")
+
+
+async def _retained_history(root: Path) -> None:
+    third = Delivery(3, "packing", "Pack order 318")
+    fourth = Delivery(4, "dispatch", "Assign order 318")
+    _seed(
+        root,
+        2,
+        4,
+        Delivery(1, "receiving", "Scan shipment 19"),
+        Delivery(2, "packing", "Check packing list"),
+        third,
+        fourth,
+        Delivery(5, "dispatch", "Draft transfer"),
+    )
+    paths = (root / "state.json", root / "journal.jsonl")
+    before = tuple(path.read_bytes() for path in paths)
+
+    async with open_outbox(root) as outbox:
+        assert outbox.take_ready() == third, "startup redelivered acknowledged history"
+        live = await outbox.submit("receiving", "Check in new shipment")
+        assert live == Delivery(5, "receiving", "Check in new shipment")
+        assert outbox.take_ready() == fourth, "live work overtook committed replay"
+        assert outbox.take_ready() == live, "a staged row became ready"
+        assert outbox.take_ready() is None
+
+    assert tuple(path.read_bytes() for path in paths) == before
+
+
+async def _compacted_history(root: Path) -> None:
+    first = Delivery(42, "inventory", "Count crates in bay 4")
+    second = Delivery(43, "inventory", "Record count for bay 4")
+    _seed(root, 41, 43, first, second)
+
+    async with open_outbox(root) as outbox:
+        assert outbox.take_ready() == first
+        assert outbox.take_ready() == second
+        assert outbox.take_ready() is None
+
+
+async def _expect_startup_error(root: Path) -> None:
+    try:
+        async with open_outbox(root):
+            assert False, "startup exposed a queue for an incomplete committed range"
+    except StartupError:
+        pass
+
+
+async def _incomplete_history(root: Path) -> None:
+    first = Delivery(7, "dispatch", "Check manifest")
+    second = Delivery(8, "packing", "Seal crate")
+    third = Delivery(9, "dispatch", "Release shipment")
+    _seed(root, 6, 9, first, second)
+    await _expect_startup_error(root)
+
+    _seed(root, 6, 9, first, third)
+    await _expect_startup_error(root)
+
+    _seed(root, 6, 9, first, second, third)
+    async with open_outbox(root) as outbox:
+        assert outbox.take_ready() == first
+        assert outbox.take_ready() == second
+        assert outbox.take_ready() == third
+        assert outbox.take_ready() is None
+
+
+async def _verify(root: Path) -> None:
+    await _retained_history(root / "retained")
+    await _compacted_history(root / "compacted")
+    await _incomplete_history(root / "incomplete")
+
+
+if __name__ == "__main__":
+    with TemporaryDirectory(prefix="outbox-") as directory:
+        asyncio.run(_verify(Path(directory)))
+    print("VERIFIED")

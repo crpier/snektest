@@ -236,6 +236,25 @@ async def _cleanup_fixture_tasks(
         ]
 
 
+async def _teardown_fixture_attempt(
+    name: str,
+    generator: _FixtureGenerator,
+    failures: list[TeardownFailure],
+    *,
+    cleanup_timeout: float,
+    scope: str,
+) -> None:
+    """Record generator teardown before reaping that attempt's descendants."""
+    failure = await teardown_fixture(
+        name, generator, cleanup_timeout=cleanup_timeout, scope=scope
+    )
+    if failure is not None:
+        failures.append(failure)
+    failures.extend(
+        await _cleanup_fixture_tasks(name, generator, cleanup_timeout=cleanup_timeout)
+    )
+
+
 def _request_setup_cancellation(
     pending: Iterable[tuple[_PendingSetup, str]],
 ) -> list[tuple[Task[Any], str]]:
@@ -802,18 +821,10 @@ class FixtureRegistry:
                 cleanup_timeout=timeout,
                 abandoned=True,
             )
-            for fixture_name, generator in reversed(self._function_stack):
-                failure = await teardown_fixture(
-                    fixture_name, generator, cleanup_timeout=timeout, scope="function"
+            for name, generator in reversed(self._function_stack):
+                await _teardown_fixture_attempt(
+                    name, generator, failures, cleanup_timeout=timeout, scope="function"
                 )
-                if failure is not None:
-                    failures.append(failure)
-                task_failure = await _cleanup_fixture_tasks(
-                    fixture_name,
-                    generator,
-                    cleanup_timeout=timeout,
-                )
-                failures.extend(task_failure)
             self._function_stack.clear()
             return failures
         finally:
@@ -836,17 +847,9 @@ class FixtureRegistry:
                 self._pending_session_tasks.items(), cleanup_timeout=timeout
             )
             for name, generator in reversed(self._session_stack):
-                failure = await teardown_fixture(
-                    name, generator, cleanup_timeout=timeout, scope="session"
+                await _teardown_fixture_attempt(
+                    name, generator, failures, cleanup_timeout=timeout, scope="session"
                 )
-                if failure is not None:
-                    failures.append(failure)
-                task_failure = await _cleanup_fixture_tasks(
-                    name,
-                    generator,
-                    cleanup_timeout=timeout,
-                )
-                failures.extend(task_failure)
             self._session.clear()
             self._session_stack.clear()
             return failures
@@ -873,17 +876,9 @@ class FixtureRegistry:
                 generator, cached, name = self._run[key]
                 if isinstance(cached, _PendingAsyncFixtureSetup):
                     continue
-                failure = await teardown_fixture(
-                    name, generator, cleanup_timeout=timeout, scope="run"
+                await _teardown_fixture_attempt(
+                    name, generator, failures, cleanup_timeout=timeout, scope="run"
                 )
-                if failure is not None:
-                    failures.append(failure)
-                task_failure = await _cleanup_fixture_tasks(
-                    name,
-                    generator,
-                    cleanup_timeout=timeout,
-                )
-                failures.extend(task_failure)
             self._run.clear()
             self._run_copies.clear()
             self._run_order.clear()

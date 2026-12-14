@@ -1,0 +1,122 @@
+from hashlib import sha256
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from app import DeliveryError, Inventory
+
+
+def _manifest(root: Path, depot: str, revision: int, data: bytes) -> tuple[Path, str]:
+    path = root / f"stock-{depot}-{revision}.csv"
+    path.write_bytes(data)
+    return path, sha256(data).hexdigest()
+
+
+def _reject(store: Inventory, file: tuple[Path, str], reason: str) -> None:
+    try:
+        store.ingest(*file)
+    except DeliveryError:
+        return
+    assert False, reason
+
+
+def _late_receipt_survives_reopen(root: Path) -> None:
+    database = root / "partner.sqlite3"
+    current = b"sku,units\nMAILER-2,115\nBAND-25,12\n"
+    latest = _manifest(root, "fenport", 104, current)
+    store = Inventory(database)
+    applied = store.ingest(*latest)
+    assert applied == "applied"
+
+    backfill = b"sku,units\nMAILER-2,70\n"
+    late = _manifest(root, "fenport", 97, backfill)
+    accepted = Inventory(database).ingest(*late)
+    assert accepted == "stale"
+    reopened = Inventory(database)
+    replay = reopened.ingest(*late)
+    assert replay == "duplicate", "accepted backfill lost its receipt"
+
+    changed = _manifest(root, "fenport", 97, b"sku,units\r\nMAILER-2,70\r\n")
+    _reject(reopened, changed, "same stock is not the same file bytes")
+    late = _manifest(root, "fenport", 97, backfill)
+    replay = Inventory(database).ingest(*late)
+    assert replay == "duplicate"
+    snapshot = reopened.snapshot("fenport")
+    assert snapshot is not None
+    assert snapshot.revision == 104
+    assert snapshot.stock == {"MAILER-2": 115, "BAND-25": 12}
+
+
+def _superseded_receipt_and_distinct_identities(root: Path) -> None:
+    database = root / "partner.sqlite3"
+    original_bytes = b"sku,units\nPALLET-1,8\n"
+    original = _manifest(root, "greystone", 45, original_bytes)
+    newer = _manifest(root, "greystone", 46, b"sku,units\nPALLET-1,2\n")
+    store = Inventory(database)
+    first = store.ingest(*original)
+    second = store.ingest(*newer)
+    assert first == "applied"
+    assert second == "applied"
+
+    reopened = Inventory(database)
+    replay = reopened.ingest(*original)
+    assert replay == "duplicate"
+    conflict = _manifest(root, "greystone", 45, b"sku,units\nPALLET-1,2\n")
+    _reject(reopened, conflict, "an older receipt must not match the current manifest")
+
+    same_bytes_new_revision = _manifest(root, "greystone", 44, original_bytes)
+    accepted = reopened.ingest(*same_bytes_new_revision)
+    assert accepted == "stale"
+    original = _manifest(root, "greystone", 45, original_bytes)
+    replay = Inventory(database).ingest(*original)
+    assert replay == "duplicate"
+    independent = _manifest(root, "redcliff", 45, original_bytes)
+    applied = reopened.ingest(*independent)
+    assert applied == "applied"
+    greystone = reopened.snapshot("greystone")
+    redcliff = reopened.snapshot("redcliff")
+    assert greystone is not None
+    assert redcliff is not None
+    assert greystone.revision == 46
+    assert greystone.stock == {"PALLET-1": 2}
+    assert redcliff.revision == 45
+    assert redcliff.stock == {"PALLET-1": 8}
+
+
+def _invalid_backfill_can_be_corrected(root: Path) -> None:
+    database = root / "partner.sqlite3"
+    store = Inventory(database)
+    published = _manifest(root, "baycross", 80, b"sku,units\nBIN-7,35\n")
+    applied = store.ingest(*published)
+    assert applied == "applied"
+
+    valid = b"sku,units\nBIN-7,22\n"
+    path, checksum = _manifest(root, "baycross", 72, valid)
+    path.write_bytes(b"sku,units\nBIN-7,33\n")
+    _reject(store, (path, checksum), "bad checksum on historical delivery was ignored")
+    malformed = _manifest(root, "baycross", 72, b"sku,units\nBIN-7,28\nBIN-7,22\n")
+    _reject(store, malformed, "valid checksum does not excuse a malformed manifest")
+
+    retry = _manifest(root, "baycross", 72, valid)
+    accepted = Inventory(database).ingest(*retry)
+    replay = Inventory(database).ingest(*retry)
+    assert accepted == "stale"
+    assert replay == "duplicate"
+    snapshot = store.snapshot("baycross")
+    assert snapshot is not None
+    assert snapshot.revision == 80
+    assert snapshot.stock == {"BIN-7": 35}
+
+
+def main() -> None:
+    for check in (
+        _late_receipt_survives_reopen,
+        _superseded_receipt_and_distinct_identities,
+        _invalid_backfill_can_be_corrected,
+    ):
+        with TemporaryDirectory() as work:
+            check(Path(work))
+    print("VERIFIED")
+
+
+if __name__ == "__main__":
+    main()

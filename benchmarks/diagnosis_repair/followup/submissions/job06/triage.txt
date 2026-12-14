@@ -1,0 +1,2 @@
+Observations: Startup fails during fixture setup, before the test body can use the outbox. `_overnight_batch` is passed to `prepared_outbox`, which enters `connected_outbox`. `open_outbox` awaits `relay.restore(records, watermarks.committed)`; replay reports accepted 0 versus committed 3, then startup wraps `ReplayIncomplete` in `StartupError`. Four other tests pass.
+Hypothesis: Startup obtained a committed watermark but failed to feed or accept its corresponding journal entries. First inspect `relay.restore` and the origin of `records` in `open_outbox`.

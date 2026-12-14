@@ -1,0 +1,44 @@
+F....                                                                    [100%]
+=================================== FAILURES ===================================
+_________________________ test_partial_credit_history __________________________
+
+    def test_partial_credit_history() -> None:
+        ledger = ReceiptLedger(
+            "R-804", (ReceiptLine("paper", 7, 249, 134), ReceiptLine("clip", 4, 175, 96))
+        )
+        ledger.post_credit("C-22", {"paper": 3, "clip": 1})
+        ledger.post_credit("C-35", {"clip": 2, "paper": 1})
+
+        actual = ledger.snapshot()
+        expected: ReceiptView = {
+            "receipt_id": "R-804",
+            "remaining": {"paper": 3, "clip": 1},
+            "credits": [
+                {
+                    "reference": "C-22",
+                    "lines": [
+                        {"sku": "paper", "units": 3, "net_cents": 747, "tax_cents": 57},
+                        {"sku": "clip", "units": 1, "net_cents": 175, "tax_cents": 24},
+                    ],
+                },
+                {
+                    "reference": "C-35",
+                    "lines": [
+                        {"sku": "clip", "units": 2, "net_cents": 350, "tax_cents": 48},
+                        {"sku": "paper", "units": 1, "net_cents": 249, "tax_cents": 20},
+                    ],
+                },
+            ],
+        }
+>       assert actual == expected
+E       AssertionError: assert {'receipt_id'...ents': 19}]}]} == {'receipt_id'...ents': 20}]}]}
+E
+E         Omitting 2 identical items, use -vv to show
+E         Differing items:
+E         {'credits': [{'reference': 'C-22', 'lines': [{'sku': 'paper', 'units': 3, 'net_cents': 747, 'tax_cents': 57}, {'sku': ...p', 'units': 2, 'net_cents': 350, 'tax_cents': 48}, {'sku': 'paper', 'units': 1, 'net_cents': 249, 'tax_cents': 19}]}]} != {'credits': [{'reference': 'C-22', 'lines': [{'sku': 'paper', 'units': 3, 'net_cents': 747, 'tax_cents': 57}, {'sku': ...p', 'units': 2, 'net_cents': 350, 'tax_cents': 48}, {'sku': 'paper', 'units': 1, 'net_cents': 249, 'tax_cents': 20}]}]}
+E         Use -v to get more diff
+
+test_public.py:44: AssertionError
+=========================== short test summary info ============================
+FAILED test_public.py::test_partial_credit_history - AssertionError: assert {...
+1 failed, 4 passed in 0.02s

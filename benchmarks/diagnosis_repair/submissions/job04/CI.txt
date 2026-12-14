@@ -1,0 +1,13 @@
+test_public.py::test_partial_credit_history ... FAIL (0.00s)
+Rerun: python -m snektest --no-cache test_public.py::test_partial_credit_history
+Traceback (most recent call last):
+  File "./test_public.py", line 45, in test_partial_credit_history
+        assert actual == expected
+E       assert actual == expected
+E       Dictionaries differ
+E       Differing keys: ['credits']
+E       First differing index at $['credits']: 1
+E       First differing index at $['credits'][1]['lines']: 1
+E       At $['credits'][1]['lines'][1]['tax_cents']: 19 != 20
+
+───────────────────────── 1 failed, 4 passed in 0.02s ──────────────────────────

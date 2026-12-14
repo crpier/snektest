@@ -1,0 +1,2 @@
+Observations: Fixture setup errors before the test body or reopen: tideway revision 19 (FOAM-6=32, TAPE-48=9) is ingested first, then revision 17 (FOAM-6=28) raises `DeliveryError: conflicting manifest for tideway revision 17` at `stock_store.py:77` in `record`. Four other tests pass.
+Hypothesis: The journal mistakes an unseen older revision for a conflicting replay of an already accepted revision. First inspect the lookup and conflict branch in `record`.

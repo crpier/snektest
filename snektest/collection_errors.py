@@ -8,6 +8,7 @@ lazy from types import TracebackType
 
 lazy from rich.cells import cell_len
 
+lazy from snektest._exception_notes import plain_note_text, stored_exception_notes
 lazy from snektest.models import CollectionError
 
 _PACKAGE_PATH = Path(__file__).resolve().parent
@@ -143,7 +144,7 @@ def _render_import_hint(exception: BaseException, report: _Report) -> None:
                 )
 
 
-def _render_exception(  # noqa: C901 -- bounded exception-graph traversal stays local
+def _render_exception(
     exception: BaseException, report: _Report, *, depth: int = 0
 ) -> None:
     if (
@@ -158,14 +159,12 @@ def _render_exception(  # noqa: C901 -- bounded exception-graph traversal stays 
     message = safe_collection_message(exception)
     report.line(f"{type(exception).__name__}: {message}")
     _render_import_hint(exception, report)
-    notes = getattr(exception, "__notes__", ())
-    if type(notes) in {list, tuple}:
-        for note in notes[:_MAX_NOTES]:
-            report.line(
-                note if isinstance(note, str) else "<non-string exception note>"
-            )
-        if len(notes) > _MAX_NOTES:
-            report.truncated = True
+    notes = stored_exception_notes(exception)
+    for note in notes[:_MAX_NOTES]:
+        text = plain_note_text(note)
+        report.line(text if text is not None else "<non-string exception note>")
+    if len(notes) > _MAX_NOTES:
+        report.truncated = True
     _render_frames(exception.__traceback__, report)
     if isinstance(exception, SyntaxError):
         _render_syntax(exception, report)

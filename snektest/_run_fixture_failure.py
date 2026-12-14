@@ -7,6 +7,7 @@ lazy from traceback import clear_frames
 lazy from types import TracebackType
 lazy from typing import cast
 
+lazy from snektest._exception_notes import plain_note_text, stored_exception_notes
 lazy from snektest.diagnostics import _safe_string, _snapshot_frames
 lazy from snektest.models import FixtureError
 
@@ -22,16 +23,10 @@ def _shorten(text: str, limit: int) -> str:
 def _original_notes(error: BaseException) -> tuple[str, ...]:
     # Only retain real notes. A full snapshot also synthesizes fixture setup
     # paths, which can include unrelated scopes or other attempts.
-    attributes = cast(
-        "dict[str, object]", BaseException.__dict__["__dict__"].__get__(error)
-    )
-    notes = attributes.get("__notes__")
-    if type(notes) not in (list, tuple):
-        return ()
     return tuple(
-        _shorten(cast("str", note), _MAX_NOTE_LENGTH)
-        for note in cast("list[object] | tuple[object, ...]", notes)[:_MAX_NOTES]
-        if issubclass(type(note), str)
+        _shorten(text, _MAX_NOTE_LENGTH)
+        for note in stored_exception_notes(error)[:_MAX_NOTES]
+        if (text := plain_note_text(note)) is not None
     )
 
 

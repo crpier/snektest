@@ -1,0 +1,6 @@
+Maintain a small project's failing Snektest suite in {folder}. Work only inside this directory, using absolute paths and changing to it before any shell command. Read SPEC.md, understand the CI report below and fix test_solution.py. This is a standalone Python 3.15 consumer project, not the testing framework's own repository. The application and other modules are frozen. Edit only test_solution.py. Preserve the intended behaviors, test names, selectors and outcomes specified in the project; do not delete, skip, weaken, suppress or hard-code checks. Use fully typed functions, no Any, casts, type ignores, mocks or monkeypatches. You may consult local guidance, examples and project skills. For documentation commands use the local ./snektest launcher. Do not inspect anything outside this folder, read launcher implementations or hidden check records, use external resources, install anything, delegate or commit.
+
+Run `cd {folder} && ./check` on the first complete repair. It runs strict ty and the public tests. You may revise and run it ONCE more, even after a pass. No other validation commands or edits after your last check. Leave your best effort. Reply in at most 60 words: identify the cause and how the change addresses it, then report validation.
+
+CI console report:
+{ci}

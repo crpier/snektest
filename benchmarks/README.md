@@ -3,6 +3,7 @@
 Choose the question first:
 
 - **Does controlled delivery expose ordering bugs that real workers miss?** Read the [Flask/Celery investigation](controlled-delivery.md) and run its [isolated Redis reproduction](controlled_delivery/README.md).
+- **Can maintainers diagnose and repair a failing application?** The [diagnosis and repair pilot](diagnosis_repair/README.md) separates CI-only observations from root causes and checks each repair against both public suites and hidden controls.
 - **What changed when authors extended existing tests or wrote async tests from scratch?** See the [paired product-guidance pilot](paired_pilot/README.md) for all eight submissions, isolated detections, costs and a no-model replay.
 - **Does this checkout still run the same AI-written suites and detect the same defects?** Replay the frozen submissions. No model or credentials needed. The submissions use the redesigned API.
 - **Can agents write better tests with this checkout?** Stage fresh assignments. This works with both the classic API and the redesign. It requires new authors; replaying old source cannot measure authoring difficulty or cost.

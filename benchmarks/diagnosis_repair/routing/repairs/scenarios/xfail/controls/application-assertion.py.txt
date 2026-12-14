@@ -1,0 +1,2 @@
+def route_slug(label: str) -> str:
+    raise AssertionError(f"unrelated application invariant: {label!r}")

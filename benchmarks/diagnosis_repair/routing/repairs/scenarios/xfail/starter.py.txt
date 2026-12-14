@@ -1,0 +1,8 @@
+from snektest import test
+from subject import route_slug
+from support import check_slug
+
+
+@test(xfail="routing slug does not lowercase labels yet")
+def test_route_slug_normalizes_label() -> None:
+    check_slug(route_slug("  North WIND  "), "north-wind")

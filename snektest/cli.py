@@ -1,5 +1,4 @@
 lazy import asyncio
-lazy import json
 lazy import sys
 lazy from collections.abc import Callable, Coroutine, Generator
 lazy from contextlib import closing, contextmanager, nullcontext, suppress
@@ -9,6 +8,13 @@ lazy from pathlib import Path
 lazy from typing import Literal, Never, cast
 
 lazy from snektest._case_order import MAX_SHUFFLE_SEED, CaseOrder
+lazy from snektest._cli_reporting import (
+    emit_json,
+    emit_json_exception,
+    emit_json_message_error,
+    finish_run_report,
+    make_run_reporter,
+)
 lazy from snektest._failure_history import History
 lazy from snektest._rerun import RerunInvocation, order_replay_command
 lazy from snektest._version import __version__
@@ -18,13 +24,15 @@ lazy from snektest.agent_docs import (
     get_examples_listing,
 )
 lazy from snektest.benchmark_baseline import BenchmarkBaseline
-lazy from snektest.collection_errors import format_collection_error
+lazy from snektest.collection_errors import (
+    format_collection_error,
+    safe_collection_message,
+)
 lazy from snektest.configuration import (
     ProjectConfig,
     discover_project_root,
     load_project_config,
 )
-lazy from snektest.diagnostics import snapshot_exception
 lazy from snektest.junit import build_junit_xml
 lazy from snektest.keywords import KeywordExpression
 lazy from snektest.models import (
@@ -41,12 +49,6 @@ lazy from snektest.models import (
 lazy from snektest.output import DescriptorOutputCapture
 lazy from snektest.presenter import print_error
 lazy from snektest.progress import note_interruption, observe_run
-lazy from snektest.reporting import (
-    ConsoleRunReporter,
-    DeferredRunReporter,
-    NullRunReporter,
-    RunReporter,
-)
 lazy from snektest.runner import VALID_MARKER_VALUES as VALID_MARKER_VALUES  # noqa: PLC0414
 lazy from snektest.runner import WorkerCount as WorkerCount  # noqa: PLC0414
 lazy from snektest.runner import (
@@ -65,35 +67,8 @@ lazy from snektest.runtime import (
     run_sync,
     runtime_scope,
 )
-lazy from snektest.structured import (
-    SUPPORTED_SCHEMA_VERSIONS,
-    build_json_collection,
-    build_json_summary,
-)
-lazy from snektest.structured import (
-    build_json_error as _json_error_document,
-)
-
-
-def _configuration_cli_error(error: BadRequestError, *, json_output: bool) -> int:
-    """Keep configuration errors machine-readable in JSON mode."""
-    if json_output:
-        print(
-            json.dumps(
-                _json_error_document(
-                    category="configuration",
-                    exception=snapshot_exception(
-                        type(error), error, error.__traceback__
-                    ),
-                    exit_code=2,
-                    message=str(error),
-                    type_name=type(error).__name__,
-                )
-            )
-        )
-        return 2
-    raise error
-
+lazy from snektest.structured import SUPPORTED_SCHEMA_VERSIONS, build_json_collection
+lazy from snektest.structured import build_json_summary as build_json_summary  # noqa: PLC0414
 
 TestRunSummary = RunResult
 """Compatibility name for the normalized programmatic run result."""
@@ -837,6 +812,16 @@ class _CliCompletion:
         return code
 
 
+def _system_exit_code(error: SystemExit) -> int:
+    code = error.code
+    return int.__int__(code) if isinstance(code, int) else 2
+
+
+def _print_system_exit(error: SystemExit) -> None:
+    if error.code is not None and not isinstance(error.code, int):
+        print(safe_collection_message(error), file=sys.stderr)
+
+
 @contextmanager
 def _cli_observation(options: CliOptions | ParseError) -> Generator[_CliCompletion]:
     completion = _CliCompletion()
@@ -854,13 +839,7 @@ def _cli_observation(options: CliOptions | ParseError) -> Generator[_CliCompleti
             yield completion
         except SystemExit as error:
             completion.status = "interrupted"
-            completion.code = (
-                error.code
-                if isinstance(error.code, int)
-                else 0
-                if error.code is None
-                else 1
-            )
+            completion.code = _system_exit_code(error)
             raise
         except (*host_cancelled_errors(), KeyboardInterrupt):
             completion.status = "interrupted"
@@ -921,18 +900,10 @@ async def _execute_cli(
 ) -> int:
     if isinstance(parsed, ParseError):
         if invocation.json_output():
-            print(
-                json.dumps(
-                    _json_error_document(
-                        category="usage",
-                        exit_code=2,
-                        message=parsed.message,
-                        type_name="ParseError",
-                    )
-                )
+            return emit_json_message_error(
+                parsed.message, category="usage", type_name="ParseError"
             )
-        else:
-            print_error(parsed.message)
+        print_error(parsed.message)
         return 2
 
     options = parsed
@@ -950,7 +921,9 @@ async def _execute_cli(
                 run_tests_programmatic_fn=run_tests_programmatic_fn,
             )
     except BadRequestError as error:
-        return _configuration_cli_error(error, json_output=options.json_output)
+        if not options.json_output:
+            raise
+        return emit_json_exception(error, category="configuration")
 
 
 def _order_replay_flags(
@@ -1044,21 +1017,8 @@ async def _run_configured_script(  # noqa: C901, PLR0911, PLR0912, PLR0915
             filter_items = [FilterItem(item) for item in options.filters]
     except ArgsError as error:
         if options.json_output:
-            print(
-                json.dumps(
-                    _json_error_document(
-                        category="usage",
-                        exception=snapshot_exception(
-                            type(error), error, error.__traceback__
-                        ),
-                        exit_code=2,
-                        message=str(error),
-                        type_name=type(error).__name__,
-                    )
-                )
-            )
-        else:
-            print_error(str(error))
+            return emit_json_exception(error, category="usage")
+        print_error(str(error))
         return 2
 
     if options.progress_output is not None:
@@ -1080,9 +1040,8 @@ async def _run_configured_script(  # noqa: C901, PLR0911, PLR0912, PLR0915
                 listing_cwd = Path.cwd().resolve()
         collection_diagnostics = CollectionDiagnostics()
         descriptor_capture = DescriptorOutputCapture() if options.json_output else None
-        capture_context = descriptor_capture or nullcontext()
-        try:
-            with capture_context:
+        with descriptor_capture or nullcontext():
+            try:
                 test_cases = await run_sync(
                     _collect_with_diagnostics,
                     filter_items,
@@ -1093,35 +1052,18 @@ async def _run_configured_script(  # noqa: C901, PLR0911, PLR0912, PLR0915
                     keyword=keyword,
                     order=options.order,
                 )
-        except CollectionError as error:
-            if descriptor_capture is not None:
-                error.uncaptured_output = descriptor_capture.release()
-            if not options.json_output:
-                raise
-            document = _json_error_document(
-                category="collection",
-                exception=(
-                    error.collection_diagnostic
-                    or snapshot_exception(type(error), error, error.__traceback__)
-                ),
-                exit_code=2,
-                message=str(error),
-                type_name=type(error).__name__,
-            )
-            document["collection_output"] = error.collection_output
-            document["collection_warnings"] = list(error.collection_warnings)
-            document["uncaptured_output"] = error.uncaptured_output
-            print(json.dumps(document))
-            return 2
-        uncaptured_output = descriptor_capture.release() if descriptor_capture else ""
-        if options.json_output:
-            print(
-                json.dumps(
-                    build_json_collection(
-                        test_cases,
-                        collection_diagnostics,
-                        uncaptured_output=uncaptured_output,
-                    )
+            except CollectionError as error:
+                if descriptor_capture is None:
+                    raise
+                return emit_json_exception(
+                    error, category="collection", capture=descriptor_capture
+                )
+        if descriptor_capture is not None:
+            emit_json(
+                build_json_collection(
+                    test_cases,
+                    collection_diagnostics,
+                    uncaptured_output=descriptor_capture.release(),
                 )
             )
         else:
@@ -1150,52 +1092,36 @@ async def _run_configured_script(  # noqa: C901, PLR0911, PLR0912, PLR0915
     )
     benchmark_baseline: BenchmarkBaseline | None = None
     if options.benchmark_baseline is not None and project_root is not None:
-        try:
-            benchmark_baseline = await run_sync(
-                BenchmarkBaseline.load,
-                Path(options.benchmark_baseline),
-                project_root=project_root,
-            )
-        except BadRequestError as error:
-            return _configuration_cli_error(error, json_output=options.json_output)
+        benchmark_baseline = await run_sync(
+            BenchmarkBaseline.load,
+            Path(options.benchmark_baseline),
+            project_root=project_root,
+        )
 
+    rerun = order_replay = None
+    if not options.json_output:
+        rerun = _rerun_invocation(options, project_config)
+        if options.order is not None:
+            order_replay = order_replay_command(
+                _rerun_invocation(options, project_config, order=options.order).argv,
+                options.filters,
+            )
+    reporter = make_run_reporter(
+        json_output=options.json_output,
+        junit_output=options.junit_output is not None,
+        defer_console=options.update_benchmark_baseline is not None
+        or options.benchmark_baseline is not None,
+        durations=options.durations,
+        rerun=rerun,
+        order_replay=order_replay,
+        verbose=options.verbose,
+    )
     runner = run_tests_programmatic_fn or run_tests_programmatic
-    deferred_reporter: DeferredRunReporter | None = None
-    if options.json_output:
-        reporter: RunReporter = NullRunReporter(retain_passed_output=True)
-    else:
-        defer = (
-            options.update_benchmark_baseline is not None
-            or options.benchmark_baseline is not None
-        )
-        reporter = ConsoleRunReporter(
-            durations=options.durations,
-            retain_passed_output=not defer and options.junit_output is not None,
-            rerun=_rerun_invocation(options, project_config),
-            order_replay=(
-                order_replay_command(
-                    _rerun_invocation(
-                        options, project_config, order=options.order
-                    ).argv,
-                    options.filters,
-                )
-                if options.order is not None
-                else None
-            ),
-            verbose=options.verbose,
-        )
-        if defer:
-            deferred_reporter = DeferredRunReporter(reporter)
-            reporter = deferred_reporter
     descriptor_capture = DescriptorOutputCapture() if options.json_output else None
-    capture_context = descriptor_capture or nullcontext()
-    structured_error: dict[str, object] | None = None
-    structured_exit_code = 2
-    summary: RunResult | None = None
-    with capture_context:
+    with descriptor_capture or nullcontext():
         try:
             summary = cast(
-                "RunResult",
+                "RunResult | None",
                 await runner(
                     filter_items,
                     allow_empty=allow_empty,
@@ -1217,99 +1143,61 @@ async def _run_configured_script(  # noqa: C901, PLR0911, PLR0912, PLR0915
             )
         except cancelled_errors() as error:
             note_interruption()
-            if not options.json_output:
+            if descriptor_capture is None:
                 return 2
-            structured_error = _json_error_document(
-                category="interrupted",
-                exception=snapshot_exception(type(error), error, error.__traceback__),
-                exit_code=2,
-                message=str(error),
-                type_name=type(error).__name__,
-            )
-        except CollectionError as error:
-            if not options.json_output:
-                raise
-            structured_error = _json_error_document(
-                category="collection",
-                exception=(
-                    error.collection_diagnostic
-                    or snapshot_exception(type(error), error, error.__traceback__)
-                ),
-                exit_code=2,
-                message=str(error),
-                type_name=type(error).__name__,
-            )
-            structured_error["collection_output"] = error.collection_output
-            structured_error["collection_warnings"] = list(error.collection_warnings)
-        except BadRequestError as error:
-            if not options.json_output:
-                raise
-            structured_error = _json_error_document(
-                category="configuration",
-                exception=snapshot_exception(type(error), error, error.__traceback__),
-                exit_code=2,
-                message=str(error),
-                type_name=type(error).__name__,
-            )
-        except RunInfrastructureError as error:
-            if not options.json_output:
-                raise
-            structured_error = _json_error_document(
-                category="infrastructure",
-                exception=snapshot_exception(type(error), error, error.__traceback__),
-                exit_code=2,
-                message=str(error),
-                type_name=type(error).__name__,
-            )
-        except UnreachableError as error:
-            if not options.json_output:
-                raise
-            structured_error = _json_error_document(
-                category="internal",
-                exception=snapshot_exception(type(error), error, error.__traceback__),
-                exit_code=2,
-                message=str(error),
-                type_name=type(error).__name__,
+            return emit_json_exception(
+                error, category="interrupted", capture=descriptor_capture
             )
         except SystemExit as error:
             note_interruption()
-            if not options.json_output:
-                raise
-            structured_exit_code = error.code if isinstance(error.code, int) else 2
-            structured_error = _json_error_document(
+            exit_code = _system_exit_code(error)
+            if descriptor_capture is None:
+                _print_system_exit(error)
+                return exit_code
+            return emit_json_exception(
+                error,
                 category="interrupted",
-                exception=snapshot_exception(type(error), error, error.__traceback__),
-                exit_code=structured_exit_code,
-                message=str(error),
-                type_name=type(error).__name__,
+                exit_code=exit_code,
+                capture=descriptor_capture,
             )
         except KeyboardInterrupt as error:
             note_interruption()
-            if not options.json_output:
+            if descriptor_capture is None:
                 raise
-            structured_error = _json_error_document(
-                category="interrupted",
-                exception=snapshot_exception(type(error), error, error.__traceback__),
-                exit_code=2,
-                message=str(error),
-                type_name=type(error).__name__,
+            return emit_json_exception(
+                error, category="interrupted", capture=descriptor_capture
+            )
+        except CollectionError as error:
+            if descriptor_capture is None:
+                raise
+            return emit_json_exception(
+                error, category="collection", capture=descriptor_capture
+            )
+        except BadRequestError as error:
+            if descriptor_capture is None:
+                raise
+            return emit_json_exception(
+                error, category="configuration", capture=descriptor_capture
+            )
+        except RunInfrastructureError as error:
+            if descriptor_capture is None:
+                raise
+            return emit_json_exception(
+                error, category="infrastructure", capture=descriptor_capture
+            )
+        except UnreachableError as error:
+            if descriptor_capture is None:
+                raise
+            return emit_json_exception(
+                error, category="internal", capture=descriptor_capture
             )
         except Exception as error:
-            if not options.json_output:
+            if descriptor_capture is None:
                 raise
-            structured_exit_code = 1
-            structured_error = _json_error_document(
-                category="unexpected",
-                exception=snapshot_exception(type(error), error, error.__traceback__),
-                exit_code=structured_exit_code,
-                message=str(error),
-                type_name=type(error).__name__,
+            return emit_json_exception(
+                error, category="unexpected", exit_code=1, capture=descriptor_capture
             )
     uncaptured_output = descriptor_capture.release() if descriptor_capture else ""
-    if structured_error is not None:
-        structured_error["uncaptured_output"] = uncaptured_output
-        print(json.dumps(structured_error))
-        return structured_exit_code
     if summary is None:
         message = "test runner returned neither a run nor an error"
         raise UnreachableError(message)
@@ -1326,18 +1214,15 @@ async def _run_configured_script(  # noqa: C901, PLR0911, PLR0912, PLR0915
             path=options.update_benchmark_baseline,
         )
         if exit_code_from_summary(summary) == 0:
-            try:
-                baseline_update = await run_sync(
-                    BenchmarkBaseline.update,
-                    Path(options.update_benchmark_baseline),
-                    project_root=project_root,
-                    test_results=summary.test_results,
-                    filter_items=filter_items,
-                    mark=options.mark,
-                    keyword=options.keyword,
-                )
-            except BadRequestError as error:
-                return _configuration_cli_error(error, json_output=options.json_output)
+            baseline_update = await run_sync(
+                BenchmarkBaseline.update,
+                Path(options.update_benchmark_baseline),
+                project_root=project_root,
+                test_results=summary.test_results,
+                filter_items=filter_items,
+                mark=options.mark,
+                keyword=options.keyword,
+            )
             baseline_run = BenchmarkBaselineRun(
                 machine=baseline_update.baseline.machine,
                 mode="update",
@@ -1362,31 +1247,21 @@ async def _run_configured_script(  # noqa: C901, PLR0911, PLR0912, PLR0915
         except OSError as error:
             message = f"Could not write JUnit output `{options.junit_output}`: {error}"
             if options.json_output:
-                document = _json_error_document(
+                return emit_json_message_error(
+                    message,
                     category="configuration",
-                    exit_code=2,
-                    message=message,
                     type_name="BadRequestError",
-                )
-                document["uncaptured_output"] = uncaptured_output
-                print(json.dumps(document))
-                return 2
-            raise BadRequestError(message) from error
-
-    if deferred_reporter is not None:
-        deferred_reporter.finish()
-
-    if options.json_output:
-        print(
-            json.dumps(
-                build_json_summary(
-                    summary,
                     uncaptured_output=uncaptured_output,
                 )
-            )
-        )
+            raise BadRequestError(message) from error
 
-    elif empty_history:
+    finish_run_report(
+        reporter,
+        summary,
+        json_output=options.json_output,
+        uncaptured_output=uncaptured_output,
+    )
+    if empty_history and not options.json_output:
         print(_NO_FAILED_TESTS)
 
     # Report/baseline failures and incomplete commands leave the prior run alone.
@@ -1438,30 +1313,6 @@ def _main_inner(  # noqa: C901, PLR0911, PLR0912
     *,
     async_runner: Callable[[Coroutine[object, object, int]], int] | None = None,
 ) -> int:
-
-    def render_error(
-        error: BaseException,
-        *,
-        category: str,
-        exit_code: int,
-    ) -> int:
-        diagnostic = (
-            error.collection_diagnostic if isinstance(error, CollectionError) else None
-        ) or snapshot_exception(type(error), error, error.__traceback__)
-        document = _json_error_document(
-            category=category,
-            exception=diagnostic,
-            exit_code=exit_code,
-            message=str(error),
-            type_name=type(error).__name__,
-        )
-        if isinstance(error, CollectionError):
-            document["collection_output"] = error.collection_output
-            document["collection_warnings"] = list(error.collection_warnings)
-            document["uncaptured_output"] = error.uncaptured_output
-        print(json.dumps(document))
-        return exit_code
-
     try:
         if async_runner is None:
             return _standalone_runner(invocation)
@@ -1469,7 +1320,7 @@ def _main_inner(  # noqa: C901, PLR0911, PLR0912
             return async_runner(coroutine)
     except CollectionError as error:
         if invocation.error_json_output():
-            return render_error(error, category="collection", exit_code=2)
+            return emit_json_exception(error, category="collection")
         print_error(
             format_collection_error(
                 error, full_traceback="--full-traceback" in invocation.arguments
@@ -1479,27 +1330,35 @@ def _main_inner(  # noqa: C901, PLR0911, PLR0912
         return 2
     except BadRequestError as error:
         if invocation.error_json_output():
-            return render_error(error, category="configuration", exit_code=2)
+            return emit_json_exception(error, category="configuration")
         print_error(f"Bad request error: {error}")
         return 2
     except RunInfrastructureError as error:
         if invocation.error_json_output():
-            return render_error(error, category="infrastructure", exit_code=2)
+            return emit_json_exception(error, category="infrastructure")
         print_error(f"Run infrastructure error: {error}")
         return 2
     except UnreachableError as error:
         if invocation.error_json_output():
-            return render_error(error, category="internal", exit_code=2)
+            return emit_json_exception(error, category="internal")
         print_error(f"Internal error: {error}")
         return 2
+    except SystemExit as error:
+        exit_code = _system_exit_code(error)
+        if invocation.error_json_output(read_default=False):
+            return emit_json_exception(
+                error, category="interrupted", exit_code=exit_code
+            )
+        _print_system_exit(error)
+        return exit_code
     except KeyboardInterrupt as error:
         if invocation.error_json_output(read_default=False):
-            return render_error(error, category="interrupted", exit_code=2)
+            return emit_json_exception(error, category="interrupted")
         print_error("Interrupted by user")
         return 2
     except Exception as error:
         if invocation.error_json_output():
-            return render_error(error, category="unexpected", exit_code=1)
+            return emit_json_exception(error, category="unexpected", exit_code=1)
         print_error(f"Unexpected error: {error}")
         return 1
 

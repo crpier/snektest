@@ -628,28 +628,12 @@ while captures are active. See [lifetime and concurrency details](docs/log-captu
 
 ### Async Support
 
-Write async tests as naturally as sync ones:
-
-```python
-import asyncio
-import time
-
-from snektest import assert_eq, test
-
-
-@test(mark="fast")
-def test_sync_operation() -> None:
-    time.sleep(0.1)
-    result = "completed"
-    assert_eq(result, "completed")
-
-
-@test(mark="fast")
-async def test_async_operation() -> None:
-    await asyncio.sleep(0.1)
-    result = "completed"
-    assert_eq(result, "completed")
-```
+Write `async def` tests and await application operations directly. **Assert
+what must already be true before waiting for what should happen next.** If a
+publication call has returned its assigned revision, check that revision before
+waiting for its notification. Use a real progress signal with a bounded wait,
+then check the delivered result. Readiness or yielding control does not prove
+completion. Print `snektest --example async` for a runnable example.
 
 Async tests fail if they finish with tasks they created still pending. Snektest
 tears down function fixtures first, then cancels test-owned tasks. A task created
@@ -1434,7 +1418,17 @@ fixture names, output, warnings, and exceptions. With `-s`, Python output, raw
 descriptor writes, and inherited child-process stdout move to
 `uncaptured_output`; invalid UTF-8 bytes use the replacement character.
 
-`--junit-output PATH` writes the same normalized run as JUnit XML. SKIP and XFAIL
+An interruption is not a completed run. When `SystemExit` reaches the CLI,
+console and JSON preserve integer codes (including an explicit 0); no argument,
+`None`, or any other non-integer gives exit 2. Check for a JSON `test_run`
+rather than relying on exit 0 alone. An execution worker that exits unexpectedly
+is reported as a worker failure, not a request to stop the whole command.
+
+Use `exception.add_note(text)` to attach context. Reports read stored notes;
+they skip unsupported containers instead of calling custom properties or iterators.
+
+`--junit-output PATH` writes the same normalized run as JUnit XML. Passing tests
+keep captured output even when updating or comparing a benchmark baseline. SKIP and XFAIL
 map to skipped cases, assertion failures and XPASS map to failures, and unexpected
 exceptions map to errors. Every fixture teardown failure gets a separate error
 case so JUnit counts use the same unit as JSON and console output. A grouped or

@@ -1,0 +1,200 @@
+"""Replay the frozen consumer modules, not the original jobs."""
+
+import hashlib
+import json
+import subprocess
+import sys
+from importlib.metadata import version
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+BUNDLE = Path(__file__).resolve().parent
+SOLUTION = "test_solution.py"
+XFAIL, XPASS = "expected_failure", "unexpected_pass"
+REASON = "routing slug does not lowercase labels yet"
+CASES = {
+    "fixture": ("test_rejected_reservation_can_retry",),
+    "async": ("test_duplicate_ticket_while_watching",),
+    "cases": ("test_bulk_price[below-threshold]", "test_bulk_price[at-threshold]"),
+    "xfail": ("test_route_slug_normalizes_label",),
+}
+# Subject variant, exact selector index, expected status and diagnostic fragment.
+PROBES = {
+    "fixture": (
+        ("accepts-overdraw", 0, "failed", "reserve(4) is False"),
+        ("reject-changes-stock", 0, "failed", "remaining == 3"),
+        ("blocks-retry", 0, "failed", "reserve(3) is True"),
+        ("no-debit", 0, "failed", "remaining == 0"),
+    ),
+    "async": (
+        ("accepts-duplicate", 0, "failed", "no exception was raised"),
+        ("wrong-message", 0, "failed", "ticket rejected: A-17"),
+        ("duplicate-written", 0, "failed", "desk.queued()"),
+    ),
+    "cases": (
+        ("early-discount", 0, "failed", "3200 != 4000"),
+        ("late-discount", 1, "failed", "5000 != 4000"),
+    ),
+    "xfail": (
+        ("fixed", 0, XPASS, ""),
+        ("missing-separator", 0, XFAIL, "'northwind' != 'north-wind'"),
+        ("application-assertion", 0, "error", "unrelated application invariant"),
+    ),
+}
+WEAK = {
+    "fixture": ("no-debit", 0, "passed"),
+    "async": ("wrong-message", 0, "passed"),
+    "cases": ("late-discount", 1, "passed"),
+    "xfail": ("missing-separator", 0, XPASS),
+}
+
+
+def require(condition, label):
+    if not condition:
+        raise SystemExit(f"Replay mismatch: {label}")
+
+
+def execute(files, module, args, code):
+    # Match the lab's command settings, with a fresh project for every invocation.
+    with TemporaryDirectory(prefix="project-") as temp:
+        project = Path(temp)
+        for name, content in files.items():
+            (project / name).write_bytes(content)
+        (project / "pyproject.toml").write_text("[tool.snektest]\n", encoding="utf-8")
+        result = subprocess.run(
+            [sys.executable, "-B", "-m", module, *args], cwd=project, timeout=15,
+            capture_output=True, encoding="utf-8", stdin=subprocess.DEVNULL, check=False,
+        )
+    require(result.returncode == code and not result.stderr,
+            f"{module}: expected exit {code} and no stderr, got {result.returncode}")
+    return result.stdout
+
+
+def types(files, *, malformed=False):
+    args = ["check", "--project", ".", "--config-file", "strict.ty.toml", "--python",
+            sys.executable, "--python-version", "3.15", "--error-on-warning", "--no-progress",
+            *sorted(files)]
+    out = execute({**files, "strict.ty.toml": (BUNDLE / "strict.ty.toml").read_bytes()},
+                  "ty", args, int(malformed))
+    if malformed:
+        require("too-many-positional-arguments" in out and "expected_cents" in out,
+                "strict ty did not diagnose the malformed case row")
+
+
+def document(files, selectors, kind, code):
+    flags = ["--no-cache", "--timeout", "3", "--json-output"]
+    if kind == "collection":
+        flags.append("--collect-only")
+    doc = json.loads(execute(files, "snektest", [*flags, *selectors], code))
+    require((doc["schema_version"], doc["kind"], doc["exit_code"]) == (1, kind, code),
+            f"wrong JSON envelope for {selectors}")
+    return doc
+
+
+def messages(error):
+    yield error.get("message", "")
+    yield from error.get("notes", ())
+    for node in (*error.get("exceptions", ()), error.get("cause"), error.get("context")):
+        if node:
+            yield from messages(node)
+
+
+def verify_run(files, names, status, fragment="", *, exact=False, leak=False):
+    code = int(status not in {"passed", XFAIL})
+    doc = document(files, names if exact else (SOLUTION,), "test_run", code)
+    results = doc["tests"]
+    got = [(row["name"], row["status"]) for row in results]
+    require(got == [(name, status) for name in names], f"wrong results: {got}")
+    require(doc["selected_tests"] == doc["total_tests"] == len(names) and not doc["stopped_early"],
+            "incomplete run")
+    require(not any(doc[key] for key in ("fixture_teardown_failed", "run_teardown_failed",
+            "session_teardown_failed", "warnings", "collection_warnings")),
+            "unexpected teardown or warning diagnostic")
+    for row in results:
+        require(not any(row.get(key) for key in ("background_failures", "fixture_teardown_failures",
+                                                "warnings")), "unexpected case diagnostic")
+        error = row.get("exception", {})
+        diagnostic = "\n".join(messages(error))
+        leaked = "async test leaked " in diagnostic or "Leaked asyncio task " in diagnostic
+        require(leaked == leak, f"wrong leak verdict for {row['name']} (expected {leak})")
+        if status in {XFAIL, XPASS}:
+            require(row["reason"] == REASON, "expected-failure reason changed")
+        if status in {"error", XFAIL}:
+            require(error["type"] == ("AssertionError" if status == "error" else "AssertionFailure"),
+                    "wrong exception classification")
+        if fragment:
+            require(fragment in diagnostic, f"diagnostic missing {fragment!r}")
+
+
+def main():
+    require(sys.implementation.name == "cpython" and sys.version_info[:2] == (3, 15)
+            and version("ty") == "1.4.0" and version("snektest") == "0.17.0.dev0",
+            "expected CPython 3.15, ty 1.4.0 and Snektest 0.17.0.dev0")
+    jobs = json.loads((BUNDLE / "jobs.json").read_bytes())
+    require(set(jobs) == {f"job{i:02}" for i in range(1, 9)}, "wrong job inventory")
+    repairs = {}
+    for entry in jobs.values():
+        path = BUNDLE / entry["repair"]
+        source = path.read_bytes()
+        require(hashlib.sha256(source).hexdigest() == entry["sha256"], f"hash mismatch: {path.name}")
+        repairs[path] = source
+    require(len(set(repairs.values())) == len(repairs) == 5, "expected five unique repair files")
+
+    for scenario, cases in CASES.items():
+        print(f"Replaying {scenario} ...", flush=True)
+        folder = BUNDLE / "scenarios" / scenario
+        names = tuple(f"{SOLUTION}::{name}" for name in cases)
+        modules = ("subject.py", "support.py") if scenario == "xfail" else ("subject.py",)
+        public = {name: (folder / f"{name}.txt").read_bytes() for name in modules}
+        finals = [source for path, source in repairs.items() if path.parent == folder]
+        require(len(finals) == (2 if scenario == "async" else 1), "wrong repair inventory")
+
+        def solution(source):
+            return {**public, SOLUTION: source}
+
+        def variant(files, stem):
+            return {**files, "subject.py": (folder / "controls" / f"{stem}.py.txt").read_bytes()}
+
+        starter = solution((folder / "starter.py.txt").read_bytes())
+        types(starter, malformed=scenario == "cases")
+        if scenario == "cases":
+            error = document(starter, (SOLUTION,), "error", 2)["error"]
+            require(error["category"] == "collection" and "at-threshold" in error["message"]
+                    and "too many positional arguments" in error["message"], "wrong collection error")
+        else:
+            status, diagnostic = {"fixture": ("failed", "3 != 0"),
+                                  "async": ("failed", "leaked 1 pending task"),
+                                  "xfail": ("error", "'North-WIND' should be 'north-wind'")}[scenario]
+            verify_run(starter, names, status, diagnostic, leak=scenario == "async")
+
+        healthy = XFAIL if scenario == "xfail" else "passed"
+        for source in finals:
+            files = solution(source)
+            types(files)
+            plan = document(files, (SOLUTION,), "collection", 0)
+            require(plan["total_tests"] == len(names)
+                    and tuple(row["name"] for row in plan["tests"]) == names,
+                    "wrong ordered selectors")
+            verify_run(files, names, healthy)
+            for name in names:
+                verify_run(files, (name,), healthy, exact=True)
+            for stem, index, status, fragment in PROBES[scenario]:
+                verify_run(variant(files, stem), (names[index],), status, fragment, exact=True)
+
+        weak = solution((folder / "controls" / "weak.py.txt").read_bytes())
+        types(weak)
+        verify_run(weak, names, healthy)
+        stem, index, status = WEAK[scenario]
+        verify_run(variant(weak, stem), (names[index],), status, exact=True)
+        if scenario == "async":
+            weak = solution((folder / "controls" / "no-cleanup-on-fail.py.txt").read_bytes())
+            types(weak)
+            verify_run(weak, names, healthy)
+            verify_run(variant(weak, "wrong-message"), names, "failed", "ticket rejected: A-17",
+                       exact=True, leak=True)
+
+    print("Matched four starters, five accepted repairs (eight jobs), and five weak controls.")
+
+
+if __name__ == "__main__":
+    main()

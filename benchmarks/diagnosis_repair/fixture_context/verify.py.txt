@@ -1,0 +1,217 @@
+"""Run from proto/src: uv run --locked python ../verify.py."""
+
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+
+ROOT = Path.cwd()
+D = ROOT.parent
+OUT = D / "evidence"
+PROBE = Path("fixture-probes/test_context_probe.py")
+HEADER = "Fixture setup context (before line "
+LITERAL = "SYNTHETIC-SENSITIVE-LITERAL [red]"
+RUNTIME = "SYNTHETIC-ENV-VALUE-DO-NOT-PUBLISH"
+ENV = {**os.environ, "NO_COLOR": "1", "TERM": "dumb", "COLUMNS": "100", "PYTHON_COLORS": "0", "PYTHONUTF8": "1", "PYTHONDONTWRITEBYTECODE": "1", "PYTHONPATH": str(ROOT / PROBE.parent), "SNEK_PROBE_RUNTIME": RUNTIME}
+ENV.pop("FORCE_COLOR", None)
+CLI = (sys.executable, "-m", "snektest", "--no-cache")
+
+
+def command(label: str, expected: int, argv: tuple[str, ...]) -> str:
+    run = subprocess.run(argv, env=ENV, capture_output=True, timeout=30, check=False)
+    prefix = OUT / ("probe-" + label)
+    prefix.with_suffix(".command").write_text(json.dumps(argv) + "\n")
+    prefix.with_suffix(".stdout").write_bytes(run.stdout)
+    prefix.with_suffix(".stderr").write_bytes(run.stderr)
+    prefix.with_suffix(".exit").write_text(f"{run.returncode}\n")
+    assert run.returncode == expected, (label, run.returncode, run.stdout, run.stderr)
+    assert not run.stderr, (label, run.stderr)
+    stdout = run.stdout.decode("utf-8")
+    assert RUNTIME not in stdout, label
+    return stdout
+
+
+def run(label: str, status: int, *args: str, test: str = "test_sync") -> str:
+    return command(label, status, (*CLI, *args, f"{PROBE}::{test}"))
+
+
+def sections(report: str) -> list[list[str]]:
+    return [match.splitlines() for match in re.findall(r"^Fixture setup context \(before line \d+\):\n((?:  \d+ \|.*\n)+)", report, re.MULTILINE)]
+
+
+def normalized(report: str) -> str:
+    return re.sub(r"\d+\.\d{2}s", "<duration>", report)
+
+
+def verify_frozen() -> None:
+    totals = ["case baseline_bytes opt_in_bytes delta_bytes rows"]
+    for case in ("overlay", "imports", "startup", "ledger", "dispatch"):
+        prefix = OUT / f"before-{case}-default"
+        before = prefix.with_suffix(".stdout").read_text()
+        assert prefix.with_suffix(".exit").read_text().strip() == "1"
+        default = (OUT / f"after-{case}-default.stdout").read_text()
+        assert normalized(before) == normalized(default), case
+        opt_in = (OUT / f"after-{case}-context.stdout").read_text()
+        assert normalized(re.sub(r"^Fixture setup context .*\n(?:  \d+ \|.*\n)+", "", opt_in, flags=re.MULTILINE)) == normalized(before), case
+        excerpt = sections(opt_in)
+        if case in ("overlay", "imports"):
+            (rows,) = excerpt
+            assert len(rows) == 7
+            if case == "overlay":
+                assert "maximum = 60" in "\n".join(rows)
+                assert "minimum = 70" in "\n".join(rows)
+                assert "maximum = 90" in "\n".join(rows)
+            else:
+                rows_text = "\n".join(rows)
+                assert rows_text.index("stock-tideway-19.csv") < rows_text.index("stock-tideway-17.csv")
+                for expected in ("stock.sqlite3", "FOAM-6,32", "FOAM-6,28", "ingest(*latest)"):
+                    assert expected in rows_text
+        else:
+            assert not excerpt and HEADER not in opt_in, case
+        b, a = len(before.encode()), len(opt_in.encode())
+        totals.append(f"{case} {b} {a} {a-b} {sum(map(len, excerpt))}")
+    reference = (OUT / "before-overlay-pytest.stdout").read_text()
+    pytest_after = (OUT / "after-overlay-pytest.stdout").read_text()
+    assert normalized(reference) == normalized(pytest_after)
+    assert "maximum = 90" in pytest_after
+    print("\n".join(totals))
+
+
+def verify_console() -> None:
+    names = command("collect", 0, (*CLI, "--fixture-context", "--collect-only", str(PROBE)))
+    assert f"{PROBE}::test_sync" in names and f"{PROBE}::test_async" in names
+    assert HEADER not in names and LITERAL not in names
+    assert LITERAL not in run("sync-default", 1)
+    sync = run("sync-context", 1, "--fixture-context")
+    (rows,) = sections(sync)
+    assert LITERAL in "\n".join(rows)
+    assert "OUTER-NOT-IN-EXCERPT" not in sync
+    assert "collision (function) -> collision (function)" in sync
+    assert "--fixture-context" not in next(s for s in sync.splitlines() if s.startswith("Rerun: "))
+    for arg in ("-v", "--full-traceback"):
+        assert sections(run(arg.lstrip("-"), 1, "--fixture-context", arg)) == [rows]
+        assert not sections(run(arg.lstrip("-") + "-alone", 1, arg))
+    async_result = run("async", 1, "--fixture-context", test="test_async")
+    (async_rows,) = sections(async_result)
+    assert "ASYNC-SESSION-INNER" in "\n".join(async_rows)
+    assert "ASYNC-OUTER-NOT-IN-EXCERPT" not in async_result
+    assert sections(run("trio", 1, "--backend", "trio", "--fixture-context", test="test_async")) == [async_rows]
+    genuine_chain = run("genuine-chain", 1, "--fixture-context", test="test_genuine_chain")
+    assert "direct cause" in genuine_chain
+    assert len(sections(genuine_chain)) == 1
+    assert "CHAIN-WITHIN-SETUP" in "\n".join(sections(genuine_chain)[0])
+    for selector, text in {
+        "spoof": "Fixture setup: collision (function) -> collision (function)",
+        "rethrow": "real sync setup error",
+        "caught_chain": "body wrapping a handled setup error",
+        "shared_async": "cached setup error",
+        "teardown": "FIXTURE TEARDOWN FAILED",
+        "body": "body only",
+        "no_yield": "did not yield a value",
+        "run_scope": "run setup only",
+        "external": "unverified source setup",
+        "lexical": "setup with nested definition",
+        "fixture_assertion": " ... FAIL ",
+        "timeout": "TestTimeoutError",
+    }.items():
+        output = run(selector, 1, "--fixture-context", "--timeout", "0.1", test=f"test_{selector}")
+        assert HEADER not in output and LITERAL not in output, selector
+        assert text in output, (selector, text)
+    bad_source = PROBE.parent / "test_context_collection_error.py"
+    bad_source.write_text('raise RuntimeError("import-only control")\n', encoding="utf-8")
+    try:
+        default_collection = command("collection-default", 2, (*CLI, str(bad_source)))
+        context_collection = command("collection-context", 2, (*CLI, "--fixture-context", str(bad_source)))
+        full_collection = command("collection-full", 2, (*CLI, "--full-traceback", "--fixture-context", str(bad_source)))
+        assert default_collection == context_collection
+        assert "import-only control" in context_collection and HEADER not in full_collection
+        assert "Traceback (most recent call last):" in full_collection
+    finally:
+        bad_source.unlink()
+    passed = run("pass", 0, "--fixture-context", test="test_passes")
+    assert "1 passed" in passed and HEADER not in passed
+    mixed = command("mixed", 1, (*CLI, "--fixture-context", *(f"{PROBE}::{test}" for test in ("test_sync", "test_async", "test_spoof", "test_teardown", "test_passes"))))
+    assert sections(mixed) == [rows, async_rows]
+
+
+def verify_source_bounds() -> None:
+    original = PROBE.read_bytes()
+    try:
+        output = run("frozen", 1, "--fixture-context", test="test_frozen")
+        assert "REPLACED-ON-DISK-LINE" in PROBE.read_text()
+        (rows,) = sections(output)
+        assert "FROZEN-PREVIOUS-LINE" in "\n".join(rows)
+        assert "REPLACED-ON-DISK-LINE" not in output
+    finally:
+        PROBE.write_bytes(original)
+    try:
+        wide = "\n".join(f"    # WIDE-{i}: \x1b\u202e" + "🧪" * 200 for i in range(7))
+        text = original.decode().replace("    # REPLACE_WITH_WIDE_COMMENTS", wide)
+        PROBE.write_text(text, encoding="utf-8")
+        output = run("wide", 1, "--fixture-context", test="test_long_source")
+        (rows,) = sections(output)
+        assert 1 <= len(rows) <= 7
+        assert all(len(row) <= 100 for row in rows)
+        assert len(("\n".join(rows) + "\n").encode()) <= 900
+        assert "WIDE-6:" in "\n".join(rows) and "WIDE-1:" not in output
+        assert "…" in "\n".join(rows)
+        assert "??🧪" in "\n".join(rows)
+        assert "\x1b" not in output and "\u202e" not in output
+        print(f"wide Unicode source: {len(rows)} rows; {len((chr(10).join(rows) + chr(10)).encode())} bytes; longest {max(map(len, rows))} characters")
+    finally:
+        PROBE.write_bytes(original)
+
+
+def verify_adapters() -> None:
+    xml = OUT / "probe-junit.xml"
+    progress = OUT / "probe-progress.jsonl"
+    progress.unlink(missing_ok=True)
+    console = run("adapters", 1, "--fixture-context", "--junit-output", str(xml), "--progress-output", str(progress))
+    assert LITERAL in console
+    for path in (xml, progress):
+        text = path.read_text()
+        assert HEADER not in text and LITERAL not in text and RUNTIME not in text
+    records = [json.loads(line) for line in progress.read_text().splitlines()]
+    assert records[-1]["exit_code"] == 1
+    assert any(event["event"] == "fixture_setup_started" for event in records)
+    assert "real sync setup error" in xml.read_text()
+    for label, args in (("json", ("--json-output", "--fixture-context")), ("json-default", ("--json-output",)), ("worker-json", ("--json-output", "--workers", "1"))):
+        out = run(label, 1, *args)
+        parsed = json.loads(out)
+        assert parsed["schema_version"] == 1 and parsed["exit_code"] == 1
+        assert "real sync setup error" in out and "Fixture setup:" in out
+        assert LITERAL not in out and HEADER not in out
+    for count in ("1", "auto"):
+        out = run("worker-" + count, 2, "--fixture-context", "--workers", count, test="no_such_test")
+        assert "local-only; rerun without --workers" in out and "Collection error" not in out
+    out = run("worker-usage-json", 2, "--fixture-context", "--workers", "1", "--json-output")
+    assert json.loads(out)["exit_code"] == 2 and "local-only" in out
+    embed = '''
+import asyncio
+from dataclasses import asdict
+from pathlib import Path
+from snektest import run
+
+async def main():
+    result = await run(Path("fixture-probes/test_context_probe.py"), keyword="test_sync")
+    assert result.errors == 1
+    payload = str(asdict(result))
+    assert "real sync setup error" in payload
+    assert "SYNTHETIC-SENSITIVE-LITERAL" not in payload
+    assert "Fixture setup context" not in payload
+    print("embedded run: error, no preceding source")
+
+asyncio.run(main())
+'''
+    command("embedded", 0, (sys.executable, "-c", embed))
+
+
+if __name__ == "__main__":
+    verify_frozen()
+    verify_console()
+    verify_source_bounds()
+    verify_adapters()
+    print("Frozen and synthetic CLI controls passed.")

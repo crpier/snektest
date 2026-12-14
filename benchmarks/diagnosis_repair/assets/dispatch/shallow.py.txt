@@ -1,0 +1,104 @@
+"""An asyncio dispatcher for serializing outbound work by destination."""
+
+import asyncio
+from collections import deque
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field
+
+
+class QueueFull(RuntimeError):
+    """The destination has no room for another waiting job."""
+
+    def __init__(self, key: str, limit: int) -> None:
+        super().__init__(f"{key!r} already has {limit} waiting jobs")
+        self.key = key
+        self.limit = limit
+
+
+@dataclass(frozen=True, slots=True)
+class Load:
+    """A destination's occupied slot and the jobs waiting behind it."""
+
+    busy: bool
+    waiting: int
+
+
+@dataclass(slots=True)
+class _Lane:
+    waiting: deque[asyncio.Future[None]] = field(default_factory=deque)
+
+
+class Dispatcher:
+    """Run at most one call per key, with a bounded FIFO backlog per key.
+
+    Use a dispatcher from one event loop. The caller's task runs the work;
+    the dispatcher does not create worker tasks or retry work on failure.
+    """
+
+    def __init__(self, *, max_waiting_per_key: int = 16) -> None:
+        if max_waiting_per_key < 0:
+            raise ValueError("max_waiting_per_key must not be negative")
+        self._limit = max_waiting_per_key
+        self._lanes: dict[str, _Lane] = {}
+
+    def load(self, key: str) -> Load:
+        """Read the destination's current load without submitting anything.
+
+        The reserved slot is busy even before its admitted job starts running.
+        """
+        lane = self._lanes.get(key)
+        if lane is None:
+            return Load(busy=False, waiting=0)
+        return Load(busy=True, waiting=len(lane.waiting))
+
+    async def run[T](self, key: str, work: Callable[[], Awaitable[T]]) -> T:
+        """Run work when its slot is available; return its result as-is.
+
+        QueueFull is raised before calling work. Cancellation of a running
+        call reaches its work; the caller is responsible for work's cleanup.
+        Do not await a nested dispatch to the same key from inside work.
+        """
+        lane = await self._acquire(key)
+        try:
+            return await work()
+        finally:
+            self._advance(key, lane)
+
+    async def _acquire(self, key: str) -> _Lane:
+        lane = self._lanes.get(key)
+        if lane is None:
+            lane = _Lane()
+            self._lanes[key] = lane
+            return lane
+
+        if len(lane.waiting) >= self._limit:
+            raise QueueFull(key, self._limit)
+
+        ticket = asyncio.get_running_loop().create_future()
+        lane.waiting.append(ticket)
+        try:
+            await ticket
+        except asyncio.CancelledError:
+            if ticket in lane.waiting:
+                lane.waiting.remove(ticket)
+            elif not ticket.cancelled() and lane.waiting:
+                self._advance(key, lane)
+            raise
+        return lane
+
+    def _advance(self, key: str, lane: _Lane) -> None:
+        while lane.waiting:
+            candidate = lane.waiting.popleft()
+            if not candidate.done():
+                candidate.set_result(None)
+                return
+        del self._lanes[key]
+
+    async def try_run[T](self, key: str, work: Callable[[], Awaitable[T]]) -> T:
+        """Run immediately on an idle key, or raise QueueFull without queuing.
+
+        A queued job keeps its turn: an immediate request never jumps ahead.
+        """
+        if key in self._lanes:
+            raise QueueFull(key, 0)
+        return await self.run(key, work)

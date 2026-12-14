@@ -1,0 +1,21 @@
+test_public.py::test_next_shipment_runs_after_waiter_is_cancelled ... ERROR (0.65s)
+Rerun: python -m snektest --no-cache test_public.py::test_next_shipment_runs_after_waiter_is_cancelled
+Traceback (most recent call last):
+  File "./test_public.py", line 71, in test_next_shipment_runs_after_waiter_is_cancelled
+            label = await room.dispatcher.run("north-dock", pack_next)
+  File "./app.py", line 61, in run
+            lane = await self._acquire(key)
+  File "./app.py", line 80, in _acquire
+                await ticket
+CancelledError:
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "./test_public.py", line 70, in test_next_shipment_runs_after_waiter_is_cancelled
+        async with asyncio.timeout(0.65):
+  File "<base-python>/lib/python3.15/asyncio/timeouts.py", line 115, in __aexit__
+                        raise TimeoutError from exc_val
+TimeoutError:
+
+────────────────────────── 1 error, 4 passed in 0.67s ──────────────────────────

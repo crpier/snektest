@@ -1,0 +1,1 @@
+CI failed test_partial_credit_history; four tests passed. The snapshot reports 19 cents of tax for the one-unit paper line on credit C-35, but the test expects 20. The receipt ID and remaining quantities match. Investigate how tax is allocated across successive partial credits for the same SKU. Rounding may be involved, but the report alone does not establish the cause.

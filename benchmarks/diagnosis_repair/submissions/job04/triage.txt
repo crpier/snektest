@@ -1,0 +1,1 @@
+CI reports one failing test, test_partial_credit_history; four passed. At credits[1].lines[1].tax_cents, the actual value is 19 cents and the expected value is 20. The report does not establish why. Next, inspect the partial-credit inputs and tax allocation rules, then trace how the second credit computes that line’s tax.

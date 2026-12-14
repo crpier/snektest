@@ -1,0 +1,1 @@
+For application-only fixes, start with the traceback and project code. Consult the `snektest` skill (`.agents/skills/snektest/SKILL.md`) when writing, changing or reviewing tests, or when the failure depends on Snektest behavior. If unavailable, run `./snektest --agent-docs`.

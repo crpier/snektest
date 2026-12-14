@@ -1,0 +1,156 @@
+from collections.abc import Generator
+
+from snektest import assert_raises, cases, fixture, test
+from subject import Conflict, Stockroom
+
+
+@fixture
+def stockroom() -> Generator[Stockroom]:
+    yield Stockroom({"shelf": 7, "counter": 3, "reserve": 0})
+
+
+def counts(room: Stockroom) -> tuple[int, int, int]:
+    return room.count("shelf"), room.count("counter"), room.count("reserve")
+
+
+@test
+def test_exact_stock_move_returns_destination_total() -> None:
+    room = stockroom()
+    assert counts(room) == (7, 3, 0)
+
+    receipt = room.move("delivery", "shelf", "counter", 7)
+
+    assert receipt == 10
+    assert counts(room) == (0, 10, 0)
+
+
+@test
+def test_replay_returns_original_receipt_after_stock_changes() -> None:
+    room = stockroom()
+    original = room.move("delivery", "shelf", "counter", 7)
+    redirected = room.move("redirect", "counter", "reserve", 4)
+    assert original == 10
+    assert redirected == 4
+    assert counts(room) == (0, 6, 4)
+
+    replay = room.move("delivery", "shelf", "counter", 7)
+
+    assert replay == 10
+    assert counts(room) == (0, 6, 4)
+
+
+@test
+def test_identical_payloads_with_different_keys_both_transfer_stock() -> None:
+    room = stockroom()
+    first = room.move("first", "shelf", "counter", 2)
+    assert first == 5
+    assert counts(room) == (5, 5, 0)
+
+    second = room.move("second", "shelf", "counter", 2)
+    assert second == 7
+    assert counts(room) == (3, 7, 0)
+
+    first_replay = room.move("first", "shelf", "counter", 2)
+    second_replay = room.move("second", "shelf", "counter", 2)
+    assert first_replay == 5
+    assert second_replay == 7
+    assert counts(room) == (3, 7, 0)
+
+
+@cases
+def test_conflicting_request_preserves_stock_and_original_key(
+    source: str, target: str, units: int
+) -> None:
+    room = stockroom()
+    original = room.move("delivery", "shelf", "reserve", 2)
+    assert original == 2
+    assert counts(room) == (5, 3, 2)
+
+    with assert_raises(Conflict):
+        room.move("delivery", source, target, units)
+    assert counts(room) == (5, 3, 2)
+
+    replay = room.move("delivery", "shelf", "reserve", 2)
+    assert replay == 2
+    assert counts(room) == (5, 3, 2)
+
+
+test_conflicting_request_preserves_stock_and_original_key.case(
+    "changed-source", "counter", "reserve", 2
+)
+test_conflicting_request_preserves_stock_and_original_key.case(
+    "changed-target", "shelf", "counter", 2
+)
+test_conflicting_request_preserves_stock_and_original_key.case(
+    "changed-units", "shelf", "reserve", 3
+)
+test_conflicting_request_preserves_stock_and_original_key.case(
+    "changed-to-invalid", "shelf", "reserve", 0
+)
+
+
+@cases
+def test_invalid_move_preserves_stock_and_leaves_key_available(
+    source: str, target: str, units: int
+) -> None:
+    room = stockroom()
+
+    with assert_raises(ValueError):
+        room.move("delivery", source, target, units)
+    assert counts(room) == (7, 3, 0)
+
+    receipt = room.move("delivery", "shelf", "counter", 1)
+    assert receipt == 4
+    assert counts(room) == (6, 4, 0)
+
+    replay = room.move("delivery", "shelf", "counter", 1)
+    assert replay == 4
+    assert counts(room) == (6, 4, 0)
+
+
+test_invalid_move_preserves_stock_and_leaves_key_available.case(
+    "same-bin", "shelf", "shelf", 1
+)
+test_invalid_move_preserves_stock_and_leaves_key_available.case(
+    "zero-units", "shelf", "counter", 0
+)
+test_invalid_move_preserves_stock_and_leaves_key_available.case(
+    "negative-units", "shelf", "counter", -1
+)
+test_invalid_move_preserves_stock_and_leaves_key_available.case(
+    "one-over-stock", "shelf", "counter", 8
+)
+test_invalid_move_preserves_stock_and_leaves_key_available.case(
+    "empty-source", "reserve", "counter", 1
+)
+
+
+@test
+def test_same_request_can_succeed_after_replenishing_source() -> None:
+    room = stockroom()
+    with assert_raises(ValueError):
+        room.move("delivery", "reserve", "counter", 2)
+    assert counts(room) == (7, 3, 0)
+
+    replenished = room.move("restock", "shelf", "reserve", 2)
+    assert replenished == 2
+    assert counts(room) == (5, 3, 2)
+
+    receipt = room.move("delivery", "reserve", "counter", 2)
+    assert receipt == 5
+    assert counts(room) == (5, 5, 0)
+
+
+@test
+def test_stock_and_keys_are_independent_between_stockrooms() -> None:
+    first = stockroom()
+    second = stockroom()
+
+    first_receipt = first.move("delivery", "shelf", "counter", 2)
+    assert first_receipt == 5
+    assert counts(second) == (7, 3, 0)
+
+    second_receipt = second.move("delivery", "counter", "reserve", 3)
+    assert second_receipt == 3
+    assert counts(second) == (7, 0, 3)
+    assert counts(first) == (5, 5, 0)

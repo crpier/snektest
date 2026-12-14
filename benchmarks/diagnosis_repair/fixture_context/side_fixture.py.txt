@@ -1,0 +1,12 @@
+import os
+from collections.abc import Generator
+
+from snektest import fixture
+
+
+@fixture
+def external() -> Generator[int]:
+    marker = os.environ.get("SNEK_PROBE_RUNTIME")  # EXTERNAL-NOT-IN-EXCERPT
+    if marker is not None:
+        raise ValueError("unverified source setup")
+    yield 1

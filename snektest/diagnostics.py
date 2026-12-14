@@ -15,6 +15,7 @@ lazy from types import TracebackType
 lazy from typing import cast
 
 lazy from snektest._exception_groups import group_children
+lazy from snektest._exception_notes import plain_note_text, stored_exception_notes
 lazy from snektest.models import (
     AssertionDiagnostic,
     AssertionFailure,
@@ -268,10 +269,24 @@ def _fixture_setup_note(traceback: TracebackType | None) -> str | None:
     return f"Fixture setup: {' -> '.join(labels)}"
 
 
+def _render_original_note(note: object) -> str:
+    if (text := plain_note_text(note)) is not None:
+        return _bounded_text(text)
+    # Preserve the text of inert scalars, without invoking arbitrary __str__ or
+    # rendering containers that may hold objects with user-defined hooks.
+    if note is None or any(
+        type(note) is scalar for scalar in (bool, int, float, complex, bytes, bytearray)
+    ):
+        return _safe_string(note)
+    return "<non-string exception note>"
+
+
 def _exception_notes(
     exception: BaseException, traceback: TracebackType | None
 ) -> tuple[str, ...]:
-    notes = tuple(_safe_string(note) for note in getattr(exception, "__notes__", ()))
+    notes = tuple(
+        _render_original_note(note) for note in stored_exception_notes(exception)
+    )
     if (
         issubclass(type(exception), Exception)
         and (setup_note := _fixture_setup_note(traceback)) is not None

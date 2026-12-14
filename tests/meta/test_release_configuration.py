@@ -116,7 +116,7 @@ def test_tag_release_requires_the_gate_before_trusted_publication() -> None:
     assert_true("tags:" in workflow)
     assert_true('python-version: "3.15"' in workflow)
     assert_true('version: "0.13.12"' in workflow)
-    assert_true("uses: $/.github/workflows/quality.yml" in workflow)
+    assert_true("uses: ./.github/workflows/quality.yml" in workflow)
     assert_true("needs: gate" in workflow)
     assert_true("git merge-base --is-ancestor" in workflow)
     assert_true("commits/$GITHUB_SHA/pulls" in workflow)

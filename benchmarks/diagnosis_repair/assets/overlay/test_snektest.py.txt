@@ -1,0 +1,103 @@
+from collections.abc import Generator
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from snektest import fixture, test
+
+from app import ConfigError, Processor, Reading, Settings, import_settings
+
+
+def write_layer(root: Path, name: str, content: str) -> Path:
+    path = root / name
+    _ = path.write_text(content, encoding="utf-8")
+    return path
+
+
+@fixture
+def retail_settings() -> Generator[Settings]:
+    with TemporaryDirectory(prefix="score-layers-") as directory:
+        root = Path(directory)
+        site = write_layer(root, "site.toml", "[defaults]\nmaximum = 60\n")
+        rollout = write_layer(
+            root,
+            "rollout.toml",
+            "[defaults]\nminimum = 70\n[scopes.retail]\nmaximum = 90\n",
+        )
+        yield import_settings("retail", (site, rollout))
+
+
+@fixture
+def retail_processor() -> Generator[Processor]:
+    settings = retail_settings()
+    yield Processor(settings)
+
+
+@test
+def test_retail_rollout_filters_scores() -> None:
+    processor = retail_processor()
+    readings = (
+        Reading("north", 69),
+        Reading("south", 70),
+        Reading("west", 90),
+        Reading("east", 91),
+    )
+
+    assert processor.process(readings) == (readings[1], readings[2])
+
+
+@test
+def test_empty_import_keeps_builtin_settings() -> None:
+    settings = import_settings("retail", ())
+    assert settings == Settings(minimum=0, maximum=100, deduplicate=False)
+
+
+@test
+def test_later_defaults_override_earlier_scope() -> None:
+    with TemporaryDirectory(prefix="score-layers-") as directory:
+        root = Path(directory)
+        site = write_layer(
+            root,
+            "site.toml",
+            "[defaults]\nminimum = 10\n[scopes.retail]\nminimum = 20\n"
+            "[scopes.warehouse]\nminimum = 50\n",
+        )
+        rollout = write_layer(
+            root,
+            "rollout.toml",
+            "[defaults]\nmaximum = 85\nminimum = 15\n"
+            "[scopes.retail]\nmaximum = 80\n[scopes.warehouse]\nmaximum = 55\n",
+        )
+
+        settings = import_settings("retail", (site, rollout))
+
+    assert settings == Settings(minimum=15, maximum=80)
+
+
+@test
+def test_rejected_option_does_not_prevent_reimport() -> None:
+    with TemporaryDirectory(prefix="score-layers-") as directory:
+        path = write_layer(Path(directory), "site.toml", "[defaults]\nceiling = 80\n")
+        message: str | None = None
+        try:
+            _ = import_settings("retail", (path,))
+        except ConfigError as error:
+            message = str(error)
+        assert message is not None
+        assert "ceiling" in message
+
+        _ = write_layer(Path(directory), "site.toml", "[defaults]\nmaximum = 80\n")
+        settings = import_settings("retail", (path,))
+
+    assert settings == Settings(maximum=80)
+
+
+@test
+def test_deduplication_keeps_first_in_range_per_batch() -> None:
+    processor = Processor(Settings(minimum=20, deduplicate=True))
+    low = Reading("north", 19)
+    first = Reading(" North ", 40)
+    repeat = Reading("NORTH", 60)
+    other = Reading("south", 30)
+
+    assert processor.process((low, first, repeat, other)) == (first, other)
+    assert processor.process((repeat,)) == (repeat,)

@@ -21,7 +21,7 @@ from snektest import (
     test,
 )
 
-_DEVELOPMENT_VERSION = "0.17.0.dev0"
+_VERSION = "0.17.0"
 
 _PUBLIC_ERRORS = {
     "AssertionFailure",
@@ -50,8 +50,8 @@ def _stub_exports() -> list[str]:
 
 
 @test(mark="fast")
-def test_package_exposes_development_version() -> None:
-    assert_eq(snektest.__version__, _DEVELOPMENT_VERSION)
+def test_package_exposes_version() -> None:
+    assert_eq(snektest.__version__, _VERSION)
     assert_true("__version__" in snektest.__all__)
 
 

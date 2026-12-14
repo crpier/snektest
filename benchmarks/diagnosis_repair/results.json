@@ -1,0 +1,292 @@
+{
+  "seed": 318347,
+  "versions": {
+    "pytest": "9.2.0",
+    "pytest-asyncio": "1.5.0",
+    "ty": "1.4.0"
+  },
+  "preflight": {
+    "assets": {
+      "dispatch": {
+        "KEY.md": "3868c2a9dc822e6decd08d18babef5e8341d610d2c9917096f8d089bc70ff7f4",
+        "SPEC.md": "97c64d209b7e85b86dd65965ca695f217738094a789070ffb1283094e09ef4e0",
+        "app.py.txt": "e3258264cb8920c9edca8981e340e77109879d87c050d44c611ed8365dbf6f67",
+        "fixed.py.txt": "3230fe8b470d13869c63a9e7efebd5c205887c70fc446b7638fbd29f5ac8b7dc",
+        "hidden.py.txt": "9a760d50af65821861f6507a604b14850a06261e383b189f942a1f6d6d1d753c",
+        "shallow.py.txt": "bc927fc3cc4baa50b896fd060ef1305e775255004c0d7cd006b9ecac2bad9a5f",
+        "test_pytest.py.txt": "8e53ad7817706f620de38afa6293432cc43042f632f3de57b8e50022735ff763",
+        "test_snektest.py.txt": "3e98682ba7f1fa63e1c7046fa216a7a45a3cd14a5ba6fb07a89fa2187f1985f5"
+      },
+      "ledger": {
+        "KEY.md": "1c3a3904f84ff205825977aca2cdd8aa0370b88e103955417ffd6afd9c823029",
+        "SPEC.md": "923213cfa44f674d686980d3c2c4d81483df1422d248e73e178a28265a39b0e7",
+        "app.py.txt": "1c583201586f98ec4e5c955e108439b0fffd6979b5a78015a7d1c581a3bbc9dc",
+        "fixed.py.txt": "e5baf7ffc0ad70e39fff1afbbb14e7ac5b1f006f5d1bc70617fef27388f88ccf",
+        "hidden.py.txt": "693c17db81d46ccfafa079b852b785869c3c691f1ce5f5b02eae7c3dc9c96888",
+        "shallow.py.txt": "8447eca8e37ac19a701a280e040573c1b44b6d8f87633d40c9ec3813a5fce168",
+        "test_pytest.py.txt": "a5e897effec1e30ba955735fc9b0d426136beb5909d10bb6a54083678f0d0903",
+        "test_snektest.py.txt": "509032f976e8b81ef9cbf281cadf9ecb1e9852fe7217952fd723f678f170caf2"
+      },
+      "overlay": {
+        "KEY.md": "014629b98edcb59bd5d9bf931674a1412d121d80bb90c683d3480034fa947758",
+        "SPEC.md": "f707791d1882c290dbd985054b75df3c24b7d96eff1b4ee4f292258ef3fb6785",
+        "app.py.txt": "dec36d1793ea1bedd746cfcf72a5dc9b3013d083b8435d379d118fa9d787f36f",
+        "fixed.py.txt": "3deebd3efc8ebd7a0b3a6692f4c0387d5b56ba10ce51130b1ea27709cb0b5bf8",
+        "hidden.py.txt": "57af01a510a69aea0cebd8a0a25b4414887a1c06243041e9cc57033945f61393",
+        "shallow.py.txt": "d85a80bcc81c7a8d2f60425f46a39ac649920cddcca222d6c964c4b8a6853442",
+        "test_pytest.py.txt": "21c2e5b75168199c5da19f061b3bbe0302f37ec323e227a37e76a9dc41744b6a",
+        "test_snektest.py.txt": "7d9d20e0fe79a22971ecaf6162dbbfd12aab27e66187bf203592ebc6f626de34"
+      }
+    },
+    "ok": true,
+    "strict_sha256": "90370e8300de0d30c182e0269560100fce7932733e9403f0cb696322d25d4fb8",
+    "variants": {
+      "dispatch/app": true,
+      "dispatch/fixed": true,
+      "dispatch/shallow": true,
+      "ledger/app": true,
+      "ledger/fixed": true,
+      "ledger/shallow": true,
+      "overlay/app": true,
+      "overlay/fixed": true,
+      "overlay/shallow": true
+    }
+  },
+  "grade_runs": 2,
+  "jobs": {
+    "job01": {
+      "subject": "overlay",
+      "arm": "pytest",
+      "selectors": [
+        "test_retail_rollout_filters_scores",
+        "test_empty_import_keeps_builtin_settings",
+        "test_later_defaults_override_earlier_scope",
+        "test_rejected_option_does_not_prevent_reimport",
+        "test_deduplication_keeps_first_in_range_per_batch"
+      ],
+      "broken_selector": "test_retail_rollout_filters_scores",
+      "original_ci_sha256": "33f1264b323911db1f04060981e65768598002bd0047b7d6aab9a43ea32c0260",
+      "archived_ci_sha256": "f5596e526c219518bedeee6e5c263204f2599ad0febd3d361076ba0fe26b8555",
+      "app_sha256": "9c6a2ea96fd279ca932a3479d97c468080a83b6a8c4962f37e0fdd38d3a4e0d8",
+      "first_check": {
+        "exit_code": 0,
+        "types_exit_code": 0,
+        "public_exit_code": 0
+      },
+      "grade": {
+        "ok": true,
+        "arms": {
+          "pytest": {
+            "collect_exit_code": 0,
+            "public_exit_code": 0,
+            "types_exit_code": 0
+          },
+          "snektest": {
+            "collect_exit_code": 0,
+            "public_exit_code": 0,
+            "types_exit_code": 0
+          }
+        },
+        "hidden_exit_codes": [
+          0,
+          0
+        ]
+      }
+    },
+    "job02": {
+      "subject": "overlay",
+      "arm": "snektest",
+      "selectors": [
+        "test_retail_rollout_filters_scores",
+        "test_empty_import_keeps_builtin_settings",
+        "test_later_defaults_override_earlier_scope",
+        "test_rejected_option_does_not_prevent_reimport",
+        "test_deduplication_keeps_first_in_range_per_batch"
+      ],
+      "broken_selector": "test_retail_rollout_filters_scores",
+      "original_ci_sha256": "e1d9f5de181342b979fd0ce9b489d58c665270ffed067912c7f93d42457e0242",
+      "archived_ci_sha256": "e1d9f5de181342b979fd0ce9b489d58c665270ffed067912c7f93d42457e0242",
+      "app_sha256": "3deebd3efc8ebd7a0b3a6692f4c0387d5b56ba10ce51130b1ea27709cb0b5bf8",
+      "first_check": {
+        "exit_code": 0,
+        "types_exit_code": 0,
+        "public_exit_code": 0
+      },
+      "grade": {
+        "ok": true,
+        "arms": {
+          "pytest": {
+            "collect_exit_code": 0,
+            "public_exit_code": 0,
+            "types_exit_code": 0
+          },
+          "snektest": {
+            "collect_exit_code": 0,
+            "public_exit_code": 0,
+            "types_exit_code": 0
+          }
+        },
+        "hidden_exit_codes": [
+          0,
+          0
+        ]
+      }
+    },
+    "job03": {
+      "subject": "ledger",
+      "arm": "pytest",
+      "selectors": [
+        "test_partial_credit_history",
+        "test_full_credit_returns_original_tax",
+        "test_rejected_credit_can_be_resubmitted",
+        "test_snapshot_is_detached",
+        "test_export_writes_current_receipt"
+      ],
+      "broken_selector": "test_partial_credit_history",
+      "original_ci_sha256": "142fffb5ae2182079f4ea1dc05d592f00f9bf44ce5253e08639c57055008916b",
+      "archived_ci_sha256": "d6dae98f04043c350acf26066baaecd89ebe9c271c77775333a9c8805a37de35",
+      "app_sha256": "4d4f484ccfbca8dc4799be47b866207c7a029ddae52f5965e3ad60c0752fd6ff",
+      "first_check": {
+        "exit_code": 0,
+        "types_exit_code": 0,
+        "public_exit_code": 0
+      },
+      "grade": {
+        "ok": true,
+        "arms": {
+          "pytest": {
+            "collect_exit_code": 0,
+            "public_exit_code": 0,
+            "types_exit_code": 0
+          },
+          "snektest": {
+            "collect_exit_code": 0,
+            "public_exit_code": 0,
+            "types_exit_code": 0
+          }
+        },
+        "hidden_exit_codes": [
+          0,
+          0
+        ]
+      }
+    },
+    "job04": {
+      "subject": "ledger",
+      "arm": "snektest",
+      "selectors": [
+        "test_partial_credit_history",
+        "test_full_credit_returns_original_tax",
+        "test_rejected_credit_can_be_resubmitted",
+        "test_snapshot_is_detached",
+        "test_export_writes_current_receipt"
+      ],
+      "broken_selector": "test_partial_credit_history",
+      "original_ci_sha256": "e15d6f768ad269826b4b135d1b539ecf0de81ca0d4befc30fbc02812b7924f40",
+      "archived_ci_sha256": "e15d6f768ad269826b4b135d1b539ecf0de81ca0d4befc30fbc02812b7924f40",
+      "app_sha256": "4d4f484ccfbca8dc4799be47b866207c7a029ddae52f5965e3ad60c0752fd6ff",
+      "first_check": {
+        "exit_code": 0,
+        "types_exit_code": 0,
+        "public_exit_code": 0
+      },
+      "grade": {
+        "ok": true,
+        "arms": {
+          "pytest": {
+            "collect_exit_code": 0,
+            "public_exit_code": 0,
+            "types_exit_code": 0
+          },
+          "snektest": {
+            "collect_exit_code": 0,
+            "public_exit_code": 0,
+            "types_exit_code": 0
+          }
+        },
+        "hidden_exit_codes": [
+          0,
+          0
+        ]
+      }
+    },
+    "job05": {
+      "subject": "dispatch",
+      "arm": "snektest",
+      "selectors": [
+        "test_next_shipment_runs_after_waiter_is_cancelled",
+        "test_same_destination_dispatches_in_submission_order",
+        "test_a_busy_destination_does_not_block_another",
+        "test_full_queue_rejects_work_and_can_accept_it_later",
+        "test_a_failed_handler_does_not_prevent_later_work"
+      ],
+      "broken_selector": "test_next_shipment_runs_after_waiter_is_cancelled",
+      "original_ci_sha256": "80b46a155cdc5dca0697ef0f066cf1bcd622bb6901d5f51839e0fed1f6171224",
+      "archived_ci_sha256": "153f004aada804104f31efd9eb344aae5197cc9769bcc76dc852ca147e94ce88",
+      "app_sha256": "d82f1edbc0f2d5d2159b6837b8ba44bc4a4dc1875970349e5c6cf1eb5ea5be06",
+      "first_check": {
+        "exit_code": 0,
+        "types_exit_code": 0,
+        "public_exit_code": 0
+      },
+      "grade": {
+        "ok": true,
+        "arms": {
+          "pytest": {
+            "collect_exit_code": 0,
+            "public_exit_code": 0,
+            "types_exit_code": 0
+          },
+          "snektest": {
+            "collect_exit_code": 0,
+            "public_exit_code": 0,
+            "types_exit_code": 0
+          }
+        },
+        "hidden_exit_codes": [
+          0,
+          0
+        ]
+      }
+    },
+    "job06": {
+      "subject": "dispatch",
+      "arm": "pytest",
+      "selectors": [
+        "test_next_shipment_runs_after_waiter_is_cancelled",
+        "test_same_destination_dispatches_in_submission_order",
+        "test_a_busy_destination_does_not_block_another",
+        "test_full_queue_rejects_work_and_can_accept_it_later",
+        "test_a_failed_handler_does_not_prevent_later_work"
+      ],
+      "broken_selector": "test_next_shipment_runs_after_waiter_is_cancelled",
+      "original_ci_sha256": "d241e946b05c5359105d2b78cdb2e6028dd6206ef84ae153b3c1113e8084e672",
+      "archived_ci_sha256": "7c51ce280364618cdb980ceab02702e8cbee0c6afa4b11e3bad9d01798e48a05",
+      "app_sha256": "ee2dc50563331f793aba3a3de5422babd73899c6d6f66fb695a72732c072c6df",
+      "first_check": {
+        "exit_code": 0,
+        "types_exit_code": 0,
+        "public_exit_code": 0
+      },
+      "grade": {
+        "ok": true,
+        "arms": {
+          "pytest": {
+            "collect_exit_code": 0,
+            "public_exit_code": 0,
+            "types_exit_code": 0
+          },
+          "snektest": {
+            "collect_exit_code": 0,
+            "public_exit_code": 0,
+            "types_exit_code": 0
+          }
+        },
+        "hidden_exit_codes": [
+          0,
+          0
+        ]
+      }
+    }
+  }
+}

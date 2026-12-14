@@ -1,0 +1,231 @@
+import asyncio
+from collections.abc import AsyncGenerator
+
+from snektest import assert_raises, fixture, test
+from subject import Lanes
+
+
+async def next_check(checked: asyncio.Event) -> None:
+    await asyncio.wait_for(checked.wait(), timeout=2)
+    checked.clear()
+
+
+class Reservations:
+    def __init__(self) -> None:
+        self.lanes = Lanes({"render": 5, "upload": 3})
+        self.tasks: list[asyncio.Task[int]] = []
+
+    async def start(
+        self, lane: str, units: int
+    ) -> tuple[asyncio.Task[int], asyncio.Event]:
+        checked = asyncio.Event()
+        task = asyncio.create_task(self.lanes.reserve(lane, units, checked=checked.set))
+        self.tasks.append(task)
+        await next_check(checked)
+        return task, checked
+
+
+@fixture
+async def reservations() -> AsyncGenerator[Reservations]:
+    owner = Reservations()
+    try:
+        yield owner
+    finally:
+        for task in owner.tasks:
+            if not task.done():
+                task.cancel()
+        await asyncio.gather(*owner.tasks, return_exceptions=True)
+
+
+def balance(lanes: Lanes, lane: str) -> tuple[int, int]:
+    return lanes.available(lane), lanes.occupied(lane)
+
+
+@test
+async def test_tickets_track_distinct_quantities_across_lanes() -> None:
+    lanes = (await reservations()).lanes
+    assert balance(lanes, "render") == (5, 0)
+    assert balance(lanes, "upload") == (3, 0)
+
+    checks: list[tuple[int, int]] = []
+
+    def checked() -> None:
+        checks.append(balance(lanes, "render"))
+
+    first = await lanes.reserve("render", 2, checked=checked)
+    second = await lanes.reserve("render", 1)
+    upload = await lanes.reserve("upload", 3)
+    assert checks
+    assert all(observed == (5, 0) for observed in checks)
+    assert all(type(ticket) is int for ticket in (first, second, upload))
+    assert len({first, second, upload}) == 3
+    assert balance(lanes, "render") == (2, 3)
+    assert balance(lanes, "upload") == (0, 3)
+
+    lanes.release(first)
+    assert balance(lanes, "render") == (4, 1)
+    assert balance(lanes, "upload") == (0, 3)
+    replacement = await lanes.reserve("render", 4)
+    assert replacement not in {first, second, upload}
+    assert balance(lanes, "render") == (0, 5)
+
+    lanes.release(upload)
+    lanes.release(second)
+    assert balance(lanes, "upload") == (3, 0)
+    assert balance(lanes, "render") == (1, 4)
+    lanes.release(replacement)
+    assert balance(lanes, "render") == (5, 0)
+
+
+@test
+async def test_unknown_and_spent_tickets_do_not_change_live_reservations() -> None:
+    lanes = (await reservations()).lanes
+    spent = await lanes.reserve("render", 1)
+    live = await lanes.reserve("render", 2)
+    upload = await lanes.reserve("upload", 1)
+    unknown = max(spent, live, upload) + 1
+    with assert_raises(KeyError):
+        lanes.release(unknown)
+    assert balance(lanes, "render") == (2, 3)
+    assert balance(lanes, "upload") == (2, 1)
+
+    lanes.release(spent)
+    with assert_raises(KeyError):
+        lanes.release(spent)
+    assert balance(lanes, "render") == (3, 2)
+    assert balance(lanes, "upload") == (2, 1)
+
+    fill = await lanes.reserve("render", 3)
+    assert balance(lanes, "render") == (0, 5)
+    lanes.release(live)
+    assert balance(lanes, "render") == (2, 3)
+    lanes.release(fill)
+    lanes.release(upload)
+    assert balance(lanes, "render") == (5, 0)
+    assert balance(lanes, "upload") == (3, 0)
+
+
+@test
+async def test_every_contender_rechecks_but_only_one_fits() -> None:
+    owner = await reservations()
+    lanes = owner.lanes
+    small = await lanes.reserve("render", 1)
+    middle = await lanes.reserve("render", 2)
+    remaining = await lanes.reserve("render", 2)
+    first, first_check = await owner.start("render", 3)
+    second, second_check = await owner.start("render", 3)
+    assert not first.done() and not second.done()
+    assert balance(lanes, "render") == (0, 5)
+
+    lanes.release(small)
+    await next_check(first_check)
+    await next_check(second_check)
+    assert not first.done() and not second.done()
+    assert balance(lanes, "render") == (1, 4)
+
+    lanes.release(middle)
+    await next_check(first_check)
+    await next_check(second_check)
+    assert first.done() != second.done()
+    assert balance(lanes, "render") == (0, 5)
+    if first.done():
+        winner, waiting, waiting_check = first, second, second_check
+    else:
+        winner, waiting, waiting_check = second, first, first_check
+
+    winner_ticket = await winner
+    lanes.release(winner_ticket)
+    await next_check(waiting_check)
+    assert waiting.done()
+    waiting_ticket = await waiting
+    assert len({small, middle, remaining, winner_ticket, waiting_ticket}) == 5
+    assert balance(lanes, "render") == (0, 5)
+    lanes.release(waiting_ticket)
+    lanes.release(remaining)
+    assert balance(lanes, "render") == (5, 0)
+
+
+@test
+async def test_queued_cancellation_leaves_partial_capacity_and_peer_intact() -> None:
+    owner = await reservations()
+    lanes = owner.lanes
+    hold = await lanes.reserve("render", 3)
+    cancelled, _ = await owner.start("render", 4)
+    peer, peer_check = await owner.start("render", 5)
+    assert not cancelled.done() and not peer.done()
+    assert balance(lanes, "render") == (2, 3)
+
+    cancelled.cancel()
+    with assert_raises(asyncio.CancelledError):
+        await cancelled
+    assert cancelled.cancelled()
+    assert not peer.done()
+    assert balance(lanes, "render") == (2, 3)
+
+    lanes.release(hold)
+    await next_check(peer_check)
+    assert peer.done()
+    ticket = await peer
+    assert balance(lanes, "render") == (0, 5)
+    lanes.release(ticket)
+    assert balance(lanes, "render") == (5, 0)
+
+
+@test
+async def test_cancellation_after_release_before_waiter_resumes() -> None:
+    owner = await reservations()
+    lanes = owner.lanes
+    hold = await lanes.reserve("render", 5)
+    cancelled, _ = await owner.start("render", 5)
+    survivor, survivor_check = await owner.start("render", 3)
+    assert not cancelled.done() and not survivor.done()
+
+    lanes.release(hold)
+    cancelled.cancel()
+    with assert_raises(asyncio.CancelledError):
+        await cancelled
+    assert cancelled.cancelled()
+    await next_check(survivor_check)
+    assert survivor.done()
+    survivor_ticket = await survivor
+    assert balance(lanes, "render") == (2, 3)
+
+    spare = await lanes.reserve("render", 2)
+    assert balance(lanes, "render") == (0, 5)
+    lanes.release(spare)
+    lanes.release(survivor_ticket)
+    assert balance(lanes, "render") == (5, 0)
+
+
+@test
+async def test_unrelated_lane_progress_and_coalesced_releases() -> None:
+    owner = await reservations()
+    lanes = owner.lanes
+    left = await lanes.reserve("render", 2)
+    right = await lanes.reserve("render", 3)
+    render, render_check = await owner.start("render", 5)
+    assert not render.done()
+
+    upload_hold = await lanes.reserve("upload", 3)
+    upload, upload_check = await owner.start("upload", 2)
+    assert not upload.done()
+    lanes.release(upload_hold)
+    await next_check(upload_check)
+    assert upload.done()
+    upload_ticket = await upload
+    assert not render.done()
+    assert not render_check.is_set()
+    assert balance(lanes, "render") == (0, 5)
+    assert balance(lanes, "upload") == (1, 2)
+
+    lanes.release(left)
+    lanes.release(right)
+    await next_check(render_check)
+    assert render.done()
+    render_ticket = await render
+    assert balance(lanes, "render") == (0, 5)
+    assert balance(lanes, "upload") == (1, 2)
+    lanes.release(render_ticket)
+    lanes.release(upload_ticket)
+    assert balance(lanes, "render") == (5, 0)
+    assert balance(lanes, "upload") == (3, 0)

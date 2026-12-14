@@ -1,0 +1,11 @@
+class Stock:
+    def __init__(self, units: int) -> None:
+        self.remaining = units
+
+    def reserve(self, units: int) -> bool:
+        if not 0 < units <= self.remaining:
+            return False
+        if units == self.remaining:
+            return False
+        self.remaining -= units
+        return True

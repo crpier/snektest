@@ -1,0 +1,77 @@
+"""Read a stock manifest from the partner's file drop."""
+
+import csv
+import hashlib
+import hmac
+import re
+from dataclasses import dataclass
+from io import StringIO
+from pathlib import Path
+
+_FILENAME = re.compile(r"stock-([a-z][a-z0-9]{0,23})-([1-9][0-9]{0,8})\.csv")
+_CHECKSUM = re.compile(r"[0-9a-f]{64}")
+_SKU = re.compile(r"[A-Z][A-Z0-9-]{0,23}")
+_UNITS = re.compile(r"0|[1-9][0-9]{0,8}")
+_MAX_BYTES = 1_048_576
+
+
+class DeliveryError(ValueError):
+    """The submitted manifest cannot be accepted."""
+
+
+@dataclass(frozen=True)
+class StockLine:
+    sku: str
+    units: int
+
+
+@dataclass(frozen=True)
+class Delivery:
+    depot: str
+    revision: int
+    digest: str
+    lines: tuple[StockLine, ...]
+
+
+def read_delivery(path: Path, checksum: str) -> Delivery:
+    name = _FILENAME.fullmatch(path.name)
+    if name is None:
+        raise DeliveryError("invalid stock manifest filename")
+    depot, raw_revision = name.groups()
+
+    with path.open("rb") as stream:
+        raw = stream.read(_MAX_BYTES + 1)
+    if len(raw) > _MAX_BYTES:
+        raise DeliveryError("stock manifest exceeds 1 MiB")
+    digest = hashlib.sha256(raw).hexdigest()
+    if _CHECKSUM.fullmatch(checksum) is None or not hmac.compare_digest(
+        digest, checksum
+    ):
+        raise DeliveryError(f"checksum mismatch for {path.name}")
+
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError as error:
+        raise DeliveryError("stock manifest must be UTF-8") from error
+
+    lines: list[StockLine] = []
+    seen: set[str] = set()
+    with StringIO(text, newline="") as stream:
+        reader = csv.reader(stream, strict=True)
+        try:
+            if next(reader, None) != ["sku", "units"]:
+                raise DeliveryError("expected stock manifest header sku,units")
+            for row in reader:
+                if len(row) != 2:
+                    raise DeliveryError(f"expected two fields on line {reader.line_num}")
+                sku, units = row
+                if _SKU.fullmatch(sku) is None or _UNITS.fullmatch(units) is None:
+                    raise DeliveryError(f"invalid SKU or units at line {reader.line_num}")
+                if sku in seen:
+                    raise DeliveryError(f"duplicate SKU {sku} on line {reader.line_num}")
+                seen.add(sku)
+                lines.append(StockLine(sku, int(units)))
+        except csv.Error as error:
+            raise DeliveryError(f"invalid CSV at line {reader.line_num}") from error
+
+    return Delivery(depot, int(raw_revision), digest, tuple(lines))

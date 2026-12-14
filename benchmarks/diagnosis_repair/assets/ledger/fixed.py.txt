@@ -1,0 +1,129 @@
+"""An in-memory receipt ledger for itemized credits."""
+
+import asyncio
+import json
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
+from pathlib import Path
+from typing import TypedDict
+
+
+@dataclass(frozen=True, slots=True)
+class ReceiptLine:
+    sku: str
+    units: int
+    unit_price_cents: int
+    tax_cents: int
+
+    def __post_init__(self) -> None:
+        if not self.sku or self.units <= 0:
+            raise ValueError("a receipt line needs a SKU and positive quantity")
+        if self.unit_price_cents < 0 or self.tax_cents < 0:
+            raise ValueError("receipt amounts must be nonnegative")
+
+
+class CreditLineView(TypedDict):
+    sku: str
+    units: int
+    net_cents: int
+    tax_cents: int
+
+
+class CreditView(TypedDict):
+    reference: str
+    lines: list[CreditLineView]
+
+
+class ReceiptView(TypedDict):
+    receipt_id: str
+    remaining: dict[str, int]
+    credits: list[CreditView]
+
+
+@dataclass(frozen=True, slots=True)
+class _CreditLine:
+    sku: str
+    units: int
+    net_cents: int
+    tax_cents: int
+
+    def view(self) -> CreditLineView:
+        return {
+            "sku": self.sku,
+            "units": self.units,
+            "net_cents": self.net_cents,
+            "tax_cents": self.tax_cents,
+        }
+
+
+@dataclass(frozen=True, slots=True)
+class _Balance:
+    units: int = 0
+    tax_cents: int = 0
+
+
+def _rounded_share(cents: int, units: int, quantity: int) -> int:
+    whole, remainder = divmod(cents * quantity, units)
+    return whole + int(remainder * 2 >= units)
+
+
+class ReceiptLedger:
+    def __init__(self, receipt_id: str, lines: Iterable[ReceiptLine]) -> None:
+        self._receipt_id = receipt_id
+        self._lines: dict[str, ReceiptLine] = {}
+        for line in lines:
+            if line.sku in self._lines:
+                raise ValueError(f"duplicate receipt SKU: {line.sku}")
+            self._lines[line.sku] = line
+        if not self._lines:
+            raise ValueError("a receipt must have at least one line")
+        self._balances = {sku: _Balance() for sku in self._lines}
+        self._credits: dict[str, list[_CreditLine]] = {}
+
+    def post_credit(self, reference: str, quantities: Mapping[str, int]) -> None:
+        """Record all requested quantities under a new reference, or none."""
+        if not reference or reference in self._credits:
+            raise ValueError("credit reference must be nonempty and unused")
+        if not quantities:
+            raise ValueError("a credit must have at least one line")
+
+        pending: list[_CreditLine] = []
+        for sku, units in quantities.items():
+            line = self._lines.get(sku)
+            if line is None:
+                raise ValueError(f"SKU not on receipt: {sku}")
+            balance = self._balances[sku]
+            credited_units = balance.units + units
+            if units <= 0 or credited_units > line.units:
+                raise ValueError(f"invalid credit quantity for {sku}")
+            tax_to_date = _rounded_share(line.tax_cents, line.units, credited_units)
+            tax_cents = tax_to_date - balance.tax_cents
+            pending.append(
+                _CreditLine(sku, units, units * line.unit_price_cents, tax_cents)
+            )
+
+        for item in pending:
+            balance = self._balances[item.sku]
+            self._balances[item.sku] = _Balance(
+                balance.units + item.units, balance.tax_cents + item.tax_cents
+            )
+        self._credits[reference] = pending
+
+    def snapshot(self) -> ReceiptView:
+        """Return a detached view suitable for JSON export."""
+        return {
+            "receipt_id": self._receipt_id,
+            "remaining": {
+                sku: line.units - self._balances[sku].units
+                for sku, line in self._lines.items()
+            },
+            "credits": [
+                {"reference": reference, "lines": [item.view() for item in lines]}
+                for reference, lines in self._credits.items()
+            ],
+        }
+
+    async def export(self, destination: Path) -> None:
+        """Write the current view, offloading the filesystem write."""
+        payload = json.dumps(self.snapshot(), ensure_ascii=False, indent=2)
+        _ = await asyncio.to_thread(destination.write_text, payload + "\n", encoding="utf-8")

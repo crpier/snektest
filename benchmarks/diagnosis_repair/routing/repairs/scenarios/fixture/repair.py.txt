@@ -1,0 +1,18 @@
+from collections.abc import Generator
+
+from snektest import fixture, test
+from subject import Stock
+
+
+@fixture
+def stock() -> Generator[Stock]:
+    yield Stock(3)
+
+
+@test
+def test_rejected_reservation_can_retry() -> None:
+    inventory = stock()
+    assert inventory.reserve(4) is False
+    assert inventory.remaining == 3
+    assert inventory.reserve(3) is True
+    assert inventory.remaining == 0

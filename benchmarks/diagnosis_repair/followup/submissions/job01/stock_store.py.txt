@@ -1,0 +1,116 @@
+"""SQLite records for accepted manifests and published stock."""
+
+import sqlite3
+from dataclasses import dataclass
+
+from partner_file import Delivery, DeliveryError
+
+
+@dataclass(frozen=True)
+class Snapshot:
+    revision: int
+    stock: dict[str, int]
+
+
+class StockJournal:
+    def __init__(self, db: sqlite3.Connection) -> None:
+        self.db = db
+
+    def initialize(self) -> None:
+        self.db.execute(
+            """
+            CREATE TABLE IF NOT EXISTS receipts (
+                depot TEXT NOT NULL,
+                revision INTEGER NOT NULL,
+                digest TEXT NOT NULL,
+                PRIMARY KEY (depot, revision)
+            )
+            """
+        )
+        self.db.execute(
+            """
+            CREATE TABLE IF NOT EXISTS published (
+                depot TEXT NOT NULL PRIMARY KEY,
+                revision INTEGER NOT NULL,
+                FOREIGN KEY (depot, revision) REFERENCES receipts (depot, revision)
+            )
+            """
+        )
+        self.db.execute(
+            """
+            CREATE TABLE IF NOT EXISTS stock (
+                depot TEXT NOT NULL REFERENCES published (depot),
+                sku TEXT NOT NULL,
+                units INTEGER NOT NULL CHECK (units >= 0),
+                PRIMARY KEY (depot, sku)
+            )
+            """
+        )
+
+    def revision(self, depot: str) -> int | None:
+        row = self.db.execute(
+            "SELECT revision FROM published WHERE depot = ?", (depot,)
+        ).fetchone()
+        if row is None:
+            return None
+        (revision,) = row
+        if not isinstance(revision, int):
+            raise sqlite3.DatabaseError("invalid published revision")
+        return revision
+
+    def _receipt(self, depot: str, revision: int) -> str | None:
+        row = self.db.execute(
+            "SELECT digest FROM receipts WHERE depot = ? AND revision = ?",
+            (depot, revision),
+        ).fetchone()
+        if row is None:
+            return None
+        (digest,) = row
+        if not isinstance(digest, str):
+            raise sqlite3.DatabaseError("invalid manifest receipt")
+        return digest
+
+    def record(self, delivery: Delivery) -> bool:
+        """Return whether this delivery created a receipt."""
+        receipt = self._receipt(delivery.depot, delivery.revision)
+        if receipt is not None:
+            if delivery.digest != receipt:
+                raise DeliveryError(
+                    f"conflicting manifest for {delivery.depot} revision "
+                    f"{delivery.revision}"
+                )
+            return False
+
+        self.db.execute(
+            "INSERT INTO receipts (depot, revision, digest) VALUES (?, ?, ?)",
+            (delivery.depot, delivery.revision, delivery.digest),
+        )
+        return True
+
+    def publish(self, delivery: Delivery) -> None:
+        self.db.execute(
+            """
+            INSERT INTO published (depot, revision) VALUES (?, ?)
+            ON CONFLICT (depot) DO UPDATE SET revision = excluded.revision
+            """,
+            (delivery.depot, delivery.revision),
+        )
+        self.db.execute("DELETE FROM stock WHERE depot = ?", (delivery.depot,))
+        self.db.executemany(
+            "INSERT INTO stock (depot, sku, units) VALUES (?, ?, ?)",
+            ((delivery.depot, line.sku, line.units) for line in delivery.lines),
+        )
+
+    def snapshot(self, depot: str) -> Snapshot | None:
+        revision = self.revision(depot)
+        if revision is None:
+            return None
+        rows = self.db.execute(
+            "SELECT sku, units FROM stock WHERE depot = ?", (depot,)
+        )
+        stock: dict[str, int] = {}
+        for sku, units in rows:
+            if not isinstance(sku, str) or not isinstance(units, int):
+                raise sqlite3.DatabaseError("invalid stored stock line")
+            stock[sku] = units
+        return Snapshot(revision, stock)

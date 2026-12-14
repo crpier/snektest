@@ -1,0 +1,3 @@
+def price_cents(quantity: int) -> int:
+    unit_cents = 800 if quantity > 5 else 1000
+    return quantity * unit_cents

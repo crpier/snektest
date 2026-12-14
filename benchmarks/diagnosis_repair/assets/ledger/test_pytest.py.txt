@@ -1,0 +1,97 @@
+import json
+from collections.abc import Generator
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from app import ReceiptLedger, ReceiptLine, ReceiptView
+from pytest import fixture
+
+
+@fixture
+def export_path() -> Generator[Path]:
+    with TemporaryDirectory() as directory:
+        yield Path(directory) / "credits.json"
+
+
+def test_partial_credit_history() -> None:
+    ledger = ReceiptLedger(
+        "R-804", (ReceiptLine("paper", 7, 249, 134), ReceiptLine("clip", 4, 175, 96))
+    )
+    ledger.post_credit("C-22", {"paper": 3, "clip": 1})
+    ledger.post_credit("C-35", {"clip": 2, "paper": 1})
+
+    actual = ledger.snapshot()
+    expected: ReceiptView = {
+        "receipt_id": "R-804",
+        "remaining": {"paper": 3, "clip": 1},
+        "credits": [
+            {
+                "reference": "C-22",
+                "lines": [
+                    {"sku": "paper", "units": 3, "net_cents": 747, "tax_cents": 57},
+                    {"sku": "clip", "units": 1, "net_cents": 175, "tax_cents": 24},
+                ],
+            },
+            {
+                "reference": "C-35",
+                "lines": [
+                    {"sku": "clip", "units": 2, "net_cents": 350, "tax_cents": 48},
+                    {"sku": "paper", "units": 1, "net_cents": 249, "tax_cents": 20},
+                ],
+            },
+        ],
+    }
+    assert actual == expected
+
+
+def test_full_credit_returns_original_tax() -> None:
+    ledger = ReceiptLedger("R-212", (ReceiptLine("desk", 3, 8400, 56),))
+    ledger.post_credit("C-91", {"desk": 2})
+    ledger.post_credit("C-94", {"desk": 1})
+
+    report = ledger.snapshot()
+    assert report["remaining"] == {"desk": 0}
+    assert [entry["lines"][0]["tax_cents"] for entry in report["credits"]] == [37, 19]
+
+
+def test_rejected_credit_can_be_resubmitted() -> None:
+    ledger = ReceiptLedger(
+        "R-301", (ReceiptLine("bag", 3, 90, 12), ReceiptLine("tag", 1, 100, 8))
+    )
+    before = ledger.snapshot()
+    try:
+        ledger.post_credit("C-1", {"bag": 2, "tag": 2})
+    except ValueError:
+        pass
+    else:
+        assert False, "expected the oversized request to be rejected"
+
+    assert ledger.snapshot() == before
+    ledger.post_credit("C-1", {"bag": 2, "tag": 1})
+    assert ledger.snapshot()["remaining"] == {"bag": 1, "tag": 0}
+
+
+def test_snapshot_is_detached() -> None:
+    ledger = ReceiptLedger("R-414", (ReceiptLine("pen", 2, 430, 42),))
+    ledger.post_credit("C-65", {"pen": 1})
+
+    snapshot = ledger.snapshot()
+    snapshot["remaining"]["pen"] = 80
+    snapshot["credits"][0]["lines"][0]["net_cents"] = 0
+
+    fresh = ledger.snapshot()
+    assert fresh["remaining"] == {"pen": 1}
+    assert fresh["credits"][0]["lines"][0]["net_cents"] == 430
+
+
+async def test_export_writes_current_receipt(export_path: Path) -> None:
+    destination = export_path
+    ledger = ReceiptLedger("R-étal", (ReceiptLine("café", 2, 325, 50),))
+    await ledger.export(destination)
+    empty = json.loads(destination.read_text(encoding="utf-8"))
+    assert empty == {"receipt_id": "R-étal", "remaining": {"café": 2}, "credits": []}
+
+    ledger.post_credit("C-16", {"café": 1})
+    await ledger.export(destination)
+    exported = json.loads(destination.read_text(encoding="utf-8"))
+    assert exported == ledger.snapshot()
