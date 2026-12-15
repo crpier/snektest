@@ -1,0 +1,222 @@
+"""Private OS resources. The intentional leaks have command-level backstops."""
+
+lazy import fcntl
+lazy import json
+lazy import os
+lazy import select
+lazy import sqlite3
+lazy import subprocess
+lazy import sys
+lazy from collections.abc import Generator
+lazy from contextlib import closing, contextmanager
+lazy from pathlib import Path
+
+lazy from snektest import fixture, test
+
+ROOT = Path(os.environ["ISOLATION_WORK"]).resolve()
+
+
+def observe(**fields: object) -> None:
+    print("OBS", json.dumps({"pid": os.getpid(), **fields}))
+
+
+@contextmanager
+def held_file() -> Generator[int]:
+    fd = os.open(ROOT / "device.lock", os.O_CREAT | os.O_RDWR, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        os.write(fd, b"owned")
+        yield fd
+    finally:
+        os.close(fd)
+
+
+@fixture(scope="session")
+def session_fd() -> Generator[int]:
+    with held_file() as fd:
+        yield fd
+
+
+@test(mark="medium")
+def test_fd_producer() -> None:
+    fd = session_fd()
+    observe(fd=fd, target=os.readlink(f"/proc/self/fd/{fd}"))
+    assert os.pread(fd, 5, 0) == b"owned"
+
+
+@test(mark="medium")
+def test_fd_victim() -> None:
+    with (ROOT / "device.lock").open("a") as target:
+        try:
+            fcntl.flock(target, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            acquired = False
+        else:
+            acquired = True
+        observe(exclusive_lock_acquired=acquired)
+        assert acquired, "a separate open must be able to acquire the device"
+
+
+@fixture
+def function_fd() -> Generator[int]:
+    with held_file() as fd:
+        yield fd
+
+
+@test(mark="medium")
+def test_fd_fixed_failed_body() -> None:
+    fd = function_fd()
+    assert os.pread(fd, 5, 0) == b"wrong", "intentional FD body failure"
+
+
+@contextmanager
+def open_order() -> Generator[sqlite3.Connection]:
+    with closing(sqlite3.connect(ROOT / "orders.sqlite3", timeout=0)) as db:
+        try:
+            _ = db.execute("BEGIN IMMEDIATE")
+            _ = db.execute("INSERT INTO orders VALUES (7)")
+            yield db
+        finally:
+            db.rollback()
+
+
+@fixture(scope="session")
+def session_order() -> Generator[sqlite3.Connection]:
+    with open_order() as db:
+        yield db
+
+
+@test(mark="medium")
+def test_db_producer() -> None:
+    db = session_order()
+    rows = db.execute("SELECT id FROM orders").fetchall()
+    observe(pending=rows)
+    assert rows == [(7,)]
+
+
+@test(mark="medium")
+def test_db_victim() -> None:
+    path = ROOT / "orders.sqlite3"
+    with closing(sqlite3.connect(path, timeout=0)) as writer:
+        before = writer.execute("SELECT id FROM orders").fetchall()
+        try:
+            with writer:
+                _ = writer.execute("INSERT INTO orders VALUES (8)")
+        except sqlite3.OperationalError as error:
+            wrote = error.sqlite_errorname
+        else:
+            wrote = "committed"
+    observe(before=before, retry=wrote)
+    assert before == []
+    assert wrote == "committed"
+    with closing(sqlite3.connect(path, timeout=0)) as reader:
+        try:
+            assert reader.execute("SELECT id FROM orders").fetchall() == [(8,)]
+        finally:
+            with reader:
+                _ = reader.execute("DELETE FROM orders WHERE id = 8")
+
+
+@fixture
+def failed_order_setup() -> Generator[sqlite3.Connection]:
+    with open_order() as db:
+        rows = db.execute("SELECT id FROM orders").fetchall()
+        if rows != [(9,)]:
+            observe(invalid_setup_rows=rows)
+            raise ValueError("intentional SQLite pre-yield validation failure")
+        yield db
+
+
+@test(mark="medium")
+def test_db_fixed_failed_setup() -> None:
+    _ = failed_order_setup()
+
+
+# Small real child with a readiness/echo protocol and its own absolute deadline.
+_CHILD = """
+import os, select, time
+os.write(1, b'R')
+end = time.monotonic() + 8
+while (left := end - time.monotonic()) > 0:
+    if not select.select([0], [], [], left)[0]:
+        break
+    if os.read(0, 1) != b'?':
+        break
+    os.write(1, b'L')
+"""
+_ACTIVE: subprocess.Popen[bytes] | None = None
+
+
+def child_byte(child: subprocess.Popen[bytes]) -> bytes:
+    stream = child.stdout
+    if stream is None or not select.select([stream], [], [], 2)[0]:
+        raise TimeoutError("private child did not answer")
+    return os.read(stream.fileno(), 1)
+
+
+@contextmanager
+def echo_child() -> Generator[subprocess.Popen[bytes]]:
+    global _ACTIVE
+    child = subprocess.Popen(
+        [sys.executable, "-I", "-B", "-c", _CHILD],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+    )
+    _ACTIVE = child
+    try:
+        yield child
+    finally:
+        _ACTIVE = None
+        try:
+            child.communicate(input=b"X", timeout=2)
+        except subprocess.TimeoutExpired:
+            child.kill()
+            child.communicate(timeout=2)
+            raise
+        finally:
+            observe(reaped_child=child.pid, returncode=child.returncode)
+
+
+@fixture(scope="session")
+def session_child() -> Generator[subprocess.Popen[bytes]]:
+    with echo_child() as child:
+        yield child
+
+
+@test(mark="slow")
+def test_child_producer() -> None:
+    child = session_child()
+    ready = child_byte(child)
+    observe(child=child.pid, ready=ready.decode("ascii"))
+    assert ready == b"R"
+
+
+@test(mark="slow")
+def test_child_victim() -> None:
+    child = _ACTIVE
+    reply = b""
+    if child is not None and child.poll() is None:
+        stream = child.stdin
+        if stream is None:
+            raise RuntimeError("no pipe to private child")
+        os.write(stream.fileno(), b"?")
+        reply = child_byte(child)
+    observe(
+        prior_child=child.pid if child is not None else None,
+        response=reply.decode("ascii"),
+    )
+    assert reply == b"", "previous test's child can still service a request"
+
+
+@fixture
+def function_child() -> Generator[subprocess.Popen[bytes]]:
+    with echo_child() as child:
+        yield child
+
+
+@test(mark="slow")
+def test_child_fixed_failed_body() -> None:
+    child = function_child()
+    ready = child_byte(child)
+    observe(child=child.pid, ready=ready.decode("ascii"))
+    assert ready == b"X", "intentional child body failure"

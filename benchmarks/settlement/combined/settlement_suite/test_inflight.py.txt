@@ -1,0 +1,170 @@
+"""Interrupt a received export at a real SQLite writer gate; recover via the CLI."""
+
+import os
+import re
+import signal
+import sqlite3
+from contextlib import closing, suppress
+from pathlib import Path
+from time import monotonic, sleep
+
+from snektest import test
+
+from .support import lab, observe
+from .test_settlement import rows
+
+
+def children(worker: Path) -> list[int]:
+    return [
+        int(pid)
+        for pid in (worker / "task" / worker.name / "children").read_text().split()
+    ]
+
+
+def await_report_child(worker: Path, deadline: float) -> tuple[int, list[bytes]] | None:
+    while monotonic() < deadline:
+        for pid in children(worker):
+            with suppress(FileNotFoundError):  # Child can exit between procfs reads.
+                argv = (
+                    (worker.parent / str(pid) / "cmdline")
+                    .read_bytes()
+                    .rstrip(b"\0")
+                    .split(b"\0")
+                )
+                if argv[1:3] == [b"-m", b"settlement.report"]:
+                    return pid, argv
+        sleep(0.002)  # Poll transient positive evidence; elapsed time is not evidence.
+    return None
+
+
+def has_open_database(worker: Path, database: Path) -> bool:
+    for fd in (worker / "fd").iterdir():
+        with suppress(FileNotFoundError):
+            if fd.readlink() == database:
+                return True
+    return False
+
+
+@test(mark="slow")
+def test_killed_inflight_export_recovers_after_cold_broker_restart() -> None:
+    service = lab("inflight")
+    (book,) = service.workers("book")
+    accepted = service.submit("interrupt-export", [440, -60])
+    assert accepted.status == 202
+    batch = accepted.json()["batch_id"]
+    assert isinstance(batch, str) and re.fullmatch(r"[a-f0-9]{32}", batch)
+    status_url = f"/v1/batches/{batch}"
+    export_url = f"{status_url}/export"
+    report = service.report("alpha", batch)
+    ledger = {
+        "entries": rows(batch, (1, 1, 440, 440), (2, 2, -60, 380)),
+        "next_after": None,
+    }
+    assert service.status(batch, "booked")["status"] == "booked"
+    assert service.get_json("/v1/ledger") == ledger
+    assert service.request(export_url).status == 409
+    assert not report.exists()
+    book.ready("] succeeded in ")  # Booking completed the broker handoff.
+    _ = book.stop()
+
+    # White-box timing only: WAL readers (including the report child) can run,
+    # but jobs.py takes the writer lock *after* subprocess.run and before rename.
+    # Never read or edit application rows from this connection.
+    database = service.state / "settlement.sqlite3"
+    with closing(
+        sqlite3.connect(f"{database.as_uri()}?mode=rw", uri=True, timeout=1)
+    ) as gate:
+        _ = gate.execute("BEGIN IMMEDIATE")
+        try:
+            started = monotonic()
+            deadline = started + 2.5  # Margin within the app's 3s SQLite busy timeout.
+            export = service.start("worker", "export")
+            worker = Path("/proc") / str(export.proc.pid)
+            observed = await_report_child(worker, deadline)
+            assert observed is not None, (
+                f"No report child observed; {export.log}:\n{export.tail()}"
+            )
+            report_pid, argv = observed
+            assert argv[3:] == [batch.encode()], (
+                f"Unexpected report child {report_pid}: {argv!r}"
+            )
+            child_seen = monotonic() - started
+
+            # Reaping precedes the second open of this DB by the solo worker.
+            # This distinguishes active post-render work from an idle worker and
+            # lets us kill only the exporter, not orphan or kill a report child.
+            at_gate = observe(
+                lambda: not children(worker) and has_open_database(worker, database),
+                bool,
+                seconds=max(0.0, deadline - monotonic()),
+            )
+            assert at_gate, f"No post-report DB open; {export.log}:\n{export.tail()}"
+            task_lines = [
+                line
+                for line in export.tail().splitlines()
+                if "Task settlement.export[" in line
+            ]
+            assert len(task_lines) == 1 and task_lines[0].endswith(" received"), (
+                task_lines
+            )
+            assert monotonic() < deadline, "Missed the pre-timeout interruption window"
+            export.proc.kill()
+            killed = export.proc.wait(timeout=2)
+            reaped_at = monotonic() - started
+            assert killed == -signal.SIGKILL
+            assert reaped_at < 3, (
+                "Exporter not reaped within the SQLite busy-time bound"
+            )
+            print(
+                f"Batch {batch}: {task_lines[0]}\n"
+                f"Observed report child {report_pid}: {argv!r} at {child_seen:.3f}s; "
+                f"child gone and exporter {export.proc.pid} had DB open; "
+                f"exporter SIGKILL and reap by {reaped_at:.3f}s, writer lock still held"
+            )
+        finally:
+            gate.rollback()
+
+    assert service.get_json(status_url)["status"] == "booked"
+    assert service.request(export_url).status == 409
+    assert not report.exists()
+    assert service.get_json("/v1/ledger") == ledger
+
+    broker_exit = service.broker.stop()
+    assert broker_exit == 0
+    service.broker = (
+        service.redis()
+    )  # Cold broker with no persistence, same SQLite state.
+    for _ in range(2):  # Replay the dispatch, but not the business effect.
+        service.command("reconcile")
+        reconcile_log = service.jobs[-1].tail()
+        print(reconcile_log.strip())
+        assert (
+            "Dispatched 1 batch(es) for reconciliation" in reconcile_log.splitlines()
+        ), f"Cold reconciliation must redispatch the sole booked batch {batch}"
+    (replacement,) = service.workers("export")
+    assert replacement.proc.pid != export.proc.pid
+    completed = observe(
+        replacement.tail, lambda text: text.count("] succeeded in ") >= 2
+    )
+    assert completed.count("] succeeded in ") == 2, completed
+
+    assert service.get_json(status_url)["status"] == "exported"
+    published = service.request(export_url)
+    assert published.status == 200
+    assert published.headers.get("content-disposition", "").startswith("attachment")
+    assert (
+        published.body
+        == (
+            "batch_id,position,sequence,amount_cents,balance_cents\n"
+            f"{batch},1,1,440,440\n{batch},2,2,-60,380\n"
+        ).encode()
+    )
+    assert report.read_bytes() == published.body
+    assert set(report.parent.iterdir()) == {report}
+    assert service.get_json("/v1/ledger") == ledger
+    assert service.get_json("/v1/account") == {
+        "tenant": "alpha",
+        "currency": "USD",
+        "balance_cents": 380,
+        "last_sequence": 2,
+    }

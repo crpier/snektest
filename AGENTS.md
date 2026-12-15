@@ -20,6 +20,10 @@ results, effects, and recovery with visible expectations; use fixtures for
 resource ownership and isolation. The repository's own no-mocks and
 assertion-helper rules below are contributor policies, not downstream rules.
 
+For HTTP, SQLite and file-driven integration recipes, use the [cookbook](docs/integration/README.md).
+Run changes from disposable copies, including the deliberate defects: expect
+an assertion about the broken behavior, not a timeout or cleanup error.
+
 **Async progress:** Assert contract-established facts before waiting for later
 progress. See `--agent-docs async` and `--example async` for bounded waits and
 final result checks.
@@ -83,6 +87,11 @@ uv run snektest --fail-fast
 # Print the ten slowest completed selectors
 uv run snektest --durations 10
 ```
+
+When changing the first-run path, run the README Quick Start commands in
+sequence in a fresh project; runnable Python alone doesn't check the filters.
+Use `--examples` for the index and `./examples` for a directory: bare `examples`
+is an informational action even if the directory exists.
 
 Every filter must select at least one test by default. `--allow-empty` permits
 empty files, directories, marker selections, and filters only when intentional;
@@ -240,7 +249,8 @@ persistent fixture-owned task advances setup and teardown, with a shared setup
 result and an explicit teardown signal. This preserves task-local scopes and
 ContextVar tokens across yield in every scope. Context changes stay in that
 task, not the loading test; yield resources explicitly. Sync fixture loading
-remains synchronous, so runtime scopes spanning yield require async fixtures.
+runs inline but teardown can run in a different context. Use async fixtures for
+runtime scopes or `ContextVar` tokens spanning yield.
 Failed setup attempts retain ownership and dependency ordering; validation after
 a run descriptor's yield still receives same-task teardown. `start_test()` opens
 the function lifetime; function loads stay rejected after its teardown starts,
@@ -544,7 +554,10 @@ on an `await`, so a hung `await` becomes an error (`TestTimeoutError`, reported
 as ERROR) and the run continues. Synchronous or CPU-bound work cannot be
 interrupted. A `TimeoutError` the test raised itself is distinguished from a
 fired timeout via `Timeout.expired()` and passes through unchanged. There is no
-per-test timeout. Direct programmatic runner calls leave test bodies unbounded
+per-test timeout. Check deadline expiry on otherwise normal completion of
+both the body and async fixture teardown: swallowed cancellation must not
+turn a fired runner deadline into success. Don't infer expiry from elapsed time
+or replace an application exception. Direct programmatic runner calls leave test bodies unbounded
 unless they pass `timeout`.
 
 Local collection and imports have no Snektest timeout. In explicit worker mode,
@@ -559,7 +572,12 @@ teardown and task-cancellation attempt gets the configured timeout, or 60 second
 when `timeout=None`. Cleanup failures identify the fixture and do not stop later
 teardown attempts. Function teardown runs before task-leak classification.
 `SystemExit`, `KeyboardInterrupt`, and parent task cancellation propagate only
-after cleanup; explicit test-raised `CancelledError` remains a failed test. Cancellation arriving during cleanup, including repeated requests, waits for the bounded cleanup phase to finish. Later fixture scopes still receive teardown attempts.
+after cleanup; explicit test-raised `CancelledError` remains a failed test.
+For asyncio, deliver any pending request before treating a nonzero entry count
+as stale. Preserve the caller's task and count. Exercise between-case cancellation
+with and without a stale count (`tests/meta/test_cancellation_carryover.py`).
+Cancellation arriving during cleanup, including repeated requests, waits for
+the bounded cleanup phase to finish. Later fixture scopes still receive teardown attempts.
 Synchronous teardown cannot be interrupted on the local event-loop thread and
 requires an outer process or CI timeout.
 
@@ -842,8 +860,10 @@ problems in `SUMMARY` only for multiple problems (count individual teardown fail
 or an exception group. Preserve group leaf-type hints and number nested members
 (`2.1`) in details. Show outcome reasons once. A `Case:` line is a navigation hint.
 
-Render one single-line, shell-quoted `Rerun:` command per actionable result
-(failure, error, XPASS, or function teardown failure), never for global failures.
+Render one single-line `Rerun:` per actionable result (failure, error, XPASS,
+or function teardown failure), never for global failures. Give advice instead
+of a command for nonprintable arguments: console tab expansion can change the
+target even inside quotes. Preserve exact selectors in structured results.
 Quote for POSIX shells or Windows PowerShell; disambiguate dash-prefixed selectors.
 Copy the command from real consumer output to verify the final exact selector
 and effective options. Preserve launcher family and relevant settings, including
@@ -1062,8 +1082,9 @@ Eligible runtime imports, including bundled examples, use explicit `lazy` syntax
 Future imports, stubs, and syntax-restricted contexts remain eager. Definitions
 may resolve imported names immediately; Ruff TID255 is intentionally disabled
 because explicit syntax is the convention, not a promise of universal deferral.
-Keep Pydantic off ordinary CLI collection and execution paths; baseline and
-static typing report validation may load it when used.
+Keep Pydantic and `pdb` off ordinary CLI collection and execution paths.
+Resolve debugger defaults at use, not in signatures. Baseline and static
+typing report validation may load Pydantic when used.
 
 `import_policy.py` owns synchronous, serialized initialization scopes. Collection
 realizes top-level imports in the synthetic test namespace; property/schema engine

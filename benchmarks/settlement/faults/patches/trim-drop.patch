@@ -1,0 +1,11 @@
+--- a/settlement/drops.py
++++ b/settlement/drops.py
+@@ -31,7 +31,7 @@
+         if next(rows, []) != ["amount_cents"]:
+             raise ValueError("Expected the CSV header amount_cents")
+         for row in rows:
+-            if len(amounts) >= MAX_ROWS or len(row) != 1 or not CENTS.fullmatch(row[0]):
++            if len(amounts) >= MAX_ROWS or len(row) != 1 or not CENTS.fullmatch(row[0].strip()):
+                 raise ValueError(
+                     "Expected one integer-cent amount per row and at most 100 rows"
+                 )

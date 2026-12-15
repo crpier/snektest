@@ -4,16 +4,40 @@ A type-safe, async-native Python testing framework.
 
 ## Installation
 
-Snektest requires Python 3.15 or newer.
+Snektest requires Python 3.15 or newer. In a uv project, run:
 
 ```bash
 uv add snektest
 ```
 
-Inspect the installed version with `snektest --version` or
-`snektest.__version__`.
+## Quick Start
 
-### Compatibility
+Save this self-contained example as `test_shipping.py`:
+
+```python
+from snektest import test
+
+
+def shipping_cost(subtotal: int) -> int:
+    return 0 if subtotal >= 50 else 5
+
+
+@test
+def test_shipping_is_free_at_threshold() -> None:
+    assert shipping_cost(50) == 0
+```
+
+From the project directory, run all tests, then run just that test:
+
+```bash
+uv run snektest
+uv run snektest test_shipping.py::test_shipping_is_free_at_threshold
+```
+
+Snektest discovers `test_*.py` files and runs functions decorated with `@test`.
+In your own tests, import the implementation you want to check.
+
+## Compatibility
 
 The release gate defines supported environments. `requires-python = ">=3.15"`
 allows installation on newer Python versions, but the tested support guarantee
@@ -26,9 +50,12 @@ is narrower:
 | CPython 3.16+ | Not yet verified | Not yet verified | Not yet verified |
 | Other Python implementations | Not supported | Not supported | Not supported |
 
-Every supported cell runs the same release-health command on GitHub's current
-Ubuntu, macOS, and Windows images. Free-threaded CPython remains unsupported
+The GitHub Actions release matrix is configured to use the same release-health
+command on Ubuntu, macOS, and Windows. Free-threaded CPython remains unsupported
 until the complete suite and dependency graph pass on that build.
+
+Inspect the installed version with `uv run snektest --version` or
+`snektest.__version__`.
 
 OpenAPI contract testing is optional:
 
@@ -84,14 +111,10 @@ nonempty. It does not check types against annotations at runtime.
 as `unused-coroutine`; decorated async fixture calls are typed as
 `types.CoroutineType`. Don't rely on a runtime warning to fail the test.
 
-## Quick Start
+## Beyond the first test
 
-Create a `test_*.py` file. Use `@test` when no configuration is needed
-(`@test()` also works). Use `@test(mark=...)` to label the resources a test
-may use so you can select a marker group. Assert results instead of returning
-them: `@test` and `@cases` must finish with `None`. Snektest awaits a native
-coroutine returned by the test callable once; any remaining non-`None` value is
-a `TypeError` (`ERROR`). It does not iterate returned generators:
+Use a [fixture](#fixtures) to give a test fresh resources. This example checks
+that a rejected reservation leaves enough stock for a valid retry:
 
 ```python
 from collections.abc import AsyncGenerator
@@ -122,18 +145,12 @@ async def test_rejected_reservation_leaves_stock_available() -> None:
     assert stock["notebook"] == 0
 ```
 
-The example is self-contained; in your own tests, import the implementation
-under test. Run your tests:
-
-```bash
-snektest
-```
-
-Run one marker group when you want focused feedback:
-
-```bash
-snektest --mark fast
-```
+Use `@test` when no configuration is needed (`@test()` also works).
+Use `@test(mark=...)` to [label the resources a test may use](#marking-tests).
+Assert results instead of returning them: `@test` and `@cases` must finish with
+`None`. Snektest awaits a native coroutine returned by the test callable once;
+any remaining non-`None` value is a `TypeError` (`ERROR`). It does not iterate
+returned generators.
 
 ### Testing philosophy
 
@@ -144,6 +161,9 @@ required state and recovery as well as the error, as the reservation example
 does. See the [testing philosophy](docs/testing-philosophy.md)
 for examples, tradeoffs, and what Snektest enforces versus what authors decide.
 For the installed summary, run `snektest --agent-docs philosophy`.
+The [integration cookbook](docs/integration/README.md) applies these ideas to
+loopback HTTP, SQLite rollback, file arrivals and overlapping background jobs.
+Each recipe includes a defect you can introduce to check what the test proves.
 
 ### Built-in authoring guide
 
@@ -704,8 +724,12 @@ The fixture initially inherits its loader's context, but its `ContextVar`
 changes stay in the fixture task; they do not bind the test's context. Return
 resources/context explicitly through yielded values. Its cancel scopes govern
 the fixture and its children, not the test body. Synchronous generator fixtures
-retain synchronous loading; task-local runtime scopes spanning `yield` require
-an async fixture. Dependency teardown order, shared cached setup, and cleanup
+load inline, but teardown can run in a different context. A `ContextVar` token
+created before a synchronous fixture's `yield` can therefore raise `ValueError`
+on reset. Bind test-local values inside the test; use an async fixture for
+fixture-local scopes that must span `yield`.
+
+Dependency teardown order, shared cached setup, and cleanup
 budgets remain unchanged. Function loads after function teardown starts are
 rejected, including from abandoned-task finalizers.
 
@@ -1090,6 +1114,10 @@ Internal invariant failures are not exported from the top-level package.
 
 ## Running Tests
 
+Use `snektest --examples` to list bundled examples and `snektest ./examples`
+to run tests in a directory of that name. Bare `examples` and `example NAME`
+are informational commands, even when those directories exist.
+
 Standalone CLI commands enable **context-aware warnings** before collection,
 including in workers. Explicit Python settings win: use
 `python -X context_aware_warnings=0 -m snektest ...` or set
@@ -1424,6 +1452,14 @@ console and JSON preserve integer codes (including an explicit 0); no argument,
 rather than relying on exit 0 alone. An execution worker that exits unexpectedly
 is reported as a worker failure, not a request to stop the whole command.
 
+**What does green mean?** If a check requires particular tests to pass, verify
+that the report is a completed `test_run` with exit 0, the intended selectors
+and `passed` results for those cases. SKIP, XFAIL and an intentionally empty
+selection can all exit 0. Conversely, every body can pass and fixture teardown
+can still fail the run. A callback firing doesn't prove its work succeeded:
+check the delivered result, not just the signal. See the [green-run audit](benchmarks/green_runs/README.md)
+for runnable counterexamples.
+
 Use `exception.add_note(text)` to attach context. Reports read stored notes;
 they skip unsupported containers instead of calling custom properties or iterators.
 
@@ -1449,6 +1485,10 @@ working directory, Python environment, and unchanged project. The command is
 quoted for a POSIX shell or for PowerShell on Windows. Module launches (`python -m snektest`
 or `python -m snektest.cli`) suggest `python -m snektest`; the installed script
 and default programmatic reporter suggest `snektest`.
+If an argument contains a tab, newline or other nonprintable character,
+`Rerun:` gives advice instead of a command: a terminal may display different
+text than the actual argument. Prefer printable case IDs. Tools should pass
+selectors unchanged as arguments, not reconstruct them from console text.
 
 CLI rerun commands retain backend, timeout, and capture overrides to project
 defaults, plus any worker setting, typing config, and benchmark baseline
@@ -1557,7 +1597,10 @@ The CLI applies a 60-second timeout to every async test by default. Use
 limit. The timeout is best-effort: it only fires while a test is suspended on an
 `await`, so a hung `await` is reported as an error and the run continues, but a
 test stuck in synchronous or CPU-bound work cannot be interrupted. Timeout
-values must be finite and positive.
+values must be finite and positive. If an async body or fixture teardown
+catches cancellation from a fired Snektest deadline and returns normally, it
+still times out. This reports the timeout once control returns; it cannot force
+the coroutine to stop.
 
 | Layer | Guarantee |
 | --- | --- |
@@ -1572,6 +1615,13 @@ A hard limit for imports or synchronous bodies needs process-per-case isolation
 and separately isolated collection. `--workers` uses persistent processes and
 does not provide that guarantee. Keep an external supervisor around the complete
 command.
+
+An explicit `raise asyncio.CancelledError(...)` in a test fails that case.
+A cancellation already caught by an earlier case does not turn the failure
+into a run interruption. Let real caller cancellation propagate; use `finally`
+for cleanup. Test bodies can share the caller's task and its context. Scope
+`ContextVar` changes with `with var.set(value):` or reset the token in
+`finally`; workers are not fresh interpreters per case.
 
 Cleanup has a separate guarantee. Snektest tears down every established fixture
 in reverse setup order, even after test failure, interruption, or parent
@@ -1684,6 +1734,10 @@ is shown instead. Successful runs stay compact. Local setup output is
 already per-test; uncaptured output (`-s`) is not printed a second time.
 
 ## Embedding Snektest
+
+For a working example, the [external Neovim prototype](benchmarks/editor_loop/README.md)
+combines collection metadata with CLI runs, captured output, failure navigation
+and an interactive debugger. It's an experiment, not an installed plugin.
 
 Use `await collect(targets)` for a picker or editor, and `await run(targets)` for
 execution. If you don't need a preview, call `run` directly. Both take a path or

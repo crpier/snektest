@@ -1,0 +1,11 @@
+--- a/settlement/store.py
++++ b/settlement/store.py
+@@ -89,7 +89,7 @@
+     ).fetchone()
+     if row is not None:
+         return (
+-            "replay" if row["amounts"] == payload else "conflict",
++            "replay" if sorted(json.loads(row["amounts"])) == sorted(amounts) else "conflict",
+             row["id"],
+             row["status"],
+         )

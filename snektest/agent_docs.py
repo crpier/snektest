@@ -65,8 +65,8 @@ Python loop for any Cartesian product. Pass immutable data, not fixture calls:
 arguments evaluate at import time and aren't copied. Make mutable state in the
 body or a function fixture.
 
-Use `Rerun:` to run the precise ID and `Case:` to find its registration;
-a loop can share a line across rows.
+Choose printable IDs so `Rerun:` can show a copyable command. `Case:` points
+to the registration; a loop can share a line across rows.
 
 Each declaration needs 1 to 10,000 rows, even with `--allow-empty`. IDs must be
 explicit, unique, and nonempty, and cannot include `, `, `[`, or `]`. Collection
@@ -177,6 +177,9 @@ forever-running children before leaving a task group. Protect background
 setup and the yield in `try/finally` so setup failure also stops tasks.
 The task inherits the loader's context, but its ContextVar changes and cancel
 scopes do not govern the test. Yield resources or context values explicitly.
+For a test-local binding, use `with var.set(value):` inside the test. A sync
+fixture's teardown can run in a different context; a token created in setup
+cannot be reset there.
 Function fixture loads are rejected once function teardown starts, including
 in task finalizers.
 
@@ -402,6 +405,12 @@ Use `--timeout SECONDS` (finite, positive) or `--no-timeout`. The CLI default
 is 60 seconds per async body, best effort at suspension points. The active
 deadline yields `TestTimeoutError`, not an ordinary test-raised `TimeoutError`,
 and includes the directly awaited cancellation traceback when available.
+A normal return after swallowing the runner's deadline cancellation still
+times out, in the body or async fixture teardown. Clean up in `finally` and
+let cancellation propagate. Explicitly raising `asyncio.CancelledError` without
+a new cancellation request fails the case, even after an earlier case caught
+cancellation. Asyncio test bodies can share a task: use `with var.set(value):`
+to scope a `ContextVar` change.
 Local `--pdb` prefers an available test-file frame; separate tasks or threads
 need not reveal their suspension site. Async fixture teardown and task
 cancellation use the configured timeout, or 60 seconds even without a body
@@ -423,6 +432,9 @@ alone. Await tasks or use a task group to retrieve errors on time. A tracked
 native asyncio task still marked unretrieved at scope close causes an `ERROR`
 or adds a background diagnostic to a failure; fixture-owned failures belong to
 fixture teardown. This is a task-factory check, not a blanket asyncio warning rule.
+Await the future returned by `shield` or `gather` too; inspect results when using
+`return_exceptions=True`. A callback's event can be set even if its work failed.
+Check the effect after the event.
 
 Cleanup re-scans for cancellation-created descendants under one deadline.
 Asyncio force-closes resistant suspended coroutines in their task context;
@@ -639,8 +651,8 @@ or a filter.
 `--durations N` prints the slowest completed cases with direct selectors.
 For help/version use `--help` and `--version`. List bundled examples with
 `--examples` and print runnable Python with `--example NAME` (also
-`examples` / `example NAME`). Contributors install locked project dev
-dependencies with `uv sync --locked --group dev`.
+`examples` / `example NAME`). For a directory named `examples`, pass
+`./examples`; the bare word prints the index without running tests.
 
 ### Discovery and filters
 
@@ -780,6 +792,9 @@ settings. They drop suite filters and clear an overridden project marker.
 They do not reconstruct suite state, launch a debugger, replay arbitrary
 Python startup options, or write reports, progress sidecars, or baseline updates.
 If a project launcher creates disposable resources, reuse it with the selector.
+For nonprintable arguments `Rerun:` gives advice rather than an unreliable
+command. Pass the original selector as one argument; a displayed tab may
+look like spaces but select a different row.
 
 Console-only runs discard clean-pass captured output even for hidden lines.
 JSON, JUnit, and embedded `run` retain passing output by default. `RunResult`
@@ -799,7 +814,10 @@ document. List supported versions with `--output-schema-versions`.
 When `SystemExit` reaches the CLI, console and JSON retain integer codes
 (including 0). No argument, `None`, or other non-integers mean exit 2.
 An interruption is an error document even for exit 0; check `kind` before
-using counts. Use `exception.add_note(text)` for diagnostic context. Reports
+using counts. For required tests, verify the expected selectors and `passed`
+statuses as well as overall success: SKIP and XFAIL can exit 0; a passed body
+doesn't guarantee teardown succeeded.
+Use `exception.add_note(text)` for diagnostic context. Reports
 read stored notes, not custom note properties or arbitrary iterators.
 
 `--junit-output PATH` retains captured passing output even with benchmark
@@ -1518,8 +1536,9 @@ TOPICS: dict[str, str] = {name: guide for name, (_, guide) in _TOPIC_GUIDES.item
 _QUICK_START = (
     """# Snektest quick start
 
-Snektest discovers `test_*.py` files. Save this standalone example as
-`test_price.py`; in project tests, import the implementation under test.
+Start with `@test` and `assert` in `test_*.py`. Add a fixture for cleanup or
+`@cases` for named rows. Save this example as `test_price.py`; in a project,
+import the implementation under test.
 
 ```python
 from collections.abc import AsyncGenerator
@@ -1578,8 +1597,8 @@ uv run snektest test_price.py
 uv run snektest 'test_price.py::test_price[small]'
 ```
 
-Otherwise, omit `uv run` in your project environment. On failure, copy the
-console's `Rerun:` command in the same directory and environment.
+Otherwise omit `uv run`. On failure, use a `Rerun:` command in the same
+directory and environment.
 
 ## Topics
 

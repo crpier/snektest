@@ -6,8 +6,13 @@ Save as test_async.py. To see the revision check before the delivery wait:
 
 Await async helpers and fixtures. Use `ty check --error all` to catch bare
 forgotten calls rather than relying on runtime warnings. Await tasks or use a
-TaskGroup to retrieve their failures before the owning scope ends. See
-`snektest --agent-docs async` for deadlines, offloads, and cleanup; use
+TaskGroup to retrieve their failures before the owning scope ends. Await the
+future from shield or gather too. Clean up in finally and propagate cancellation:
+returning normally after a Snektest deadline fires still counts as a timeout.
+Raising CancelledError yourself fails the case; it doesn't cancel the runner.
+Test bodies can share a task. Scope ContextVar changes with `with var.set(value):`
+inside the test, not across a synchronous fixture's yield.
+See `snektest --agent-docs async` for deadlines, offloads, and cleanup; use
 `--example anyio` for either backend.
 
 Use named strategies for keyword-only inputs. An enabled `@example` runs before

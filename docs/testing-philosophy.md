@@ -86,8 +86,10 @@ that bug into a timeout. Still wait for the notification and check its contents.
 Print `snektest --example async` to see both checks in one test.
 
 When the result isn't known yet, wait for the operation, not the answer you
-hope to see. Wait for a retry to be scheduled, then check its delay. Waiting
-specifically for a two-second retry hides a 180-second delay behind a timeout.
+hope to see. Wait for the worker to report a retry, success, or terminal
+failure, then check which occurred and, for a retry, its delay. Waiting only
+for a two-second retry hides a terminal error or a 180-second delay behind a
+timeout. See the [settlement benchmark](../benchmarks/settlement/README.md).
 A successful worker exit still doesn't prove the application stored the right
 result.
 
@@ -98,6 +100,11 @@ fixture's context belongs to its own task: yield a resource explicitly rather
 than relying on a fixture's ContextVar mutation to reach a test. A runner
 deadline is not a hard bound on blocking code, native shutdown, or an external
 service.
+
+Try the [integration cookbook](integration/README.md) to see these distinctions
+in running code. A read on the still-open SQLite connection catches a premature
+commit, and a published preview can have the wrong contents even when the
+worker returns the right receipt.
 
 ## Design review: what Snektest checks
 

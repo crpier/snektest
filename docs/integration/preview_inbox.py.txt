@@ -1,0 +1,62 @@
+"""Import completed files into a review queue and publish approved previews."""
+
+lazy import asyncio
+lazy from dataclasses import dataclass
+lazy from pathlib import Path
+
+
+@dataclass(frozen=True)
+class Review:
+    name: str
+    preview: str
+    approval: asyncio.Event
+
+
+class PreviewInbox:
+    """One event loop; producers publish immutable, uniquely named .txt files."""
+
+    def __init__(self, root: Path) -> None:
+        self.incoming = root / "incoming"
+        self.published = root / "published"
+        self.incoming.mkdir()
+        self.published.mkdir()
+        self.reviews: asyncio.Queue[Review] = asyncio.Queue()
+        self._jobs: asyncio.Queue[Path] = asyncio.Queue()
+        self._active: set[Path] = set()
+
+    def file_arrived(self, path: Path) -> bool:
+        """The watcher adapter supplies the destination path for a completed move."""
+        if path.suffix != ".txt" or path in self._active:
+            return False
+        if (self.published / path.name).exists():
+            return False
+        self._active.add(path)
+        self._jobs.put_nowait(path)
+        return True
+
+    def scan_once(self) -> tuple[str, ...]:
+        """The periodic task calls this to recover missed arrival notifications."""
+        files = sorted(self.incoming.glob("*.txt"))
+        return tuple(path.name for path in files if self.file_arrived(path))
+
+    async def work_once(self) -> str:
+        path = await self._jobs.get()
+        try:
+            # This example handles tiny text files, not blocking bulk I/O.
+            preview = path.read_text(encoding="utf-8").splitlines()[0]
+            approval = asyncio.Event()
+            self.reviews.put_nowait(Review(path.name, preview, approval))
+            await approval.wait()
+            output = self.published / path.name
+            staging = output.with_suffix(".part")
+            _ = staging.write_text(preview + "\n", encoding="utf-8")
+            _ = staging.replace(output)
+            return path.name
+        finally:
+            self._active.remove(path)
+
+
+def deliver(path: Path, text: str) -> Path:
+    staging = path.with_suffix(".part")
+    _ = staging.write_text(text, encoding="utf-8")
+    return staging.replace(path)  # Keep staging and destination on one filesystem.

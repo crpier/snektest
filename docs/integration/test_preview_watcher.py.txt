@@ -1,0 +1,74 @@
+"""Opt-in Linux test: deliver an actual inotify move to PreviewInbox."""
+
+lazy import asyncio
+lazy from collections.abc import AsyncGenerator
+lazy from os import fsdecode
+lazy from pathlib import Path
+lazy from typing import override
+
+lazy from snektest import fixture, temporary_directory, test
+lazy from watchdog.events import DirMovedEvent, FileMovedEvent, FileSystemEventHandler
+lazy from watchdog.observers.inotify import InotifyObserver
+
+lazy from .preview_inbox import PreviewInbox, deliver
+
+
+class MoveToInbox(FileSystemEventHandler):
+    def __init__(self, inbox: PreviewInbox) -> None:
+        super().__init__()
+        self._inbox = inbox
+        self._loop = asyncio.get_running_loop()
+        self._moves: asyncio.Queue[Path] = asyncio.Queue()
+
+    @override
+    def on_moved(self, event: DirMovedEvent | FileMovedEvent) -> None:
+        if isinstance(event, FileMovedEvent):
+            destination = Path(fsdecode(event.dest_path))
+            # The observer thread never touches the asyncio queue or the inbox.
+            _ = self._loop.call_soon_threadsafe(self._moves.put_nowait, destination)
+
+    async def submit_next(self) -> tuple[Path, bool]:
+        path = await self._moves.get()
+        return path, self._inbox.file_arrived(path)
+
+
+@fixture
+async def watch_inbox(inbox: PreviewInbox) -> AsyncGenerator[MoveToInbox]:
+    bridge = MoveToInbox(inbox)
+    observer = InotifyObserver()
+    try:
+        _ = observer.schedule(bridge, str(inbox.incoming), recursive=False)
+        observer.start()  # InotifyObserver installs the watch before start returns.
+        yield bridge
+    finally:
+        observer.stop()
+        if observer.ident is not None:  # start() may have failed before launching.
+            observer.join(timeout=5)
+            if observer.is_alive():
+                raise RuntimeError("inotify observer did not stop")
+
+
+@test(mark="medium")
+async def test_os_move_publishes_preview() -> None:
+    inbox = PreviewInbox(temporary_directory())
+    bridge = await watch_inbox(inbox)
+    destination = inbox.incoming / "memo.txt"
+    _ = deliver(destination, "Travel plan\nDetails below\n")
+
+    # Wait for the next file move, not for a notification with the expected name.
+    delivered, accepted = await asyncio.wait_for(bridge.submit_next(), timeout=5)
+    assert delivered == destination, (
+        f"move destination: got {delivered}, expected {destination}"
+    )
+    assert accepted is True  # A bad submission should fail before waiting for a job.
+
+    output = inbox.published / "memo.txt"
+    async with asyncio.timeout(5), asyncio.TaskGroup() as workers:
+        job = workers.create_task(inbox.work_once())
+        review = await inbox.reviews.get()
+        assert (review.name, review.preview) == ("memo.txt", "Travel plan")
+        assert not output.exists()
+        review.approval.set()
+        published = await job
+        assert published == "memo.txt"
+    assert output.read_text(encoding="utf-8") == "Travel plan\n"

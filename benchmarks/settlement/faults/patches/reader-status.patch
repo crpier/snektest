@@ -1,0 +1,11 @@
+--- a/settlement/http.py
++++ b/settlement/http.py
+@@ -99,6 +99,8 @@
+ 
+ @app.get("/v1/batches/<batch_id>")
+ def batch_status(batch_id: str) -> Response:
++    if not g.writable:
++        abort(403, "This token cannot read batch status")
+     row = find_batch(batch_id)
+     amounts = json.loads(row["amounts"])
+     return jsonify(

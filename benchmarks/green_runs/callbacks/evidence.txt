@@ -1,0 +1,45 @@
+Python 3.15.0 (main, Oct  9 2026, 15:24:40) [Clang 22.1.3 ]
+snektest 0.17.0
+test_callback_probe.py::test_live_owners
+test_callback_probe.py::test_later_body
+test_callback_probe.py::test_replaced_handler
+3 tests collected
+All checks passed!
+
+asyncio debug=False
+callback | owner | live | sys.exception() is reported | traceback local
+fixture-setup | fixture | True | True | fixture-setup
+unrelated-host | - | False | True | unrelated-host
+owned | body | True | True | owned
+owned | body | True | False | owned
+manual-caught | body | True | True | None
+explicit-empty-context | - | False | True | explicit-empty-context
+host-with-copied-owner | body | True | True | host-with-copied-owner
+fixture-teardown | fixture | True | True | fixture-teardown
+stale-body | body | False | True | stale-body
+stale-fixture | fixture | False | True | stale-fixture
+later-body | later | True | True | later-body
+native and replay identities match; original handler sees unchanged reports
+embedded run: 2 passed, no background or fixture teardown failures
+original restored; replacement bypasses observer and survives scope exit
+clear_frames control: callback local gone, traceback identity unchanged
+no custom handler restored as None after exceptional scope exit
+
+asyncio debug=True
+callback | owner | live | sys.exception() is reported | traceback local
+fixture-setup | fixture | True | True | fixture-setup
+unrelated-host | - | False | True | unrelated-host
+owned | body | True | True | owned
+owned | body | True | False | owned
+manual-caught | body | True | True | None
+explicit-empty-context | - | False | True | explicit-empty-context
+host-with-copied-owner | body | True | True | host-with-copied-owner
+fixture-teardown | fixture | True | True | fixture-teardown
+stale-body | body | False | True | stale-body
+stale-fixture | fixture | False | True | stale-fixture
+later-body | later | True | True | later-body
+native and replay identities match; original handler sees unchanged reports
+embedded run: 2 passed, no background or fixture teardown failures
+original restored; replacement bypasses observer and survives scope exit
+clear_frames control: callback local gone, traceback identity unchanged
+no custom handler restored as None after exceptional scope exit

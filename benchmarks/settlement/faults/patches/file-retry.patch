@@ -1,0 +1,10 @@
+--- a/settlement/jobs.py
++++ b/settlement/jobs.py
+@@ -44,7 +44,6 @@
+     autoretry_for=(
+         *BROKER_ERRORS,
+         sqlite3.OperationalError,
+-        OSError,
+         subprocess.SubprocessError,
+     ),
+     retry_backoff=True,

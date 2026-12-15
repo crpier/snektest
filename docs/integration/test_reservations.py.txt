@@ -1,0 +1,184 @@
+"""A reservation endpoint backed by a disposable SQLite database."""
+
+lazy import logging
+lazy import socket
+lazy import sqlite3
+lazy from collections.abc import Generator
+lazy from contextlib import closing
+lazy from http.client import HTTPConnection
+lazy from http.server import BaseHTTPRequestHandler, HTTPServer
+lazy from pathlib import Path
+lazy from shutil import copyfile
+lazy from threading import Thread
+lazy from typing import cast, override
+
+lazy from snektest import (
+    assert_raises,
+    capture_logs,
+    fixture,
+    temporary_directory,
+    test,
+)
+
+
+# Application: reserve stock in the caller's transaction.
+class InsufficientStock(Exception):
+    pass
+
+
+def stock(db: sqlite3.Connection) -> int:
+    row = db.execute("SELECT units FROM stock").fetchone()
+    if row is None:
+        raise RuntimeError("stock not initialized")
+    return int(row[0])
+
+
+def reserve(db: sqlite3.Connection, quantity: int) -> int:
+    _ = db.execute("UPDATE stock SET units = units - ?", (quantity,))
+    remaining = stock(db)
+    if remaining < 0:
+        raise InsufficientStock
+    return remaining
+
+
+LOG = logging.getLogger("reservations")
+
+
+class ReservationHandler(BaseHTTPRequestHandler):
+    @override
+    def setup(self) -> None:
+        self.request.settimeout(5)
+        super().setup()
+
+    @override
+    def log_message(self, format: str, *args: object) -> None:
+        LOG.info(format, *args)
+
+    def reply(self, status: int, body: bytes) -> None:
+        self.send_response(status)
+        self.send_header("Content-Type", "text/plain")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        _ = self.wfile.write(body)
+
+    def do_GET(self) -> None:
+        if self.path != "/stock":
+            return self.reply(404, b"not-found")
+        path = cast(ReservationServer, self.server).db_path
+        with closing(sqlite3.connect(path, timeout=5, autocommit=False)) as db:
+            self.reply(200, str(stock(db)).encode("ascii"))
+
+    def do_POST(self) -> None:
+        if self.path != "/reserve":
+            return self.reply(404, b"not-found")
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if not 1 <= length <= 8:
+                return self.reply(400, b"invalid-length")
+            body = self.rfile.read(length)
+            if len(body) != length:
+                return self.reply(400, b"incomplete-request")
+            quantity = int(body)
+            if quantity <= 0:
+                return self.reply(400, b"invalid-quantity")
+        except ValueError:
+            return self.reply(400, b"invalid-number")
+
+        path = cast(ReservationServer, self.server).db_path
+        try:
+            with closing(sqlite3.connect(path, timeout=5, autocommit=False)) as db, db:
+                remaining = reserve(db, quantity)
+        except InsufficientStock:
+            self.reply(409, b"insufficient-stock")
+        except Exception:
+            LOG.exception("reservation crashed")
+            self.reply(500, b"internal-error")
+        else:
+            self.reply(201, str(remaining).encode("ascii"))
+
+
+class ReservationServer(HTTPServer):
+    def __init__(self, path: Path) -> None:
+        self.db_path = path
+        super().__init__(("127.0.0.1", 0), ReservationHandler)
+
+
+# Tests: share a closed template, never a live database or a fixed port.
+@fixture(scope="session")
+def stock_template() -> Generator[Path]:
+    path = temporary_directory() / "template.sqlite"
+    with closing(sqlite3.connect(path, autocommit=False)) as db, db:
+        _ = db.execute("CREATE TABLE stock (units INTEGER NOT NULL)")
+        _ = db.execute("INSERT INTO stock VALUES (3)")
+    yield path
+
+
+@fixture
+def stock_database() -> Generator[Path]:
+    path = temporary_directory() / "stock.sqlite"
+    yield copyfile(stock_template(), path)
+
+
+@fixture
+def server_port() -> Generator[int]:
+    with ReservationServer(stock_database()) as server:
+        thread = Thread(target=server.serve_forever, kwargs={"poll_interval": 0.05})
+        thread.start()
+        try:
+            yield server.server_port
+        finally:
+            server.shutdown()  # Call from outside the serving thread.
+            thread.join(timeout=5)
+            if thread.is_alive():
+                raise RuntimeError("reservation server did not stop")
+
+
+def request(
+    port: int, method: str, path: str, body: bytes | None = None
+) -> tuple[int, bytes]:
+    with closing(HTTPConnection("127.0.0.1", port, timeout=5)) as client:
+        client.request(method, path, body=body)
+        with client.getresponse() as response:
+            return response.status, response.read()
+
+
+@test(mark="medium")
+def test_rejected_transaction_rolls_back_before_close() -> None:
+    with closing(sqlite3.connect(stock_database(), autocommit=False)) as db:
+        # The transaction must see the exception before the assertion catches it.
+        with assert_raises(InsufficientStock), db:
+            _ = reserve(db, 4)
+        assert stock(db) == 3
+
+
+@test(mark="slow")
+def test_rejection_preserves_stock_for_retry() -> None:
+    port = server_port()
+    assert request(port, "GET", "/stock") == (200, b"3")  # Real readiness check.
+    with capture_logs(LOG) as logs:
+        rejection = request(port, "POST", "/reserve", b"4")
+    assert rejection == (409, b"insufficient-stock")
+    assert not any(record.exc_info for record in logs.records)
+    assert request(port, "GET", "/stock") == (200, b"3")
+    retry = request(port, "POST", "/reserve", b"3")
+    assert retry == (201, b"0")
+    assert request(port, "GET", "/stock") == (200, b"0")
+
+
+@test(mark="slow")
+def test_short_upload_can_retry() -> None:
+    port = server_port()
+    assert request(port, "GET", "/stock") == (200, b"3")
+    # Send one of two promised bytes, then close only the sending half of TCP.
+    with closing(HTTPConnection("127.0.0.1", port, timeout=5)) as client:
+        client.request("POST", "/reserve", b"1", headers={"Content-Length": "2"})
+        peer = client.sock
+        assert peer is not None
+        peer.shutdown(socket.SHUT_WR)
+        with client.getresponse() as response:
+            interrupted = response.status, response.read()
+    assert interrupted == (400, b"incomplete-request")
+    assert request(port, "GET", "/stock") == (200, b"3")
+    retry = request(port, "POST", "/reserve", b"1")
+    assert retry == (201, b"2")
+    assert request(port, "GET", "/stock") == (200, b"2")

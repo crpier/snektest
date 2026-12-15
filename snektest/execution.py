@@ -1,5 +1,6 @@
 """Test execution, fixture teardown, debugging, and run orchestration."""
 
+lazy import asyncio
 lazy import pdb  # noqa: T100
 lazy import sys
 lazy import time
@@ -51,7 +52,7 @@ lazy from snektest.reporting import (
     RunReporter,
     result_for_retention,
 )
-lazy from snektest.runtime import cancelled_errors
+lazy from snektest.runtime import cancelled_errors, current_backend
 lazy from snektest.runtime import timeout as runtime_timeout
 lazy from snektest.runtime_tasks import current_task
 lazy from snektest.task_cleanup import (
@@ -70,8 +71,9 @@ async def _await_test_body(
 
     The timeout only fires while the body is suspended on an `await`; a test that
     never yields to the loop (sync work, or a CPU-bound coroutine) cannot be
-    interrupted. A fired timeout raises `TestTimeoutError`; a `TimeoutError` the test
-    raised itself is left to propagate unchanged.
+    interrupted. A fired timeout raises `TestTimeoutError` even if the body
+    swallows cancellation and returns. A `TimeoutError` the test raised itself
+    is left to propagate unchanged.
     """
     if timeout is None:
         return await coro
@@ -99,6 +101,8 @@ async def _await_test_body(
                 cancellation_traceback
             ) from None
         raise
+    if cancel_scope.expired():
+        raise TestTimeoutError(timeout)
     return value
 
 
@@ -240,6 +244,18 @@ async def _execute_observed_test(
         [], tuple[object | None, object | None, TracebackType | None]
     ],
 ) -> TestResult:
+    entry_cancellations = 0
+    if (
+        current_backend() == "asyncio"
+        and (task := asyncio.current_task()) is not None
+        and task.cancelling()
+    ):
+        # A positive count can include both stale and undelivered requests.
+        # Deliver pending cancellation before opening a case's fixture lifetime
+        # or observing its body; only the remaining count is a baseline.
+        await asyncio.sleep(0)
+        entry_cancellations = task.cancelling()
+
     registry = current_registry()
     registry.start_test()
     directories = registry.temporary_directories
@@ -248,6 +264,7 @@ async def _execute_observed_test(
         with observe_background_failures() as background_failures:
             test_result = await _execute_test(
                 test_case,
+                entry_cancellations=entry_cancellations,
                 capture_output=capture_output,
                 timeout=timeout,
                 benchmark_baseline=benchmark_baseline,
@@ -268,9 +285,10 @@ async def _execute_observed_test(
     )
 
 
-async def _execute_test(  # noqa: C901, PLR0912, PLR0915
+async def _execute_test(  # noqa: C901, PLR0912, PLR0913, PLR0915
     test_case: TestCase,
     *,
+    entry_cancellations: int,
     capture_output: bool = True,
     timeout: float | None = None,  # noqa: ASYNC109
     benchmark_baseline: BenchmarkBaseline | None = None,
@@ -348,7 +366,7 @@ async def _execute_test(  # noqa: C901, PLR0912, PLR0915
         except cancelled_errors() as error:
             duration = time.monotonic() - test_start
             task = current_task()
-            if task is not None and task.cancelling():
+            if task is not None and task.cancelling() > entry_cancellations:
                 interruption = error
             else:
                 exc_type, exc_value, traceback = exc_info_provider()
@@ -621,12 +639,16 @@ def _traceback_for_file(
     return _trim_traceback(traceback, stop_at=selected)
 
 
+def _post_mortem(traceback: TracebackType) -> None:
+    pdb.post_mortem(traceback)
+
+
 def _maybe_debug_test_result(
     test_result: TestResult,
     *,
     live_diagnostics: LiveDiagnosticStore,
     pdb_on_failure: bool,
-    post_mortem: Callable[[TracebackType], None] = pdb.post_mortem,
+    post_mortem: Callable[[TracebackType], None] = _post_mortem,
     resolver: Callable[[Path], Path] = Path.resolve,
 ) -> bool:
     if not pdb_on_failure:
@@ -663,7 +685,7 @@ def _maybe_debug_session_teardown(
     *,
     live_diagnostics: LiveDiagnosticStore,
     pdb_on_failure: bool,
-    post_mortem: Callable[[TracebackType], None] = pdb.post_mortem,
+    post_mortem: Callable[[TracebackType], None] = _post_mortem,
 ) -> bool:
     if not pdb_on_failure or not session_teardown_failures:
         return False
@@ -685,7 +707,7 @@ async def run_tests(  # noqa: PLR0913
     fail_fast: bool = False,
     pdb_on_failure: bool = False,
     timeout: float | None = None,  # noqa: ASYNC109
-    post_mortem: Callable[[TracebackType], None] = pdb.post_mortem,
+    post_mortem: Callable[[TracebackType], None] = _post_mortem,
     reporter: RunReporter | None = None,
     resolver: Callable[[Path], Path] = Path.resolve,
     benchmark_baseline: BenchmarkBaseline | None = None,

@@ -1,0 +1,21 @@
+--- a/settlement_suite/support.py
++++ b/settlement_suite/support.py
+@@ -177,14 +177,16 @@
+             *args,
+         )
+ 
+-    def command(self, name: str) -> None:
++    def command(self, name: str) -> str:
+         child = self.start(name)
+         try:
+             code = child.proc.wait(timeout=8)
+         finally:
+             child.stop()
++        output = child.tail()
+         if code:
+-            raise RuntimeError(f"{name} exited {code}; {child.log}:\n{child.tail()}")
++            raise RuntimeError(f"{name} exited {code}; {child.log}:\n{output}")
++        return output
+ 
+     def redis(self) -> Child:
+         child = self._spawn(

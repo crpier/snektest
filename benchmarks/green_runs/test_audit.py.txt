@@ -1,0 +1,206 @@
+"""Deliberately weak tests and their controls; materialize only for replay."""
+
+lazy import asyncio
+lazy from collections.abc import AsyncGenerator, Generator
+lazy from pathlib import Path
+lazy from typing import Literal
+
+lazy from snektest import assert_eq, assert_raises, cases, fixture, skip, test
+
+
+class DeliveryError(Exception):
+    pass
+
+
+def deliver(delivered: list[str], *, broken: bool) -> str:
+    print("delivery entered")
+    if broken:
+        print("delivery raising")
+        msg = "index failed"
+        raise DeliveryError(msg)
+    delivered.append("indexed")
+    return "indexed"
+
+
+async def deliver_async(delivered: list[str], *, broken: bool) -> str:
+    return deliver(delivered, broken=broken)
+
+
+type TaskMode = Literal[
+    "raw",
+    "cancel-after-failure",
+    "drop-shield",
+    "await-shield",
+    "drop-gather",
+    "await-gather",
+    "ignore-gather-result",
+    "retrieve",
+    "healthy",
+]
+
+
+@cases
+async def test_task(mode: TaskMode) -> None:
+    delivered: list[str] = []
+    job = asyncio.create_task(
+        deliver_async(delivered, broken=mode != "healthy"), name="delivery"
+    )
+    completion: asyncio.Future[str] | asyncio.Future[tuple[str]] = job
+    if mode in ("drop-shield", "await-shield"):
+        completion = asyncio.shield(job)
+    elif mode in ("drop-gather", "await-gather"):
+        completion = asyncio.gather(job)
+    elif mode == "ignore-gather-result":
+        # Awaiting is not sufficient when the API returns exceptions as data.
+        (outcome,) = await asyncio.gather(job, return_exceptions=True)
+        print(f"ignored result: {type(outcome).__name__}: {outcome}")
+        return
+
+    # asyncio.wait observes completion without fetching the outcome.
+    done, _ = await asyncio.wait((completion,), timeout=1)
+    assert_eq(done, {completion})
+    if mode == "cancel-after-failure":
+        assert_eq(job.cancel(), expected=False)
+    elif mode == "retrieve":
+        with assert_raises(DeliveryError, match="^index failed$"):
+            _ = await job
+    elif mode == "healthy":
+        assert_eq(await job, "indexed")
+        assert_eq(delivered, ["indexed"])
+    elif mode in ("await-shield", "await-gather"):
+        _ = await completion
+
+
+test_task.case("raw", "raw")
+test_task.case("cancel-after-failure", "cancel-after-failure")
+test_task.case("drop-shield", "drop-shield")
+test_task.case("await-shield", "await-shield")
+test_task.case("drop-gather", "drop-gather")
+test_task.case("await-gather", "await-gather")
+test_task.case("ignore-gather-result", "ignore-gather-result")
+test_task.case("retrieve", "retrieve")
+test_task.case("healthy", "healthy")
+
+
+@cases
+async def test_callback(*, broken: bool, check_delivery: bool) -> None:
+    delivered: list[str] = []
+    ran = asyncio.Event()
+
+    def on_ready() -> None:
+        try:
+            _ = deliver(delivered, broken=broken)
+        finally:
+            ran.set()
+
+    _ = asyncio.get_running_loop().call_soon(on_ready)
+    await asyncio.wait_for(ran.wait(), timeout=1)
+    if check_delivery:
+        assert_eq(delivered, ["indexed"], msg="delivery did not commit")
+
+
+test_callback.case("readiness-only", broken=True, check_delivery=False)
+test_callback.case("check-broken-delivery", broken=True, check_delivery=True)
+test_callback.case("check-healthy-delivery", broken=False, check_delivery=True)
+
+
+@cases
+async def test_rejection(*, broken: bool, exact: bool) -> None:
+    async def submit_invalid() -> None:
+        if broken:
+            _ = await deliver_async([], broken=True)
+        msg = "invalid batch"
+        raise ValueError(msg)
+
+    if exact:
+        with assert_raises(ValueError, match="^invalid batch$"):
+            await submit_invalid()
+    else:
+        with assert_raises(Exception) as caught:
+            await submit_invalid()
+        print(f"caught {type(caught.exception).__name__}: {caught.exception}")
+
+
+test_rejection.case("broad-broken", broken=True, exact=False)
+test_rejection.case("exact-broken", broken=True, exact=True)
+test_rejection.case("exact-healthy", broken=False, exact=True)
+
+
+type DrainMode = Literal["healthy", "propagate", "swallow", "verify"]
+
+
+async def drain(mode: DrainMode, completed: list[str]) -> None:
+    acknowledged = asyncio.Event()
+    if mode == "healthy":
+        acknowledged.set()
+    print("drain started")
+    try:
+        await acknowledged.wait()
+        completed.append("drained")
+        print("drain completed")
+    except asyncio.CancelledError:
+        print("drain interrupted")
+        if mode == "propagate":
+            raise
+
+
+@cases
+async def test_body_deadline(mode: DrainMode) -> None:
+    completed: list[str] = []
+    await drain(mode, completed)
+    if mode in ("verify", "healthy"):
+        assert_eq(completed, ["drained"], msg="drain did not complete")
+
+
+test_body_deadline.case("healthy", "healthy")
+test_body_deadline.case("swallow", "swallow")
+test_body_deadline.case("propagate", "propagate")
+test_body_deadline.case("verify", "verify")
+
+
+@fixture
+async def draining(mode: DrainMode) -> AsyncGenerator[None]:
+    yield
+    await drain(mode, [])
+
+
+@cases
+async def test_teardown_deadline(mode: DrainMode) -> None:
+    await draining(mode)
+
+
+test_teardown_deadline.case("healthy", "healthy")
+test_teardown_deadline.case("swallow", "swallow")
+test_teardown_deadline.case("propagate", "propagate")
+
+
+@test(mark="medium")
+def test_skipped() -> None:
+    skip("probe deliberately skipped")
+
+
+@cases(xfail="delivery regression control")
+def test_expected_failure(actual: int) -> None:
+    assert_eq(actual, 2, msg="delivery count mismatch")
+
+
+test_expected_failure.case("known", 1)
+test_expected_failure.case("fixed", 2)
+
+
+@fixture
+def exit_cleanup() -> Generator[None]:
+    yield
+    _ = Path("cleanup-ran").touch()
+
+
+@test(mark="medium")
+def test_zero_exit() -> None:
+    exit_cleanup()
+    _ = Path("exit-ran").touch()
+    raise SystemExit(0)
+
+
+@test(mark="medium")
+def test_later() -> None:
+    _ = Path("later-ran").touch()

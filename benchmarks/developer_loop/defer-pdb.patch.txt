@@ -1,0 +1,80 @@
+--- a/snektest/output.py
++++ b/snektest/output.py
+@@ -216,7 +216,7 @@
+     caller_frame: Any,
+     args: tuple[Any, ...],
+     kwargs: dict[str, Any],
+-    pdb_factory: Callable[..., Any] = pdb.Pdb,
++    pdb_factory: Callable[..., Any] | None = None,
+ ) -> Any:
+     if system_breakpointhook is not sys.__breakpointhook__:
+         return system_breakpointhook(*args, **kwargs)
+@@ -231,9 +231,11 @@
+     if set(kwargs) - {"header", "commands"}:
+         return system_breakpointhook(*args, **kwargs)
+
++    # Keep the optional debugger off the ordinary output-capture path.
++    factory = pdb.Pdb if pdb_factory is None else pdb_factory
+     debugger = cast(
+         "pdb.Pdb",
+-        pdb_factory(
++        factory(
+             mode="inline",
+             backend="monitoring",
+             colorize=True,
+@@ -249,7 +251,7 @@
+     system_breakpointhook: Any,
+     disable_capture: Callable[[], None],
+     frame_provider: Callable[[], Any] = inspect.currentframe,
+-    pdb_factory: Callable[..., Any] = pdb.Pdb,
++    pdb_factory: Callable[..., Any] | None = None,
+ ) -> Callable[..., Any]:
+     def breakpointhook_wrapper(*args: Any, **kwargs: Any) -> Any:
+         disable_capture()
+@@ -309,7 +311,7 @@
+ def capture_output(
+     *,
+     frame_provider: Callable[[], Any] = inspect.currentframe,
+-    pdb_factory: Callable[..., Any] = pdb.Pdb,
++    pdb_factory: Callable[..., Any] | None = None,
+ ) -> Generator[tuple[StringIO, list[str]]]:
+     """Context manager to capture stdout, stderr, and warnings.
+
+--- a/snektest/execution.py
++++ b/snektest/execution.py
+@@ -621,12 +621,16 @@
+     return _trim_traceback(traceback, stop_at=selected)
+
+
++def _post_mortem(traceback: TracebackType) -> None:
++    pdb.post_mortem(traceback)
++
++
+ def _maybe_debug_test_result(
+     test_result: TestResult,
+     *,
+     live_diagnostics: LiveDiagnosticStore,
+     pdb_on_failure: bool,
+-    post_mortem: Callable[[TracebackType], None] = pdb.post_mortem,
++    post_mortem: Callable[[TracebackType], None] = _post_mortem,
+     resolver: Callable[[Path], Path] = Path.resolve,
+ ) -> bool:
+     if not pdb_on_failure:
+@@ -663,7 +667,7 @@
+     *,
+     live_diagnostics: LiveDiagnosticStore,
+     pdb_on_failure: bool,
+-    post_mortem: Callable[[TracebackType], None] = pdb.post_mortem,
++    post_mortem: Callable[[TracebackType], None] = _post_mortem,
+ ) -> bool:
+     if not pdb_on_failure or not session_teardown_failures:
+         return False
+@@ -685,7 +689,7 @@
+     fail_fast: bool = False,
+     pdb_on_failure: bool = False,
+     timeout: float | None = None,  # noqa: ASYNC109
+-    post_mortem: Callable[[TracebackType], None] = pdb.post_mortem,
++    post_mortem: Callable[[TracebackType], None] = _post_mortem,
+     reporter: RunReporter | None = None,
+     resolver: Callable[[Path], Path] = Path.resolve,
+     benchmark_baseline: BenchmarkBaseline | None = None,

@@ -17,6 +17,12 @@ The public facade defers execution modules and engines. Ordinary `@test`
 decorators do not resolve `hypothesis.given`; that happens when a property run
 actually needs it. CLI help/version likewise avoid the property/schema engines.
 
+Ordinary collection and execution don't need the debugger. Resolve `pdb.Pdb`
+only for an inline breakpoint and `pdb.post_mortem` when debugging a failure.
+Putting either in a default argument defeats lazy loading even for a passing
+selector. See the [developer-loop measurements](../benchmarks/developer_loop/README.md).
+Test code and third-party libraries can still import the debugger themselves.
+
 ## Initialization ownership
 
 `import_policy.py` owns one synchronous, reentrant, serialized initialization

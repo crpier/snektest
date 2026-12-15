@@ -4,6 +4,20 @@ Notable user-facing changes are recorded here.
 
 ## Unreleased
 
+- Fix an asyncio cancellation left over from an earlier case turning a later
+  test's explicit `CancelledError` into a run interruption or worker exit.
+  The later case now fails normally; new caller cancellation still propagates.
+- Report an expired async body or fixture teardown deadline even if the
+  coroutine catches cancellation and returns normally.
+- Add a runnable integration cookbook with failure drills for loopback HTTP,
+  SQLite transactions, file arrivals and overlapping background jobs.
+- Defer loading Python's debugger until needed by a breakpoint or post-mortem
+  session, reducing startup work during ordinary collection and execution.
+- Start the README with one test and two commands that select it. Group
+  `--help` by task, with common run and selection commands first.
+- Show guidance instead of a copyable `Rerun:` command if nonprintable
+  arguments could break the line or change the selected test on paste.
+
 ## 0.17.0
 
 - Preserve the original test or import error when exception notes are malformed.

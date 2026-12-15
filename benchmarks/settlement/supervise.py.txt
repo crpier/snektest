@@ -1,0 +1,421 @@
+#!/usr/bin/env python3
+"""Run one disposable Snektest consumer command and record independent evidence."""
+
+import argparse
+import ctypes
+import hashlib
+import json
+import math
+import os
+import shutil
+import signal
+import stat
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+
+TICK = 0.02
+TRACKER_GRACE = 0.4
+TERM_GRACE = 0.3
+CLEANUP_BUDGET = 2.0
+STATUSES = {
+    "passed": "passed", "failed": "failed", "error": "errors", "skipped": "skipped",
+    "expected_failure": "expected_failures", "unexpected_pass": "unexpected_passes",
+}
+
+
+def digest(root):
+    """Hash framed names, modes, link text and regular-file contents, not times."""
+    tree = hashlib.sha256()
+
+    def visit(path, name):
+        mode = path.lstat().st_mode
+        tree.update(os.fsencode(name) + b"\0" + str(mode).encode() + b"\0")
+        if stat.S_ISDIR(mode):
+            for entry in sorted(path.iterdir(), key=lambda p: os.fsencode(p.name)):
+                visit(entry, name + "/" + entry.name)
+        elif stat.S_ISLNK(mode):
+            tree.update(os.fsencode(os.readlink(path)) + b"\0")
+        elif stat.S_ISREG(mode):
+            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+            with os.fdopen(fd, "rb") as source:
+                if not stat.S_ISREG(os.fstat(source.fileno()).st_mode):
+                    raise ValueError(f"not a regular input file: {path}")
+                tree.update(hashlib.file_digest(source, "sha256").digest())
+        else:
+            raise ValueError(f"unsupported input node: {path}")
+
+    visit(root, ".")
+    return tree.hexdigest()
+
+
+def subreaper():
+    # Default SIGCHLD disposition retains waitable children, unlike explicit SIG_IGN.
+    signal.signal(signal.SIGCHLD, signal.SIG_DFL)
+    libc = ctypes.CDLL(None, use_errno=True)
+    if libc.prctl(36, 1, 0, 0, 0) != 0:  # Linux PR_SET_CHILD_SUBREAPER
+        errno = ctypes.get_errno()
+        raise OSError(errno, os.strerror(errno))
+    # Fail before launch if the kernel lacks the pidfd ownership check.
+    fd = os.pidfd_open(os.getpid())
+    try:
+        os.waitid(os.P_PIDFD, fd, os.WEXITED | os.WNOHANG | os.WNOWAIT)
+    except ChildProcessError:
+        pass  # The supervisor is not its own child.
+    finally:
+        os.close(fd)
+
+
+def children():
+    pid = os.getpid()
+    return [int(pid) for pid in Path(f"/proc/self/task/{pid}/children").read_text().split()]
+
+
+def signal_child(pid, sig):
+    """Check direct-child ownership on the pidfd, then signal that same identity."""
+    try:
+        fd = os.pidfd_open(pid)
+    except ProcessLookupError:
+        return
+    try:
+        if os.waitid(os.P_PIDFD, fd, os.WEXITED | os.WNOHANG | os.WNOWAIT) is None:
+            signal.pidfd_send_signal(fd, sig)
+    except (ChildProcessError, ProcessLookupError):
+        pass
+    finally:
+        os.close(fd)
+
+
+def reap(proc):
+    """Reap one batch and return False only when there are no children left."""
+    for _ in range(256):
+        try:
+            event = os.waitid(os.P_ALL, 0, os.WEXITED | os.WNOHANG | os.WNOWAIT)
+        except ChildProcessError:
+            return False
+        if event is None:
+            return True
+        if event.si_pid == proc.pid:
+            proc.poll()
+        else:
+            os.waitpid(event.si_pid, 0)
+    return True  # Let the caller recheck its deadline between batches.
+
+
+def clean_tree(proc, record):
+    record["initial_child_pids"] = sorted(children())
+    normal_exit = proc.returncode is not None and not record["timed_out"] and not record["signal"]
+    deadline = time.monotonic() + (TRACKER_GRACE if normal_exit else 0)
+    while reap(proc):
+        if time.monotonic() >= deadline:
+            break
+        time.sleep(TICK)
+    else:
+        record["tree_drained"] = True
+        return
+
+    record["leak_after_exit"] = normal_exit
+    start = time.monotonic()
+    seen = set(children())
+    record["cleanup_pids"] = sorted(seen)
+    sent_term = set()
+    while reap(proc) and time.monotonic() - start < CLEANUP_BUDGET:
+        live = set(children())
+        seen.update(live)
+        record["cleanup_pids"] = sorted(seen)
+        kill = time.monotonic() - start >= TERM_GRACE
+        for pid in live if kill else live - sent_term:
+            try:
+                signal_child(pid, signal.SIGKILL if kill else signal.SIGTERM)
+            except OSError as exc:
+                record["issues"][f"signal_pid_{pid}"] = str(exc)
+        sent_term.update(live)
+        time.sleep(TICK)
+    record["tree_drained"] = not reap(proc)
+    record["remaining_pids"] = [] if record["tree_drained"] else sorted(children())
+
+
+def remove_temp(path, record):
+    """Keep recursive deletion off the supervisor's deadline path."""
+    pid = os.fork()
+    if pid == 0:
+        try:
+            shutil.rmtree(path)
+        except FileNotFoundError:
+            pass  # The scratch root was already removed.
+        except BaseException as exc:
+            print(f"temp removal: {exc}", file=sys.stderr, flush=True)
+            os._exit(1)
+        os._exit(0)
+    deadline = time.monotonic() + CLEANUP_BUDGET
+    while time.monotonic() < deadline:
+        finished, status = os.waitpid(pid, os.WNOHANG)
+        if finished:
+            if status == 0:
+                record["unremoved_temp_paths"] = []
+            else:
+                record["issues"]["temp_cleanup"] = f"removal helper returned {os.waitstatus_to_exitcode(status)}"
+            return
+        time.sleep(TICK)
+    record["issues"]["temp_cleanup"] = "removal helper exceeded its deadline"
+    signal_child(pid, signal.SIGKILL)
+    deadline = time.monotonic() + TERM_GRACE
+    while time.monotonic() < deadline:
+        if os.waitpid(pid, os.WNOHANG)[0]:
+            return
+        time.sleep(TICK)
+    record["remaining_pids"].append(pid)
+
+
+def consumer_env(app, temp, redis):
+    env = {
+        "PATH": f"{Path(sys.executable).parent}:/usr/bin:/bin", "LC_ALL": "C.UTF-8",
+        "TMPDIR": str(temp), "TMP": str(temp), "TEMP": str(temp),
+        "PYTHONDONTWRITEBYTECODE": "1", "PYTHONNOUSERSITE": "1",
+        "SETTLEMENT_APP_DIR": str(app), "SETTLEMENT_REDIS_BIN": str(redis),
+    }
+    for key, name in [("HOME", "h"), ("XDG_CACHE_HOME", "c"), ("XDG_CONFIG_HOME", "f"),
+                      ("XDG_DATA_HOME", "d"), ("XDG_STATE_HOME", "s"), ("XDG_RUNTIME_DIR", "r")]:
+        path = temp / name
+        path.mkdir(mode=0o700)
+        env[key] = str(path)
+    env["HYPOTHESIS_STORAGE_DIRECTORY"] = str(temp / "c" / "hypothesis")
+    return env
+
+
+def compact(value):
+    if isinstance(value, dict):
+        return {key: compact(item) for key, item in value.items() if key != "traceback"}
+    if isinstance(value, list):
+        return [compact(item) for item in value]
+    return value
+
+
+def invalid_constant(text):
+    raise ValueError(f"invalid JSON literal: {text}")
+
+
+def diagnostic(value):
+    return (isinstance(value, dict) and isinstance(value.get("type"), str)
+            and isinstance(value.get("message"), str))
+
+
+def failure_list(value, field):
+    if not isinstance(value, list) or any(
+            not isinstance(item, dict) or not diagnostic(item.get("exception")) for item in value):
+        raise ValueError(f"invalid {field}")
+    return len(value)
+
+
+def read_report(path, rc):
+    with path.open("rb") as source:
+        limit = 64 * 1024**2
+        raw = source.read(limit + 1)
+    if len(raw) > limit:
+        raise ValueError("stdout exceeds 64 MiB summary limit")
+    report = json.loads(raw.decode("utf-8"), parse_constant=invalid_constant)
+    if not isinstance(report, dict) or type(report.get("schema_version")) is not int \
+            or report["schema_version"] != 1 or not isinstance(report.get("framework_version"), str):
+        raise ValueError("expected a Snektest version-1 document")
+    code = report.get("exit_code")
+    if type(code) is not int or rc is None or rc < 0 or code % 256 != rc:
+        raise ValueError(f"document exit code {code!r} disagrees with child status {rc!r}")
+    kind = report.get("kind")
+    summary = {key: report[key] for key in ("schema_version", "framework_version", "kind", "exit_code")}
+    if kind == "error":
+        error = report.get("error")
+        if not diagnostic(error) or not isinstance(error.get("category"), str):
+            raise ValueError("missing CLI error diagnostic")
+        summary["error"] = compact(error)
+        return summary
+    if kind not in ("test_run", "collection"):
+        raise ValueError(f"unexpected document kind: {kind!r}")
+    tests = report.get("tests")
+    if not isinstance(tests, list) or type(report.get("total_tests")) is not int \
+            or len(tests) != report["total_tests"]:
+        raise ValueError("invalid test list or total")
+    summary["tests"] = []
+    counts = dict.fromkeys(STATUSES.values(), 0)
+    fixture_failures = 0
+    for entry in tests:
+        if not isinstance(entry, dict) or not isinstance(entry.get("name"), str) or not entry["name"]:
+            raise ValueError("missing selector")
+        row = {"selector": entry["name"]}
+        if kind == "test_run":
+            status = entry.get("status")
+            if not isinstance(status, str) or status not in STATUSES:
+                raise ValueError(f"invalid test status: {status!r}")
+            counts[STATUSES[status]] += 1
+            if status in ("failed", "error") or "exception" in entry:
+                if not diagnostic(entry.get("exception")):
+                    raise ValueError("invalid test exception")
+            fixture_failures += failure_list(entry.get("fixture_teardown_failures", []),
+                                             "fixture_teardown_failures")
+            failure_list(entry.get("background_failures", []), "background_failures")
+            for key in ("status", "reason", "exception", "fixture_teardown_failures",
+                        "background_failures", "retained_directories"):
+                if key in entry:
+                    row[key] = compact(entry[key])
+            if status == "failed":
+                file, _, function = row["selector"].partition("::")
+                for frame in entry["exception"].get("traceback", []):
+                    if frame["file"].endswith(f"/{file}") and frame["function"] == function:
+                        row["assertion_line"] = frame["line"]
+        summary["tests"].append(row)
+    if (kind == "collection" and code != 0) or (kind == "test_run" and code not in (0, 1)):
+        raise ValueError(f"unexpected exit code for {kind}: {code}")
+    if kind == "test_run":
+        counts["fixture_teardown_failed"] = fixture_failures
+        for scope in ("session", "run"):
+            key = f"{scope}_teardown_failures"
+            counts[f"{scope}_teardown_failed"] = failure_list(report.get(key), key)
+        if any(type(report.get(key)) is not int or report[key] != count
+               for key, count in counts.items()):
+            raise ValueError("status counts disagree with test rows or teardown diagnostics")
+        if code != int(any(counts[key] for key in counts
+                          if key not in ("passed", "skipped", "expected_failures"))):
+            raise ValueError("exit code disagrees with reported outcomes")
+        summary["counts"] = counts
+    for key in ("total_tests", "selected_tests", "stopped_early", "fixture_teardown_failed",
+                "session_teardown_failed", "run_teardown_failed", "session_teardown_failures",
+                "run_teardown_failures", "retained_directories"):
+        if key in report:
+            summary[key] = compact(report[key])
+    return summary
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--suite", required=True, type=Path)
+    parser.add_argument("--app", required=True, type=Path)
+    parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--redis", required=True, type=Path)
+    parser.add_argument("--lab", required=True, type=Path)
+    parser.add_argument("--timeout", type=float, default=110.0, help="outer command deadline (seconds)")
+    args = sys.argv[1:]
+    sep = args.index("--") if "--" in args else len(args)
+    opts = parser.parse_args(args[:sep])
+    if not math.isfinite(opts.timeout) or opts.timeout <= 0:
+        parser.error("--timeout must be finite and positive")
+    if not all(p.is_absolute() and p.is_dir() for p in (opts.suite, opts.app)):
+        parser.error("--suite and --app must be absolute directories")
+    suite, app, out, lab, redis = (
+        p.resolve() for p in (opts.suite, opts.app, opts.out, opts.lab, opts.redis)
+    )
+    if not lab.is_dir() or not all(p.is_relative_to(lab) and p != lab for p in (suite, app, out)):
+        parser.error("suite, app and output must be inside the private replay lab")
+    if any(out.is_relative_to(tree) for tree in (suite, app)):
+        parser.error("output directory must be outside the input trees")
+    try:
+        out.mkdir(mode=0o700)
+    except OSError as exc:
+        parser.error(f"cannot create fresh output directory: {exc}")
+
+    command = [sys.executable, "-sB", "-m", "snektest", "--no-cache",
+               "--json-output", *args[sep + 1:]]
+    roots = {"staged_suite": suite, "app": app}
+    record = {
+        "command": command, "timeout_seconds": opts.timeout,
+        "wall_seconds": None, "child_exit_code": None, "timed_out": False, "signal": None,
+        "tree_drained": None, "leak_after_exit": False, "initial_child_pids": [],
+        "cleanup_pids": [], "remaining_pids": [], "unremoved_temp_paths": [], "issues": {},
+    }
+    issues = record["issues"]
+
+    def interrupted(signum, _frame):
+        record["signal"] = record["signal"] or signum
+
+    for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        signal.signal(sig, interrupted)
+
+    def snapshot(when):
+        values = record[f"digests_{when}"] = {}
+        for key, path in roots.items():
+            try:
+                values[key] = digest(path)
+            except (OSError, ValueError, RecursionError) as exc:
+                issues[f"digest_{when}_{key}"] = str(exc)
+
+    proc = temp = None
+    stdout = out / "stdout.json"
+    try:
+        with stdout.open("xb") as raw, (out / "stderr.txt").open("xb") as err:
+            subreaper()
+            temp = Path(tempfile.mkdtemp(prefix="p", dir=lab))
+            record["unremoved_temp_paths"] = [str(temp)]
+            work = temp / "suite"
+            shutil.copytree(suite, work)
+            roots["command_suite"] = work
+            snapshot("before")
+            if record["digests_before"].get("staged_suite") != record["digests_before"].get("command_suite"):
+                issues["copy_mismatch"] = True
+            if not issues and not record["signal"]:
+                env = consumer_env(app, temp, redis)
+                start = time.monotonic()
+                proc = subprocess.Popen(command, cwd=work, env=env, stdin=subprocess.DEVNULL,
+                                        stdout=raw, stderr=err, start_new_session=True)
+                record["leader_pid"] = proc.pid
+                try:
+                    while proc.poll() is None and not record["signal"]:
+                        left = opts.timeout - (time.monotonic() - start)
+                        if left <= 0:
+                            record["timed_out"] = True
+                            break
+                        time.sleep(min(TICK, left))
+                finally:
+                    record["wall_seconds"] = time.monotonic() - start
+                    try:
+                        clean_tree(proc, record)
+                    finally:
+                        record["child_exit_code"] = proc.returncode
+    except (OSError, ValueError, AttributeError) as exc:
+        issues["supervisor"] = str(exc)
+        if proc is not None and not record["tree_drained"]:
+            try:
+                record["remaining_pids"] = sorted(children())
+            except OSError as scan_error:
+                issues["scan_children"] = str(scan_error)
+    finally:
+        snapshot("after")
+        if temp is not None and (proc is None or record["tree_drained"]):
+            try:
+                if not record["signal"] and not record["timed_out"] and any(
+                    (temp / "run" / "suite").glob("s-*")
+                ):
+                    issues["case_state_leak"] = True
+                remove_temp(temp, record)
+            except OSError as exc:
+                issues["temp_cleanup"] = str(exc)
+
+    if record.get("digests_before") != record["digests_after"]:
+        issues["inputs_changed"] = True
+    if record["timed_out"]:
+        issues["timeout"] = opts.timeout
+    if record["leak_after_exit"] or (proc is not None and not record["tree_drained"]):
+        issues["process_leak"] = True
+    if record["unremoved_temp_paths"] or record["remaining_pids"]:
+        issues["incomplete_cleanup"] = True
+    if proc is not None:
+        try:
+            record["report"] = read_report(stdout, record["child_exit_code"])
+            if record["report"]["kind"] == "error":
+                issues["cli_error"] = record["report"]["error"].get("category", "unknown")
+        except (OSError, ValueError, RecursionError) as exc:
+            # A killed command may simply not have reached its reporter.
+            if record["timed_out"] or record["signal"] or (proc.returncode or 0) < 0:
+                record["report_unavailable"] = str(exc)
+                if (proc.returncode or 0) < 0 and not record["timed_out"] and not record["signal"]:
+                    issues["child_signal"] = -proc.returncode
+            else:
+                issues["malformed_report"] = str(exc)
+    if record["signal"]:
+        issues["interrupted"] = record["signal"]
+    (out / "summary.json").write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
+    return int(bool(issues))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

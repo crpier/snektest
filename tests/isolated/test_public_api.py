@@ -21,7 +21,7 @@ from snektest import (
     test,
 )
 
-_VERSION = "0.17.0"
+_VERSION = "0.17.1.dev0"
 
 _PUBLIC_ERRORS = {
     "AssertionFailure",

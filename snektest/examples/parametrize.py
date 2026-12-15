@@ -1,7 +1,8 @@
 """Register one named invocation per .case(...) call with @cases.
 
 Register rows below the declaration. Pass a unique ID, then the test's normal
-arguments. Register data, not fixture calls: arguments are evaluated at import.
+arguments. Prefer printable IDs for copyable Rerun: commands; a displayed tab
+can look like spaces. Register data, not fixture calls: arguments run at import.
 Use explicit loops for Cartesian products.
 
 Save as test_parametrize.py. Find the loop's registration line with verbose

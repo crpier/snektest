@@ -132,32 +132,50 @@ class ParseError:
 HELP_TEXT = """Usage: snektest [OPTIONS] [FILTER ...]
 
 Run snektest tests.
-Standalone startup enables context-aware warnings unless Python startup settings
-explicitly override it. Opt out with PYTHON_CONTEXT_AWARE_WARNINGS=0 or use
-python -X context_aware_warnings=0 -m snektest. Library calls retain host policy.
 
-Filters:
-  .                                      Run tests below current directory
-  tests/test_file.py                     Run one test file
-  tests/test_file.py::test_name          Run one test function
-  tests/test_file.py::test_name[param]   Run one parameterized case
+Common commands:
+  snektest                                      Run all discovered tests
+  snektest --collect-only                       Preview the selection
+  snektest tests/test_file.py                   Run one file
+  snektest tests/test_file.py::test_name         Run one test
+  snektest --failed                             Rerun the last actionable tests
 
-Options:
-  -h, --help        Show this help message
-  --version         Show the installed snektest version
-  --output-schema-versions
-                    Show supported JSON output schema versions
-  -s                Disable stdout/stderr capture
-  --capture-output  Capture stdout/stderr, overriding a project default
-  --agent-docs [TOPIC]
-                    Print the quick start and topic index, one topic, or all topics
-  --llms [TOPIC]    Alias for --agent-docs
-  --examples        List bundled examples
-  --example NAME    Print a bundled example
-  --json-output     Print one versioned JSON document to stdout
-  --no-json-output  Use console output, overriding a project default
+Select tests:
+  Filters: a directory (such as .), a file, file::test_name, or
+           a quoted case selector such as 'tests/test_file.py::test_name[param]'
+  -k, --keyword EXPR
+                    Select names and markers with and/or/not and parentheses
+  --mark MARK       Run tests marked fast, medium, or slow
+  --no-mark         Ignore a configured marker filter
+  --collect-only    List selected test identifiers without running test bodies
+  --allow-empty     Exit successfully when no tests are selected
+  --failed          Run actionable tests from the last completed run in this project
+                    Narrow with -k or --mark instead of positional filters
+  --no-cache        Do not read or update failure history
+
+Run and debug:
+  -x, --fail-fast   Stop after the first actionable failure
+  --pdb             Drop into post-mortem debugger on first failure
+  --reverse         Reverse the selected occurrences after collection and filtering
+  --shuffle SEED    Shuffle the selected occurrences with an ASCII decimal seed (0..4294967295)
+                    Order options are local-only and cannot combine with --failed
+                    or informational commands; also apply to --collect-only
+  -n, --workers N   Run in N worker processes, or use auto
+  --backend NAME    Use asyncio (default) or native Trio for the whole run
+  --timeout SECONDS Set a finite positive async-test timeout (default: 60)
+  --no-timeout      Disable async-test body timeout; cleanup remains bounded
+  --typing-config FILE
+                    Use an explicit native ty configuration for static contracts
+
+Report results and diagnostics:
   -v, --verbose     Show every test result in console progress
                     With --collect-only, show console source and fixture hints
+  -s                Disable stdout/stderr capture
+  --capture-output  Capture stdout/stderr, overriding a project default
+  --full-traceback  Include framework frames in collection error diagnostics
+  --durations N     Show the N slowest completed tests and their selectors
+  --json-output     Print one versioned JSON document to stdout
+  --no-json-output  Use console output, overriding a project default
   --junit-output PATH
                     Write a JUnit XML report
   --no-junit-output Disable a configured JUnit report
@@ -165,35 +183,23 @@ Options:
                     Write lifecycle JSONL to a new sidecar (never stdout)
   --progress-interval SECONDS
                     Still-running interval, at least 0.05 seconds (default: 5)
-  --collect-only    List selected test identifiers without running test bodies
-  --full-traceback  Include framework frames in collection error diagnostics
-  --allow-empty     Exit successfully when no tests are selected
-  --reverse         Reverse the selected occurrences after collection and filtering
-  --shuffle SEED    Shuffle the selected occurrences with an ASCII decimal seed (0..4294967295)
-                    Order options are local-only and cannot combine with --failed
-                    or informational commands; also apply to --collect-only
-  --failed          Run actionable tests from the last completed run in this project
-                    Narrow with -k or --mark instead of positional filters
-  --no-cache        Do not read or update failure history
   --benchmark-baseline PATH
                     Compare opted-in benchmarks with a machine-bound baseline
   --update-benchmark-baseline PATH
                     Atomically update opted-in benchmarks after a passing run
-  -k, --keyword EXPR
-                    Select names and markers with and/or/not and parentheses
-  --mark MARK       Run tests marked fast, medium, or slow; marking tests is recommended
-  --no-mark         Run every marker, overriding a project default
-  --backend NAME   Use asyncio (default) or native Trio for the whole run
-  -n, --workers N   Run in N worker processes, or use auto
-  --typing-config FILE
-                    Use an explicit native ty configuration for static contracts
-  --timeout SECONDS Set a finite positive async-test timeout (default: 60)
-  --no-timeout      Disable async-test body timeout; cleanup remains bounded
-  -x, --fail-fast   Stop after the first actionable failure
-  --durations N     Show the N slowest completed tests and their selectors
-  --pdb             Drop into post-mortem debugger on first failure
 
-Example commands:
+Get help and reference material:
+  -h, --help        Show this help message
+  --version         Show the installed snektest version
+  --output-schema-versions
+                    Show supported JSON output schema versions
+  --agent-docs [TOPIC]
+                    Print the quick start and topic index, one topic, or all topics
+  --llms [TOPIC]    Alias for --agent-docs
+  --examples        List bundled examples
+  --example NAME    Print a bundled example
+
+Guide and example commands:
   snektest --agent-docs
   snektest --agent-docs cases
   snektest --agent-docs all
@@ -202,6 +208,11 @@ Example commands:
   snektest examples
   snektest example async
   python -m snektest --agent-docs
+
+Startup policy:
+  Standalone startup enables context-aware warnings unless Python startup settings
+  explicitly override it. Opt out with PYTHON_CONTEXT_AWARE_WARNINGS=0 or use
+  python -X context_aware_warnings=0 -m snektest. Library calls retain host policy.
 """
 
 

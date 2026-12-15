@@ -216,7 +216,7 @@ def _maybe_run_inline_pdb_breakpoint(
     caller_frame: Any,
     args: tuple[Any, ...],
     kwargs: dict[str, Any],
-    pdb_factory: Callable[..., Any] = pdb.Pdb,
+    pdb_factory: Callable[..., Any] | None = None,
 ) -> Any:
     if system_breakpointhook is not sys.__breakpointhook__:
         return system_breakpointhook(*args, **kwargs)
@@ -231,9 +231,11 @@ def _maybe_run_inline_pdb_breakpoint(
     if set(kwargs) - {"header", "commands"}:
         return system_breakpointhook(*args, **kwargs)
 
+    # Keep the optional debugger off the ordinary output-capture path.
+    factory = pdb.Pdb if pdb_factory is None else pdb_factory
     debugger = cast(
         "pdb.Pdb",
-        pdb_factory(
+        factory(
             mode="inline",
             backend="monitoring",
             colorize=True,
@@ -249,7 +251,7 @@ def _make_breakpointhook_wrapper(
     system_breakpointhook: Any,
     disable_capture: Callable[[], None],
     frame_provider: Callable[[], Any] = inspect.currentframe,
-    pdb_factory: Callable[..., Any] = pdb.Pdb,
+    pdb_factory: Callable[..., Any] | None = None,
 ) -> Callable[..., Any]:
     def breakpointhook_wrapper(*args: Any, **kwargs: Any) -> Any:
         disable_capture()
@@ -309,7 +311,7 @@ def _restore_system_state(system: _OriginalSysState) -> None:
 def capture_output(
     *,
     frame_provider: Callable[[], Any] = inspect.currentframe,
-    pdb_factory: Callable[..., Any] = pdb.Pdb,
+    pdb_factory: Callable[..., Any] | None = None,
 ) -> Generator[tuple[StringIO, list[str]]]:
     """Context manager to capture stdout, stderr, and warnings.
 

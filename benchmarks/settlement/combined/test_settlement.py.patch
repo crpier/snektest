@@ -1,0 +1,293 @@
+--- a/settlement_suite/test_settlement.py
++++ b/settlement_suite/test_settlement.py
+@@ -25,6 +25,14 @@
+     ]
+ 
+ 
++def dispatched_batches(output: str) -> int:
++    count = re.search(
++        r"^Dispatched ([0-9]+) batch\(es\) for reconciliation$", output, re.M
++    )
++    assert count is not None, f"No dispatch summary in reconcile output: {output!r}"
++    return int(count[1])
++
++
+ @test(mark="slow")
+ def test_rest_permissions_and_tenant_isolation() -> None:
+     service = lab("auth")
+@@ -54,7 +62,13 @@
+         (alpha_id, beta_id, "alpha-reader-demo", 2, 680),
+         (beta_id, alpha_id, "beta-reader-demo", 1, -40),
+     ):
+-        status = service.status(own, "exported", reader)
++
++        def read_own_status() -> Json:
++            reply = service.request(f"/v1/batches/{own}", token=reader)
++            assert reply.status == 200, "Reader can GET its own batch"
++            return reply.json()
++
++        status = observe(read_own_status, lambda body: body["status"] == "exported")
+         assert status["status"] == "exported"
+         assert status["net_cents"] == balance
+         own_export = service.request(f"/v1/batches/{own}/export", token=reader)
+@@ -91,7 +105,10 @@
+     with ThreadPoolExecutor(max_workers=4) as threads:
+         requests = [threads.submit(send, order) for order in (0, 1, 0, 1)]
+         replies = [request.result(timeout=5) for request in requests]
+-    assert Counter(reply.status for _, reply in replies) == {202: 1, 200: 1, 409: 2}
++    counts = dict(Counter(reply.status for _, reply in replies))
++    assert counts == {202: 1, 200: 1, 409: 2}, (
++        "Expected one owner, one replay, two conflicts"
++    )
+     ((winner, accepted),) = [
+         (order, reply) for order, reply in replies if reply.status == 202
+     ]
+@@ -138,6 +155,38 @@
+ 
+ 
+ @test(mark="slow")
++def test_ledger_cursor_resumes_at_first_unseen_posting() -> None:
++    service = lab("cursor")
++    too_many = service.submit("full-page", [4] * 101)
++    assert too_many.status == 400
++    assert service.get_json("/v1/ledger")["entries"] == []
++
++    _ = service.workers("book")
++    full = service.submit("full-page", [4] * 100)
++    assert full.status == 202
++    first = full.json()["batch_id"]
++    assert isinstance(first, str)
++    assert service.status(first, "booked")["status"] == "booked"
++    tail = service.submit("beyond-page", [-9, 2])
++    assert tail.status == 202
++    last = tail.json()["batch_id"]
++    assert isinstance(last, str)
++    assert service.status(last, "booked")["status"] == "booked"
++    account = service.get_json("/v1/account")
++    assert (account["last_sequence"], account["balance_cents"]) == (102, 393)
++
++    page = service.get_json("/v1/ledger")
++    assert page["entries"] == rows(first, *((n, n, 4, 4 * n) for n in range(1, 101)))
++    cursor = page["next_after"]
++    assert cursor == 100, "Resume after the last returned posting, not the next one"
++    following = service.get_json(f"/v1/ledger?after={cursor}")
++    assert following == {
++        "entries": rows(last, (1, 101, -9, 391), (2, 102, 2, 393)),
++        "next_after": None,
++    }
++
++
++@test(mark="slow")
+ def test_nested_export_is_historical_and_reconcile_repairs_damage() -> None:
+     service = lab("export")
+     _ = service.workers("book")
+@@ -191,16 +240,21 @@
+         assert service.report("alpha", batch_id).read_bytes() == csv
+ 
+     _ = service.report("alpha", batch).write_bytes(b"corrupt existing report\n")
++    service.report("alpha", later).unlink()
+     corrupt = service.request(endpoint)
++    missing = service.request(f"/v1/batches/{later}/export")
+     assert corrupt.status == 503
+-    service.command("reconcile")
+-    repaired = observe(
+-        lambda: service.request(endpoint), lambda reply: reply.status != 503
+-    )
+-    assert repaired.status == 200
+-    assert repaired.body == first_csv
+-    assert service.report("alpha", batch).read_bytes() == first_csv
+-    assert service.report("alpha", later).read_bytes() == second_csv
++    assert missing.status == 503
++    dispatched = dispatched_batches(service.command("reconcile"))
++    assert dispatched == 2, "Reconcile must dispatch both corrupt and missing exports"
++    for batch_id, csv in ((batch, first_csv), (later, second_csv)):
++        repaired = observe(
++            lambda: service.request(f"/v1/batches/{batch_id}/export"),
++            lambda reply: reply.status != 503,
++        )
++        assert repaired.status == 200
++        assert repaired.body == csv
++        assert service.report("alpha", batch_id).read_bytes() == csv
+     assert service.get_json("/v1/ledger") == {"entries": expected, "next_after": None}
+ 
+ 
+@@ -221,11 +275,18 @@
+     )  # A real directory prevents publication of a regular file.
+     (export,) = service.workers("export")
+ 
+-    retry_pattern = re.compile(r"^.*\bretry: Retry in .*$", re.MULTILINE)
+-    log = observe(export.tail, lambda s: retry_pattern.search(s) is not None)
+-    retry = retry_pattern.search(log)
+-    assert retry is not None, f"No worker retry in {export.log}:\n{log}"
+-    print(retry[0])
++    # This worker has only one export job. Wait for its first outcome, not a retry.
++    outcome_pattern = re.compile(
++        r"\bTask settlement\.export\[[^\]\n]+\] (?P<outcome>retry|raised|succeeded)\b[^\n]*"
++    )
++    log = observe(export.tail, lambda text: outcome_pattern.search(text) is not None)
++    outcome = outcome_pattern.search(log)
++    assert outcome is not None, f"No export task outcome in {export.log}:\n{log}"
++    print(outcome[0])
++    assert outcome["outcome"] == "retry", "Blocked publication must schedule a retry"
++    assert "IsADirectoryError" in outcome[0], (
++        "Retry must be for the real file obstruction"
++    )
+     before = service.get_json(f"/v1/batches/{batch}")
+     assert before["status"] == "booked"
+     endpoint = f"/v1/batches/{batch}/export"
+@@ -253,12 +314,25 @@
+     service = lab("drops")
+     beta = "beta-reader-demo"
+     _ = service.workers("book", "export")
++    # This final file predates the watcher; its receipt proves startup scanning reached beta.
++    seed, seed_file = service.drop_path("beta", "startup")
++    seed_tmp = seed_file.with_name(f".sending-{seed}")
++    _ = seed_tmp.write_bytes(b"amount_cents\nnot-an-integer\n")
++    _ = seed_tmp.rename(seed_file)
+     watcher = service.start("watch")
+     watcher.ready("Watching tenant drop folders")
++    seed_path = f"/v1/drops/{seed}"
++    startup = observe(
++        lambda: service.request(seed_path, token=beta),
++        lambda reply: reply.status != 404,
++    )
++    assert startup.status == 200
++    assert startup.json()["outcome"] == "invalid"
+ 
++    daily_csv = b"amount_cents\n421\n-21\n"
+     delivery, filename = service.drop_path("beta", "daily")
+     temporary = filename.with_name(f".sending-{delivery}")
+-    _ = temporary.write_bytes(b"amount_cents\n421\n-21\n")
++    _ = temporary.write_bytes(daily_csv)
+     path = f"/v1/drops/{delivery}"
+     not_arrived = service.request(path, token=beta)
+     assert not_arrived.status == 404
+@@ -289,12 +363,44 @@
+         (2, 2, -21, 400),
+     )
+ 
++    # Move from outside both watched folders, then send a paired move through the
++    # same watch. Its receipt is evidence of progress past the earlier arrival.
++    moved_in, moved_file = service.drop_path("beta", "daily")
++    outside = service.state / f".sending-{moved_in}"
++    _ = outside.write_bytes(daily_csv)
++    _ = outside.rename(moved_file)
++    sentinel, sentinel_file = service.drop_path("beta", "daily")
++    sentinel_tmp = sentinel_file.with_name(f".sending-{sentinel}")
++    _ = sentinel_tmp.write_bytes(daily_csv)
++    _ = sentinel_tmp.rename(sentinel_file)
++    sentinel_path = f"/v1/drops/{sentinel}"
++    later_receipt = observe(
++        lambda: service.request(sentinel_path, token=beta),
++        lambda reply: reply.status != 404,
++    )
++    assert later_receipt.status == 200
++    assert later_receipt.json() == {
++        **receipt,
++        "delivery_id": sentinel,
++        "outcome": "replay",
++    }
++    moved_path = f"/v1/drops/{moved_in}"
++    moved_reply = service.request(moved_path, token=beta)
++    assert moved_reply.status == 200, (
++        "Move-in must have a receipt by the later paired rename"
++    )
++    assert moved_reply.json() == {
++        **receipt,
++        "delivery_id": moved_in,
++        "outcome": "replay",
++    }
++
+     _ = watcher.stop()
+     cases = (
+-        ("recovered", b"amount_cents\n-130\n", "accepted"),
+-        ("daily", b"amount_cents\n421\n-21\n", "replay"),
++        ("daily", daily_csv, "replay"),
+         ("daily", b"amount_cents\n-21\n421\n", "conflict"),
+         ("bad", b"amount_cents\n1.5\n", "invalid"),
++        ("recovered", b"amount_cents\n -130 \n", "invalid"),
+     )
+     moved: list[tuple[str, str, str]] = []
+     for key, contents, outcome in cases:
+@@ -307,34 +413,50 @@
+         moved.append((item, key, outcome))
+ 
+     service.command("scan")
+-    recovered = None
+-    saved = {path: receipt}
++    saved = {
++        path: receipt,
++        seed_path: startup.json(),
++        sentinel_path: later_receipt.json(),
++        moved_path: moved_reply.json(),
++    }
+     for item, key, outcome in moved:
+         item_path = f"/v1/drops/{item}"
+         scanned = service.request(item_path, token=beta)
+         assert scanned.status == 200
+         observed = scanned.json()
+-        assert (
+-            observed["delivery_id"],
+-            observed["idempotency_key"],
+-            observed["outcome"],
+-        ) == (
+-            item,
+-            key,
+-            outcome,
+-        )
+-        if outcome == "accepted":
+-            recovered = observed["batch_id"]
+-            assert isinstance(recovered, str) and recovered != watched
+-        elif outcome == "invalid":
++        assert (observed["delivery_id"], observed["idempotency_key"]) == (item, key)
++        assert observed["outcome"] == outcome, f"Scan receipt for offline drop {key!r}"
++        if outcome == "invalid":
+             assert observed["batch_id"] is None and observed["error"]
+         else:
+             assert observed["batch_id"] == watched
+         saved[item_path] = observed
++
++    # The invalid padded row must leave its key available to a valid offline drop.
++    item, destination = service.drop_path("beta", "recovered")
++    sending = destination.with_name(f".sending-{item}")
++    _ = sending.write_bytes(b"amount_cents\n-130\n")
++    _ = sending.rename(destination)
++    recovered_path = f"/v1/drops/{item}"
++    missing = service.request(recovered_path, token=beta)
++    assert missing.status == 404
++    service.command("scan")
++    valid = service.request(recovered_path, token=beta)
++    assert valid.status == 200
++    recovery = valid.json()
++    recovered = recovery["batch_id"]
++    assert isinstance(recovered, str) and recovered != watched
++    assert recovery == {
++        "outcome": "accepted",
++        "idempotency_key": "recovered",
++        "delivery_id": item,
++        "batch_id": recovered,
++        "error": None,
++    }
++    saved[recovered_path] = recovery
+     service.command("scan")
+     for item_path, original in saved.items():
+         assert service.get_json(item_path, beta) == original
+-    assert isinstance(recovered, str)
+     assert service.status(recovered, "exported", beta)["status"] == "exported"
+     assert service.get_json("/v1/ledger", beta) == {
+         "entries": [
+@@ -402,8 +524,12 @@
+     _ = service.broker.stop()
+     service.broker = service.redis()  # No persistence; same durable app state.
+     service.command("scan")
+-    service.command("reconcile")
+-    service.command("reconcile")  # Redispatch twice before workers can take either job.
++    # Redispatch twice before replacement workers can take either job.
++    for _ in range(2):
++        dispatched = dispatched_batches(service.command("reconcile"))
++        assert dispatched == 2, (
++            "Cold broker needs both pending booking and booked export"
++        )
+     _ = service.workers("book", "export")
+     for batch_id, csv in (
+         (booked, f"{booked},1,2,440,515\n{booked},2,3,-60,455\n"),

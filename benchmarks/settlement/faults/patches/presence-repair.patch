@@ -1,0 +1,21 @@
+--- a/settlement/jobs.py
++++ b/settlement/jobs.py
+@@ -119,15 +119,12 @@
+                 path.unlink(missing_ok=True)
+     with database() as db:
+         rows = db.execute(
+-            "SELECT id, tenant, status, report_hash FROM batches ORDER BY created_at, id"
++            "SELECT id, tenant, status FROM batches ORDER BY created_at, id"
+         ).fetchall()
+     sent = 0
+     for row in rows:
+-        batch_id, tenant, status, digest = row
+-        if (
+-            status != "exported"
+-            or read_report(report_path(tenant, batch_id), digest) is None
+-        ):
++        batch_id, tenant, status = row
++        if status != "exported" or not report_path(tenant, batch_id).is_file():
+             dispatch(batch_id, status)
+             sent += 1
+     return sent

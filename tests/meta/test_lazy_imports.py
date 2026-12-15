@@ -134,7 +134,7 @@ test_lightweight_entry_points_do_not_load_property_or_schema_engines.case(
 def test_ordinary_cli_defers_optional_validation(
     mode: str, action: str, expected_output: str
 ) -> None:
-    """The real CLI does not load Pydantic or feature modules for ordinary work."""
+    """The real CLI keeps the debugger and optional validators off ordinary paths."""
     with TemporaryDirectory() as temporary:
         root = Path(temporary)
         (root / "pyproject.toml").write_text("", encoding="utf-8")
@@ -187,6 +187,7 @@ def test_ordinary_cli_defers_optional_validation(
     }
     assert_in("snektest.cli", imported)
     forbidden = {
+        "pdb",
         "pydantic",
         "pydantic_core",
         "snektest.benchmark_baseline",

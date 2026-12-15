@@ -1,0 +1,430 @@
+"""Use only documented HTTP, CLI, and filesystem boundaries."""
+
+import os
+import re
+import signal
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+
+from snektest import test
+
+from .support import Json, Reply, lab, observe
+
+
+def rows(batch_id: str, *postings: tuple[int, int, int, int]) -> list[Json]:
+    return [
+        {
+            "batch_id": batch_id,
+            "position": position,
+            "sequence": sequence,
+            "amount_cents": amount,
+            "balance_cents": balance,
+        }
+        for position, sequence, amount, balance in postings
+    ]
+
+
+@test(mark="slow")
+def test_rest_permissions_and_tenant_isolation() -> None:
+    service = lab("auth")
+    empty = {"currency": "USD", "balance_cents": 0, "last_sequence": 0}
+    assert service.get_json("/v1/account") == {"tenant": "alpha", **empty}
+    assert service.get_json("/v1/account", "beta-reader-demo") == {
+        "tenant": "beta",
+        **empty,
+    }
+    for token in (None, "not-a-demo-token"):
+        unauthorized = service.request("/v1/account", token=token)
+        assert unauthorized.status == 401
+    forbidden = service.submit("shared-key", [990], "alpha-reader-demo")
+    assert forbidden.status == 403
+    assert service.get_json("/v1/ledger")["entries"] == []
+
+    _ = service.workers("book", "export")
+    alpha = service.submit("shared-key", [730, -50])
+    beta = service.submit("shared-key", [-40], "beta-writer-demo")
+    assert alpha.status == 202
+    assert beta.status == 202
+    alpha_id, beta_id = alpha.json()["batch_id"], beta.json()["batch_id"]
+    assert isinstance(alpha_id, str) and re.fullmatch(r"[a-f0-9]{32}", alpha_id)
+    assert isinstance(beta_id, str) and re.fullmatch(r"[a-f0-9]{32}", beta_id)
+    assert alpha_id != beta_id
+    for own, other, reader, sequence, balance in (
+        (alpha_id, beta_id, "alpha-reader-demo", 2, 680),
+        (beta_id, alpha_id, "beta-reader-demo", 1, -40),
+    ):
+        status = service.status(own, "exported", reader)
+        assert status["status"] == "exported"
+        assert status["net_cents"] == balance
+        own_export = service.request(f"/v1/batches/{own}/export", token=reader)
+        assert own_export.status == 200
+        for suffix in ("", "/export"):
+            cross = service.request(f"/v1/batches/{other}{suffix}", token=reader)
+            missing = service.request(f"/v1/batches/{'0' * 32}{suffix}", token=reader)
+            assert cross.status == missing.status == 404
+        account = service.get_json("/v1/account", reader)
+        assert account == {
+            "tenant": reader.split("-")[0],
+            "currency": "USD",
+            "balance_cents": balance,
+            "last_sequence": sequence,
+        }
+        ledger = service.get_json("/v1/ledger", reader)
+        entries = ledger["entries"]
+        assert isinstance(entries, list) and len(entries) == sequence
+        assert all(
+            isinstance(row, dict) and row.get("batch_id") == own for row in entries
+        )
+
+
+@test(mark="slow")
+def test_concurrent_replays_and_conflicts_post_one_whole_batch() -> None:
+    service = lab("race")
+    gate = Barrier(4, timeout=3)
+    orders = ([1250, -200, 840], [-200, 1250, 840])
+
+    def send(order: int) -> tuple[int, Reply]:
+        _ = gate.wait()
+        return order, service.submit("race", orders[order])
+
+    with ThreadPoolExecutor(max_workers=4) as threads:
+        requests = [threads.submit(send, order) for order in (0, 1, 0, 1)]
+        replies = [request.result(timeout=5) for request in requests]
+    assert Counter(reply.status for _, reply in replies) == {202: 1, 200: 1, 409: 2}
+    ((winner, accepted),) = [
+        (order, reply) for order, reply in replies if reply.status == 202
+    ]
+    batch = accepted.json()["batch_id"]
+    assert isinstance(batch, str) and re.fullmatch(r"[a-f0-9]{32}", batch)
+    location = f"/v1/batches/{batch}"
+    for order, reply in replies:
+        owner = reply.json()
+        assert owner["batch_id"] == batch
+        assert reply.headers.get("location") == location
+        if reply is accepted:
+            assert owner["outcome"] == "accepted"
+        elif order == winner:
+            assert (reply.status, owner["outcome"]) == (200, "replay")
+        else:
+            assert (reply.status, owner["outcome"]) == (409, "conflict")
+    pending = service.get_json(location)
+    assert pending["status"] == "pending"
+    assert pending["count"] == 3
+    assert pending["net_cents"] == 1890
+    assert service.get_json("/v1/ledger")["entries"] == []
+    expected = (
+        rows(batch, (1, 1, 1250, 1250), (2, 2, -200, 1050), (3, 3, 840, 1890))
+        if winner == 0
+        else rows(batch, (1, 1, -200, -200), (2, 2, 1250, 1050), (3, 3, 840, 1890))
+    )
+
+    def ledger_snapshot() -> object:
+        entries = service.get_json("/v1/ledger")["entries"]
+        assert entries == [] or entries == expected, (
+            "Observed partial, reordered or duplicate postings"
+        )
+        return entries
+
+    book = service.start("worker", "book")
+    posted = observe(ledger_snapshot, lambda entries: entries != [])
+    assert posted == expected
+    book.ready(" ready.")
+    replay = service.submit("race", orders[winner])
+    assert replay.status == 200 and replay.json()["batch_id"] == batch
+    account = service.get_json("/v1/account")
+    assert (account["balance_cents"], account["last_sequence"]) == (1890, 3)
+    assert service.get_json("/v1/ledger") == {"entries": expected, "next_after": None}
+
+
+@test(mark="slow")
+def test_nested_export_is_historical_and_reconcile_repairs_damage() -> None:
+    service = lab("export")
+    _ = service.workers("book")
+    first = service.submit("first", [600, -175, 30])
+    assert first.status == 202
+    batch = first.json()["batch_id"]
+    assert isinstance(batch, str) and re.fullmatch(r"[a-f0-9]{32}", batch)
+    status = service.status(batch, "booked")
+    assert status["status"] == "booked"
+    assert (
+        status["batch_id"],
+        status["idempotency_key"],
+        status["count"],
+        status["net_cents"],
+    ) == (
+        batch,
+        "first",
+        3,
+        455,
+    )
+    endpoint = f"/v1/batches/{batch}/export"
+    not_ready = service.request(endpoint)
+    assert not_ready.status == 409
+    assert not service.report("alpha", batch).exists()
+
+    second = service.submit("second", [-25])
+    assert second.status == 202
+    later = second.json()["batch_id"]
+    assert isinstance(later, str)
+    status = service.status(later, "booked")
+    assert status["status"] == "booked"
+    expected = rows(batch, (1, 1, 600, 600), (2, 2, -175, 425), (3, 3, 30, 455))
+    expected += rows(later, (1, 4, -25, 430))
+    assert service.get_json("/v1/ledger") == {"entries": expected, "next_after": None}
+
+    # No reconcile here: booking must itself have queued the real export jobs.
+    _ = service.workers("export")
+    for batch_id in (batch, later):
+        status = service.status(batch_id, "exported")
+        assert status["status"] == "exported"
+    header = "batch_id,position,sequence,amount_cents,balance_cents\n"
+    first_csv = (
+        header + f"{batch},1,1,600,600\n{batch},2,2,-175,425\n{batch},3,3,30,455\n"
+    ).encode()
+    second_csv = (header + f"{later},1,4,-25,430\n").encode()
+    for batch_id, csv in ((batch, first_csv), (later, second_csv)):
+        report = service.request(f"/v1/batches/{batch_id}/export")
+        assert report.status == 200
+        assert report.headers.get("content-disposition", "").startswith("attachment")
+        assert report.body == csv
+        assert service.report("alpha", batch_id).read_bytes() == csv
+
+    _ = service.report("alpha", batch).write_bytes(b"corrupt existing report\n")
+    corrupt = service.request(endpoint)
+    assert corrupt.status == 503
+    service.command("reconcile")
+    repaired = observe(
+        lambda: service.request(endpoint), lambda reply: reply.status != 503
+    )
+    assert repaired.status == 200
+    assert repaired.body == first_csv
+    assert service.report("alpha", batch).read_bytes() == first_csv
+    assert service.report("alpha", later).read_bytes() == second_csv
+    assert service.get_json("/v1/ledger") == {"entries": expected, "next_after": None}
+
+
+@test(mark="slow")
+def test_export_retries_after_filesystem_obstruction_is_removed() -> None:
+    service = lab("retry")
+    _ = service.workers("book")
+    accepted = service.submit("retry", [410, -10])
+    assert accepted.status == 202
+    batch = accepted.json()["batch_id"]
+    assert isinstance(batch, str) and re.fullmatch(r"[a-f0-9]{32}", batch)
+    status = service.status(batch, "booked")
+    assert status["status"] == "booked"
+    expected = rows(batch, (1, 1, 410, 410), (2, 2, -10, 400))
+    final = service.report("alpha", batch)
+    final.mkdir(
+        parents=True
+    )  # A real directory prevents publication of a regular file.
+    (export,) = service.workers("export")
+
+    retry_pattern = re.compile(r"^.*\bretry: Retry in .*$", re.MULTILINE)
+    log = observe(export.tail, lambda s: retry_pattern.search(s) is not None)
+    retry = retry_pattern.search(log)
+    assert retry is not None, f"No worker retry in {export.log}:\n{log}"
+    print(retry[0])
+    before = service.get_json(f"/v1/batches/{batch}")
+    assert before["status"] == "booked"
+    endpoint = f"/v1/batches/{batch}/export"
+    blocked = service.request(endpoint)
+    assert blocked.status == 409
+    assert service.get_json("/v1/ledger")["entries"] == expected
+
+    final.rmdir()  # No restart, resubmit or reconcile: Celery must retry this job.
+    assert service.status(batch, "exported")["status"] == "exported"
+    published = service.request(endpoint)
+    assert published.status == 200
+    assert (
+        published.body
+        == (
+            "batch_id,position,sequence,amount_cents,balance_cents\n"
+            f"{batch},1,1,410,410\n{batch},2,2,-10,400\n"
+        ).encode()
+    )
+    assert final.read_bytes() == published.body
+    assert service.get_json("/v1/ledger") == {"entries": expected, "next_after": None}
+
+
+@test(mark="slow")
+def test_rename_watcher_and_offline_scan_share_durable_receipts() -> None:
+    service = lab("drops")
+    beta = "beta-reader-demo"
+    _ = service.workers("book", "export")
+    watcher = service.start("watch")
+    watcher.ready("Watching tenant drop folders")
+
+    delivery, filename = service.drop_path("beta", "daily")
+    temporary = filename.with_name(f".sending-{delivery}")
+    _ = temporary.write_bytes(b"amount_cents\n421\n-21\n")
+    path = f"/v1/drops/{delivery}"
+    not_arrived = service.request(path, token=beta)
+    assert not_arrived.status == 404
+    _ = temporary.rename(filename)
+    arrived = observe(
+        lambda: service.request(path, token=beta), lambda reply: reply.status != 404
+    )
+    assert arrived.status == 200
+    receipt = arrived.json()
+    watched = receipt["batch_id"]
+    assert isinstance(watched, str) and re.fullmatch(r"[a-f0-9]{32}", watched)
+    assert receipt == {
+        "outcome": "accepted",
+        "idempotency_key": "daily",
+        "delivery_id": delivery,
+        "batch_id": watched,
+        "error": None,
+    }
+    hidden = service.request(path)
+    assert hidden.status == 404
+    same = service.submit("daily", [421, -21], "beta-writer-demo")
+    assert same.status == 200
+    assert same.json()["batch_id"] == watched and same.json()["outcome"] == "replay"
+    assert service.status(watched, "exported", beta)["status"] == "exported"
+    assert service.get_json("/v1/ledger", beta)["entries"] == rows(
+        watched,
+        (1, 1, 421, 421),
+        (2, 2, -21, 400),
+    )
+
+    _ = watcher.stop()
+    cases = (
+        ("recovered", b"amount_cents\n-130\n", "accepted"),
+        ("daily", b"amount_cents\n421\n-21\n", "replay"),
+        ("daily", b"amount_cents\n-21\n421\n", "conflict"),
+        ("bad", b"amount_cents\n1.5\n", "invalid"),
+    )
+    moved: list[tuple[str, str, str]] = []
+    for key, contents, outcome in cases:
+        item, destination = service.drop_path("beta", key)
+        sending = destination.with_name(f".sending-{item}")
+        _ = sending.write_bytes(contents)
+        _ = sending.rename(destination)
+        missing = service.request(f"/v1/drops/{item}", token=beta)
+        assert missing.status == 404
+        moved.append((item, key, outcome))
+
+    service.command("scan")
+    recovered = None
+    saved = {path: receipt}
+    for item, key, outcome in moved:
+        item_path = f"/v1/drops/{item}"
+        scanned = service.request(item_path, token=beta)
+        assert scanned.status == 200
+        observed = scanned.json()
+        assert (
+            observed["delivery_id"],
+            observed["idempotency_key"],
+            observed["outcome"],
+        ) == (
+            item,
+            key,
+            outcome,
+        )
+        if outcome == "accepted":
+            recovered = observed["batch_id"]
+            assert isinstance(recovered, str) and recovered != watched
+        elif outcome == "invalid":
+            assert observed["batch_id"] is None and observed["error"]
+        else:
+            assert observed["batch_id"] == watched
+        saved[item_path] = observed
+    service.command("scan")
+    for item_path, original in saved.items():
+        assert service.get_json(item_path, beta) == original
+    assert isinstance(recovered, str)
+    assert service.status(recovered, "exported", beta)["status"] == "exported"
+    assert service.get_json("/v1/ledger", beta) == {
+        "entries": [
+            *rows(watched, (1, 1, 421, 421), (2, 2, -21, 400)),
+            *rows(recovered, (1, 3, -130, 270)),
+        ],
+        "next_after": None,
+    }
+    assert service.get_json("/v1/account") == {
+        "tenant": "alpha",
+        "currency": "USD",
+        "balance_cents": 0,
+        "last_sequence": 0,
+    }
+
+
+@test(mark="slow")
+def test_killed_export_worker_and_empty_broker_recover_unfinished_batches() -> None:
+    service = lab("crash")
+    book, export = service.workers("book", "export")
+    prime = service.submit("already-exported", [75])
+    assert prime.status == 202
+    first = prime.json()["batch_id"]
+    assert isinstance(first, str)
+    assert service.status(first, "exported")["status"] == "exported"
+    first_report = service.request(f"/v1/batches/{first}/export")
+    assert first_report.status == 200
+    header = "batch_id,position,sequence,amount_cents,balance_cents\n"
+    assert first_report.body == (header + f"{first},1,1,75,75\n").encode()
+
+    # Stop the proven live exporter before submitting the target: queued, not in-flight.
+    export.proc.send_signal(signal.SIGSTOP)
+    stopped = observe(
+        lambda: os.waitid(os.P_PID, export.proc.pid, os.WSTOPPED | os.WNOHANG),
+        lambda event: event is not None,
+        seconds=2,
+    )
+    assert stopped is not None and stopped.si_code == os.CLD_STOPPED
+    waiting = service.submit("needs-export", [440, -60])
+    assert waiting.status == 202
+    booked = waiting.json()["batch_id"]
+    assert isinstance(booked, str)
+    assert service.status(booked, "booked")["status"] == "booked"
+    no_export = service.request(f"/v1/batches/{booked}/export")
+    assert no_export.status == 409 and not service.report("alpha", booked).exists()
+    _ = book.stop()
+    unbooked = service.submit("needs-booking", [-9])
+    assert unbooked.status == 202
+    pending = unbooked.json()["batch_id"]
+    assert isinstance(pending, str)
+    assert service.get_json(f"/v1/batches/{pending}")["status"] == "pending"
+    prior_rows = rows(first, (1, 1, 75, 75)) + rows(
+        booked, (1, 2, 440, 515), (2, 3, -60, 455)
+    )
+    assert service.get_json("/v1/ledger")["entries"] == prior_rows
+    service.command("reconcile")  # The old broker receives both unfinished jobs.
+    killed = export.stop(crash=True)
+    assert killed == -signal.SIGKILL
+    print(
+        f"Killed stopped export worker {export.proc.pid} while {booked} was booked, unexported"
+    )
+    assert service.get_json(f"/v1/batches/{booked}")["status"] == "booked"
+    assert service.get_json(f"/v1/batches/{pending}")["status"] == "pending"
+
+    _ = service.broker.stop()
+    service.broker = service.redis()  # No persistence; same durable app state.
+    service.command("scan")
+    service.command("reconcile")
+    service.command("reconcile")  # Redispatch twice before workers can take either job.
+    _ = service.workers("book", "export")
+    for batch_id, csv in (
+        (booked, f"{booked},1,2,440,515\n{booked},2,3,-60,455\n"),
+        (pending, f"{pending},1,4,-9,446\n"),
+    ):
+        assert service.status(batch_id, "exported")["status"] == "exported"
+        report = service.request(f"/v1/batches/{batch_id}/export")
+        assert report.status == 200
+        assert report.body == (header + csv).encode()
+        assert service.report("alpha", batch_id).read_bytes() == report.body
+    replay = service.submit("needs-booking", [-9])
+    assert replay.status == 200 and replay.json()["batch_id"] == pending
+    service.command("reconcile")
+    assert service.get_json("/v1/ledger") == {
+        "entries": prior_rows + rows(pending, (1, 4, -9, 446)),
+        "next_after": None,
+    }
+    account = service.get_json("/v1/account")
+    assert (account["balance_cents"], account["last_sequence"]) == (446, 4)
+    directory = service.report("alpha", first).parent
+    assert {file.name for file in directory.glob("*.csv")} == {
+        f"{b}.csv" for b in (first, booked, pending)
+    }
+    assert service.report("alpha", first).read_bytes() == first_report.body

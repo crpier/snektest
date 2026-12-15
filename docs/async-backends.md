@@ -65,9 +65,23 @@ phase-local capture rather than lifetime-spanning global catchers.
 
 Deadlines translate only their own cancellation into stdlib `TimeoutError`;
 application-raised timeouts and parent cancellation retain their identities.
+A fired runner deadline also counts on otherwise normal return, including
+an async generator finishing after it swallowed the cancellation. This is a
+check of the owning deadline, not of wall time or every cancellation request.
+There may be no cancellation traceback left to show in that case.
 Body timeouts are cooperative and async-only. Trio shielding can postpone a
 body timeout; blocking imports, sync/CPU-bound bodies, and sync teardown still
 require an outer process/CI deadline.
+
+Asyncio can execute consecutive bodies on the same task, including the host's
+when embedded. Scope `ContextVar` changes with `with var.set(value):` or reset
+the token in `finally`. A task's `cancelling()` count can include requests
+already delivered and caught. For a nonzero count, Snektest first yields to
+let pending cancellation interrupt before the next body. It treats the count
+left after that checkpoint as a baseline, without clearing it. A later explicit
+`CancelledError` without a new request fails that case. Counts cannot identify
+who requested cancellation or recover a request the body consumed or manually
+balanced. See the [isolation replay](../benchmarks/isolation/README.md).
 
 Asyncio retains its existing budgeted cleanup and resistant-coroutine closure.
 **Trio never force-closes a coroutine from another task or mutates task
@@ -132,6 +146,13 @@ clear it; await the resulting future too. Bare futures and unrelated host tasks 
 `asyncio.Task(...)` construction or replacing the task factory can bypass this
 check. Snektest does not wait for garbage collection or treat all asyncio log
 messages or coroutine warnings as errors.
+
+A callback scheduled with `loop.call_soon` is not a task. If it raises, the
+loop may report the exception while the test passes. Applications can
+also report a caught exception through the same handler with a real callback
+handle. Neither the handle's context nor the traceback proves that the
+callback failed unhandled. See the [embedded loop controls](../benchmarks/green_runs/callbacks/README.md).
+Check the delivered result, not just the callback's readiness signal.
 
 ## Thread observability
 

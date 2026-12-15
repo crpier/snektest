@@ -1,0 +1,109 @@
+"""Foreground operator commands. Run from the application directory."""
+
+import argparse
+import logging
+import os
+import signal
+import sqlite3
+from types import FrameType
+
+from .config import settings
+from .store import database, initialize
+
+
+def interrupt(_signal: int, _frame: FrameType | None) -> None:
+    raise KeyboardInterrupt
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Synthetic batch settlement service")
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("init", help="initialize the private state directory")
+    serve = commands.add_parser("serve", help="serve HTTP on 127.0.0.1")
+    serve.add_argument("--port", type=int, default=8765, metavar="PORT")
+    commands.add_parser("worker", help="consume exactly one queue").add_argument(
+        "queue", choices=("book", "export")
+    )
+    commands.add_parser("watch", help="watch for CSV renames")
+    commands.add_parser("scan", help="record new deliveries from the drop folders")
+    commands.add_parser(
+        "reconcile", help="redispatch unfinished work and repair exports"
+    )
+    args = parser.parse_args()
+    if args.command == "serve" and not 1 <= args.port <= 65535:
+        parser.error("--port must be between 1 and 65535")
+
+    os.umask(0o077)
+    for key in list(os.environ):
+        if key.startswith(("CELERY_", "CELERYD_", "CELERYBEAT_")) or key in {
+            "DJANGO_SETTINGS_MODULE",
+            "REMAP_SIGTERM",
+        }:
+            del os.environ[key]
+    logging.basicConfig(
+        level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s"
+    )
+    try:
+        settings()
+        if args.command == "init":
+            initialize()
+            return 0
+        with database() as db:
+            db.execute("SELECT 1 FROM accounts LIMIT 1").fetchone()
+        if args.command == "worker":
+            from .jobs import celery
+
+            celery.worker_main(
+                [
+                    "worker",
+                    "--pool=solo",
+                    "--concurrency=1",
+                    "-Q",
+                    args.queue,
+                    "--loglevel=INFO",
+                    "--without-gossip",
+                    "--without-mingle",
+                    "--hostname",
+                    f"{args.queue}-{os.getpid()}@%h",
+                ]
+            )
+            return 0
+        signal.signal(signal.SIGTERM, interrupt)
+        if args.command == "serve":
+            from werkzeug.serving import make_server
+
+            from .http import app
+
+            with make_server("127.0.0.1", args.port, app, threaded=True) as server:
+                logging.info("HTTP listening on http://127.0.0.1:%s", args.port)
+                server.serve_forever()
+        elif args.command in ("watch", "scan"):
+            from .drops import scan, watch
+
+            if args.command == "watch":
+                watch()
+            else:
+                added, errors = scan()
+                print(
+                    f"Recorded {added} drop receipt(s); {errors} read/storage error(s)"
+                )
+                return int(errors > 0)
+        elif args.command == "reconcile":
+            from .jobs import BROKER_ERRORS, reconcile
+
+            try:
+                sent = reconcile()
+            except BROKER_ERRORS as exc:
+                logging.error("Could not finish reconciliation: %s", exc)
+                return 1
+            print(f"Dispatched {sent} batch(es) for reconciliation")
+    except (ValueError, OSError, sqlite3.Error) as exc:
+        logging.error("%s", exc)
+        return 1
+    except KeyboardInterrupt:
+        return 130
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

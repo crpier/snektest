@@ -1,0 +1,11 @@
+--- a/settlement/http.py
++++ b/settlement/http.py
+@@ -150,7 +150,7 @@
+         ).fetchall()
+     return jsonify(
+         entries=[dict(row) for row in rows[:100]],
+-        next_after=rows[99]["sequence"] if len(rows) > 100 else None,
++        next_after=rows[100]["sequence"] if len(rows) > 100 else None,
+     )
+ 
+ 

@@ -1,0 +1,26 @@
+"""Bounded reads of private spool and report files, without following symlinks."""
+
+import errno
+import os
+import stat
+from pathlib import Path
+
+
+class NotRegularFile(ValueError):
+    pass
+
+
+def read_regular(path: Path, limit: int) -> bytes:
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+    except OSError as exc:
+        if exc.errno == errno.ELOOP:
+            raise NotRegularFile("Not a regular file") from exc
+        raise
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise NotRegularFile("Not a regular file")
+        with os.fdopen(fd, "rb", closefd=False) as stream:
+            return stream.read(limit)
+    finally:
+        os.close(fd)
