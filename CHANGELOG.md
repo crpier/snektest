@@ -2,7 +2,7 @@
 
 Notable user-facing changes are recorded here.
 
-## Unreleased
+## 0.17.1
 
 - Fix an asyncio cancellation left over from an earlier case turning a later
   test's explicit `CancelledError` into a run interruption or worker exit.

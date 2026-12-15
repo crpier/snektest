@@ -17,7 +17,7 @@ lazy import re
 from snektest import assert_eq, assert_in, assert_ne, assert_true, test
 from testutils.fixtures import tmp_dir_fixture
 
-_VERSION = "0.17.1.dev0"
+_VERSION = "0.17.1"
 _TIMEOUT_SECONDS = 60
 _LIBRARY_SKILL = "snektest/.agents/skills/snektest/SKILL.md"
 _REQUIRED_PROJECT_FILES = {
