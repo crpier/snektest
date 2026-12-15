@@ -1,0 +1,269 @@
+--- a/settlement/http.py
++++ b/settlement/http.py
+@@ -11,7 +11,7 @@
+ from .config import ID, KEY, MAX_INPUT, TENANTS, amounts_valid
+ from .jobs import nudge
+ from .report import POSTINGS, read_report, report_path
+-from .store import database, submit
++from .store import RefundRejected, Submission, database, submit, submit_refund
+ 
+ app = Flask(__name__, static_folder=None)
+ app.config["MAX_CONTENT_LENGTH"] = MAX_INPUT
+@@ -59,13 +59,18 @@
+     return jsonify(error="Storage temporarily unavailable"), 503
+ 
+ 
+-@app.post("/v1/batches")
+-def submit_batch() -> tuple[Response, int]:
++def write_key() -> str:
+     if g.role != "writer":
+         abort(403, "This token cannot submit batches")
+     key = request.headers.get("Idempotency-Key", "")
+     if not KEY.fullmatch(key):
+         abort(400, "Idempotency-Key must match [A-Za-z0-9][A-Za-z0-9_-]{0,63}")
++    return key
++
++
++@app.post("/v1/batches")
++def submit_batch() -> tuple[Response, int]:
++    key = write_key()
+     body = request.get_json()
+     if (
+         not isinstance(body, dict)
+@@ -76,7 +81,37 @@
+             400, 'Expected {"amounts": [1–100 nonzero integers within ±10000000 cents]}'
+         )
+     with database(write=True) as db:
+-        outcome, batch_id, status = submit(db, g.tenant, key, body["amounts"])
++        result = submit(db, g.tenant, key, body["amounts"])
++    return submission_response(result)
++
++
++@app.post("/v1/batches/<source_id>/refunds")
++def refund(source_id: str) -> tuple[Response, int]:
++    key = write_key()
++    if not ID.fullmatch(source_id):
++        abort(404, "Batch not found")
++    body = request.get_json()
++    if (
++        not isinstance(body, dict)
++        or body.keys() != {"position", "amount_cents"}
++        or type(body["position"]) is not int
++        or body["position"] <= 0
++        or type(body["amount_cents"]) is not int
++        or body["amount_cents"] <= 0
++    ):
++        abort(400, "Expected positive integer position and amount_cents")
++    try:
++        with database(write=True) as db:
++            result = submit_refund(
++                db, g.tenant, key, source_id, body["position"], body["amount_cents"]
++            )
++    except RefundRejected as exc:
++        abort(exc.code, str(exc))
++    return submission_response(result)
++
++
++def submission_response(result: Submission) -> tuple[Response, int]:
++    outcome, batch_id, status = result
+     if outcome != "conflict":
+         nudge(batch_id, status)
+     code = {"accepted": 202, "replay": 200, "conflict": 409}[outcome]
+--- a/settlement/store.py
++++ b/settlement/store.py
+@@ -4,17 +4,19 @@
+ import sqlite3
+ from collections.abc import Iterator
+ from contextlib import closing, contextmanager
++from typing import Literal
+ from uuid import uuid4
+ 
+ from .config import TENANTS, settings
+ 
+-SCHEMA = """
+-CREATE TABLE IF NOT EXISTS accounts (
++SCHEMA_VERSION = 3
++SCHEMA = (
++    """CREATE TABLE IF NOT EXISTS accounts (
+     tenant TEXT PRIMARY KEY,
+     balance_cents INTEGER NOT NULL DEFAULT 0,
+     last_sequence INTEGER NOT NULL DEFAULT 0
+-) STRICT;
+-CREATE TABLE IF NOT EXISTS batches (
++) STRICT""",
++    """CREATE TABLE IF NOT EXISTS batches (
+     id TEXT PRIMARY KEY,
+     tenant TEXT NOT NULL REFERENCES accounts(tenant),
+     idem_key TEXT NOT NULL,
+@@ -24,8 +26,8 @@
+     report_hash TEXT,
+     UNIQUE (tenant, idem_key),
+     CHECK ((status = 'exported') = (report_hash IS NOT NULL))
+-) STRICT;
+-CREATE TABLE IF NOT EXISTS ledger (
++) STRICT""",
++    """CREATE TABLE IF NOT EXISTS ledger (
+     tenant TEXT NOT NULL REFERENCES accounts(tenant),
+     sequence INTEGER NOT NULL,
+     batch_id TEXT NOT NULL REFERENCES batches(id),
+@@ -34,8 +36,8 @@
+     balance_cents INTEGER NOT NULL,
+     PRIMARY KEY (tenant, sequence),
+     UNIQUE (batch_id, position)
+-) STRICT;
+-CREATE TABLE IF NOT EXISTS drops (
++) STRICT""",
++    """CREATE TABLE IF NOT EXISTS drops (
+     tenant TEXT NOT NULL REFERENCES accounts(tenant),
+     delivery_id TEXT NOT NULL,
+     idempotency_key TEXT NOT NULL,
+@@ -43,8 +45,26 @@
+     batch_id TEXT REFERENCES batches(id),
+     error TEXT,
+     PRIMARY KEY (tenant, delivery_id)
+-) STRICT;
+-"""
++) STRICT""",
++)
++REFUND_SCHEMA = (
++    """CREATE TABLE refunds (
++    batch_id TEXT PRIMARY KEY REFERENCES batches(id),
++    source_id TEXT NOT NULL,
++    source_position INTEGER NOT NULL CHECK (source_position > 0),
++    amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
++    FOREIGN KEY (source_id, source_position) REFERENCES ledger(batch_id, position)
++) STRICT""",
++    "CREATE INDEX refunds_by_posting ON refunds(source_id, source_position)",
++)
++
++Submission = tuple[str, str, str]
++
++
++class RefundRejected(Exception):
++    def __init__(self, code: Literal[400, 404, 409], message: str) -> None:
++        super().__init__(message)
++        self.code = code
+ 
+ 
+ @contextmanager
+@@ -72,31 +92,106 @@
+             (root / kind / tenant).mkdir(parents=True, exist_ok=True)
+     with database(create=True) as db:
+         db.execute("PRAGMA journal_mode=WAL")
+-        db.executescript(SCHEMA)
++        db.execute("BEGIN IMMEDIATE")
++        version = db.execute("PRAGMA user_version").fetchone()[0]
++        if version not in (0, SCHEMA_VERSION):
++            raise ValueError(f"Unsupported settlement schema version: {version}")
++        if version == 0:
++            for statement in (*SCHEMA, *REFUND_SCHEMA):
++                db.execute(statement)
++            db.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
+         db.executemany(
+             "INSERT OR IGNORE INTO accounts(tenant) VALUES (?)", [(t,) for t in TENANTS]
+         )
+ 
+ 
+-def submit(
+-    db: sqlite3.Connection, tenant: str, key: str, amounts: list[int]
+-) -> tuple[str, str, str]:
+-    """Resolve identity inside the caller's write transaction."""
+-    payload = json.dumps(amounts, separators=(",", ":"))
+-    row = db.execute(
+-        "SELECT id, amounts, status FROM batches WHERE tenant=? AND idem_key=?",
++def _key_owner(db: sqlite3.Connection, tenant: str, key: str) -> sqlite3.Row | None:
++    return db.execute(
++        """SELECT b.id, b.amounts, b.status, r.source_id, r.source_position,
++                  r.amount_cents AS refunded_cents
++           FROM batches AS b LEFT JOIN refunds AS r ON r.batch_id=b.id
++           WHERE b.tenant=? AND b.idem_key=?""",
+         (tenant, key),
+     ).fetchone()
+-    if row is not None:
+-        return (
+-            "replay" if row["amounts"] == payload else "conflict",
+-            row["id"],
+-            row["status"],
+-        )
++
++
++def _repeat(owner: sqlite3.Row, matches: bool) -> Submission:
++    return "replay" if matches else "conflict", owner["id"], owner["status"]
++
++
++def _insert_batch(db: sqlite3.Connection, tenant: str, key: str, payload: str) -> str:
+     batch_id = uuid4().hex
+     db.execute(
+         "INSERT INTO batches(id, tenant, idem_key, amounts) VALUES (?, ?, ?, ?)",
+         (batch_id, tenant, key, payload),
++    )
++    return batch_id
++
++
++def submit(
++    db: sqlite3.Connection, tenant: str, key: str, amounts: list[int]
++) -> Submission:
++    """Resolve identity inside the caller's write transaction."""
++    payload = json.dumps(amounts, separators=(",", ":"))
++    owner = _key_owner(db, tenant, key)
++    if owner is not None:
++        return _repeat(
++            owner, owner["source_id"] is None and owner["amounts"] == payload
++        )
++    return "accepted", _insert_batch(db, tenant, key, payload), "pending"
++
++
++def submit_refund(
++    db: sqlite3.Connection,
++    tenant: str,
++    key: str,
++    source_id: str,
++    position: int,
++    amount: int,
++) -> Submission:
++    """Claim the key and reserve the posting's remaining room in the same write."""
++    source = db.execute(
++        "SELECT amounts, status FROM batches WHERE tenant=? AND id=?",
++        (tenant, source_id),
++    ).fetchone()
++    if source is None:
++        raise RefundRejected(404, "Batch not found")
++    amounts = json.loads(source["amounts"])
++    if not 1 <= position <= len(amounts):
++        raise RefundRejected(400, "Position is not in the source batch")
++    if amount <= 0:
++        raise RefundRejected(400, "Refund amount must be positive")
++    if amounts[position - 1] <= 0:
++        raise RefundRejected(400, "Only positive postings can be refunded")
++    owner = _key_owner(db, tenant, key)
++    if owner is not None:
++        return _repeat(
++            owner,
++            (owner["source_id"], owner["source_position"], owner["refunded_cents"])
++            == (source_id, position, amount),
++        )
++    if source["status"] == "pending":
++        raise RefundRejected(409, "Source batch has not booked yet")
++    posting = db.execute(
++        "SELECT amount_cents FROM ledger WHERE batch_id=? AND position=?",
++        (source_id, position),
++    ).fetchone()
++    if posting is None:
++        raise sqlite3.OperationalError("Missing committed source posting")
++    if posting["amount_cents"] <= 0:
++        raise RefundRejected(400, "Only positive postings can be refunded")
++    reserved = db.execute(
++        "SELECT coalesce(sum(amount_cents), 0) FROM refunds "
++        "WHERE source_id=? AND source_position=?",
++        (source_id, position),
++    ).fetchone()[0]
++    if amount > posting["amount_cents"] - reserved:
++        raise RefundRejected(409, "Refund exceeds the remaining amount")
++    batch_id = _insert_batch(db, tenant, key, json.dumps([-amount]))
++    db.execute(
++        "INSERT INTO refunds(batch_id, source_id, source_position, amount_cents) "
++        "VALUES (?, ?, ?, ?)",
++        (batch_id, source_id, position, amount),
+     )
+     return "accepted", batch_id, "pending"
+ 

@@ -39,6 +39,15 @@ recorded guidance mode and provenance with the run. Frozen submissions and
 historical replays keep their original conditions; don't retrofit the current
 skill or interpret replay as a fresh authoring measurement.
 
+### Rehearsing or cutting a release
+
+For a release request, version bump, dry run, or interrupted upload, follow
+[the release runbook](docs/releasing.md). A rehearsal is local only. Tag and
+publish only on explicit release authorization, from the verified merged tree.
+Keep Actions settings unchanged; never combine manual and workflow publishing.
+Use the project-scoped OS keyring entry only at upload, not a chat prompt,
+repository secret, or remembered token. If unavailable, stop before tagging.
+
 ### Complete release gate
 
 ```bash
@@ -239,9 +248,9 @@ tracebacks in `diagnostics.py`: keep names and scopes only, without mutating
 exceptions or extending attribution to cross-process run setup, cancellation,
 or teardown. Handles, generator factories and
 publication keys are internal. Outside a managed lifetime raise `FixtureError`;
-never silently switch to standalone mode. For standalone setup extract an
-ordinary context manager and enter it inside the fixture. For shared SQLite
-connections, partial setup, or rollback boundaries, print
+never switch to standalone setup; extract a context manager and enter it in the
+fixture. A commit-on-normal-exit context around `yield` can commit despite a
+body error. For shared SQLite, partial setup, or lexical rollback, print
 `uv run --locked snektest --example transactions`.
 
 Managed async generators use `AsyncFixtureDriver` (`async_fixtures.py`): one
@@ -801,8 +810,9 @@ Keep CLI reporter selection and error documents in `_cli_reporting.py`. JUnit
 needs passing captures even when a baseline defers the console summary.
 For `SystemExit` reaching the CLI, preserve integer codes (including 0), map
 other payloads to 2, mark progress interrupted, and leave history untouched.
-Use `_exception_notes.py` for stored notes without invoking user properties;
-apply display limits at the caller.
+For stored notes use `_exception_notes.py` without invoking user properties;
+limit display at the caller. For author guidance on preserving failures and
+adding safe context, see `--agent-docs reports`.
 
 `--json-output` writes one schema-version-1 document to stdout for runs and CLI
 errors. It retains framework version, exit code, every status, output, warnings,
@@ -830,8 +840,9 @@ applying project defaults. Use the final actual output flag even for CLI errors;
 valid configured JSON also applies if progress setup fails before the normal
 config read. Keep informational actions independent of config. Relative paths use the
 project directory. CLI filters and flags, including inverse output and marker
-flags, override configured values. `--output-schema-versions` lists supported
-JSON schema versions.
+flags, override configured values. Open CLI-only progress from parsed arguments,
+then resolve project defaults; opening progress must not depend on defaults.
+`--output-schema-versions` lists supported JSON schema versions.
 
 `collection_errors.py` owns bounded, user-first collection console reports.
 `_selector_hints.py` adds bounded same-file miss notes without changing selection.

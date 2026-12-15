@@ -1,0 +1,106 @@
+"""Check expected evidence and write a compact summary without raw output or identities."""
+
+import argparse
+import json
+from pathlib import Path
+
+
+SITES = {
+    "order-replay": "assert counts == {202: 1, 200: 1, 409: 2}",
+    "file-retry": 'assert outcome["outcome"] == "retry"',
+    "live-balance": "assert report.body == csv",
+}
+CLUES = {
+    "order-replay": ("same order: [", "reversed order: [200,200]"),
+    "file-retry": ("first settlement.export outcome: raised", "terminal exception: IsADirectoryError"),
+    "live-balance": ("downloaded balance_cents: [430, 430, 430]", "expected balance_cents: [600, 425, 455]"),
+}
+
+
+def load(path):
+    return json.loads(path.read_bytes())
+
+
+def diagnostic_text(exception):
+    return "\n".join([exception["message"], *exception["notes"]])
+
+
+def examine(root, editor):
+    for sub in root.iterdir():
+        if sub.is_dir():
+            record = load(sub / "summary.json")
+            assert record["tree_drained"] and record["digests_before"] == record["digests_after"]
+            assert not any(record[key] for key in (
+                "issues", "remaining_pids", "cleanup_pids", "unremoved_temp_paths", "timed_out", "signal",
+            ))
+    arms = [arm for arm in ("baseline", "plain", "scoped") if (root / f"{arm}-healthy-json").exists()]
+    for arm in arms:
+        healthy = load(root / f"{arm}-healthy-json/stdout.json")
+        assert healthy["passed"] == len(SITES) and healthy["exit_code"] == 0
+        assert all(not row["captured_output"] and not row.get("exception") for row in healthy["tests"])
+        for fault, site in SITES.items():
+            key = f"{arm}-{fault}"
+            raw = root / f"{key}-json/stdout.json"
+            console = root / f"{key}-console/stdout.txt"
+            doc = load(raw)
+            row, = doc["tests"]
+            exc = row["exception"]
+            msg = diagnostic_text(exc)
+            frame, = [f for f in exc["traceback"] if f["function"] == row["name"].split("::")[1]]
+            assert doc["schema_version"] == 1 and doc["exit_code"] == 1 and row["status"] == "failed"
+            assert exc["type"] == "AssertionFailure" and site in frame["source"] and not row["captured_output"]
+            assert not row.get("fixture_teardown_failures")
+            shown = console.read_text()
+            assert "... FAIL" in shown and "Rerun:" in shown and site in shown
+            if editor:
+                edit = (editor / f"{key}.txt").read_text()
+                assert f"source: {row['name'].split('::')[0]}:{frame['line']}" in edit and "body / AssertionFailure" in edit
+            if arm == "baseline":
+                assert all(clue not in msg for clue in CLUES[fault])
+            else:
+                assert all(clue in msg and clue in shown for clue in CLUES[fault])
+                if editor:
+                    assert all(clue in edit for clue in CLUES[fault])
+            print(json.dumps({
+                "arm": arm, "mutant": fault, "assertion_line": frame["line"],
+                "message_utf8": len(exc["message"].encode()),
+                "note_utf8": sum(len(note.encode()) for note in exc["notes"]),
+                "console_bytes": console.stat().st_size, "json_bytes": raw.stat().st_size,
+                "editor_bytes": len(edit.encode()) if editor else None,
+                "json_wall_s": round(load(root / f"{key}-json/summary.json")["wall_seconds"], 2),
+                "console_wall_s": round(load(root / f"{key}-console/summary.json")["wall_seconds"], 2),
+            }))
+    edges = load(root / "scoped-edge-json/stdout.json")
+    p1, p2, missing, teardown = edges["tests"]
+    assert all(row["status"] == "passed" and not row.get("exception") and not row["captured_output"] for row in (p1, p2))
+    assert missing["exception"]["type"] == "AssertionFailure" and "(tail unavailable)" in diagnostic_text(missing["exception"])
+    t, = teardown["fixture_teardown_failures"]
+    assert teardown["status"] == "passed" and t["fixture_name"] == "binary_diagnostics" and edges["fixture_teardown_failed"] == 1
+    groups = t["exception"]["exceptions"]
+    assert groups[1]["exceptions"][0]["notes"] == ["leaf note\nsecond line"]
+    shown = (root / "scoped-edge-console/stdout.txt").read_text()
+    tail = t["exception"]["notes"][1]
+    for surface in (tail, shown):
+        assert "DISALLOWED_PREFIX_SENTINEL" not in surface and "\0" not in surface and "\x1b" not in surface
+        assert "[red] approved line" in surface and r"\x1b\x00�" in surface
+    assert len(tail.split(":\n", 1)[1]) == 480 and tail.endswith("...")
+    if editor:
+        shown = (editor / "scoped-teardown.txt").read_text()
+        assert "fixture teardown binary_diagnostics.2.1 / LookupError" in shown and "second line" in shown
+        assert "fixture teardown context" not in shown and r"\x1b\x00�" in shown
+    for arm in ("plain", "scoped"):
+        raw = root / f"{arm}-child-json/stdout.json"
+        if raw.exists():
+            child, = load(raw)["tests"]
+            assert child["status"] == "error" and child["exception"]["type"] == "CalledProcessError"
+            assert not child.get("fixture_teardown_failures")
+            assert "Fixture setup: report_child (function)" in child["exception"]["notes"]
+            assert any(n.startswith("Captured subprocess stderr") and "Invalid batch ID" in n for n in child["exception"]["notes"])
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("root", type=Path)
+    parser.add_argument("--editor", type=Path)
+    args = parser.parse_args()
+    examine(args.root, args.editor)

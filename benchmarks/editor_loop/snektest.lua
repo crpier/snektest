@@ -9,6 +9,17 @@ local function text(value)
   return vim.fn.strtrans(tostring(value))
 end
 
+local function array(value)
+  -- JSON null decodes to the truthy vim.NIL, not a Lua table.
+  return type(value) == 'table' and value or {}
+end
+
+local function diagnostic_text(value)
+  if type(value) ~= 'string' or #value <= 2048 then return value end
+  local prefix = vim.fn.strcharpart(value, 0, 2048)
+  return #prefix < #value and prefix .. ' … [truncated]' or value
+end
+
 local function refuse(message)
   error(message, 0)
 end
@@ -152,18 +163,19 @@ function M.setup(opts)
   end
 
   local function frame(error_doc, path)
-    -- JSON null decodes to the truthy vim.NIL, not a Lua table.
     if type(error_doc) ~= 'table' then return end
-    for _, sub in ipairs(error_doc.exceptions or {}) do
+    for _, sub in ipairs(array(error_doc.exceptions)) do
       local found = frame(sub, path)
       if found then return found end
     end
-    for i = #(error_doc.traceback or {}), 1, -1 do
-      local item = error_doc.traceback[i]
-      if item.file:sub(1, 1) == '/' and uv.fs_realpath(item.file) == path then return item.line end
+    local traceback = array(error_doc.traceback)
+    for i = #traceback, 1, -1 do
+      local item = traceback[i]
+      if type(item.file) == 'string' and item.file:sub(1, 1) == '/' and uv.fs_realpath(item.file) == path then
+        return item.line
+      end
     end
-    local linked = type(error_doc.cause) == 'table' and error_doc.cause or error_doc.context
-    return frame(linked, path)
+    return frame(error_doc.cause, path)
   end
 
   local function show()
@@ -191,7 +203,7 @@ function M.setup(opts)
       saved(path, snapshot)
       if failure then
         local line = frame(entry.exception, real)
-        for _, issues in ipairs({ entry.fixture_teardown_failures or {}, entry.background_failures or {} }) do
+        for _, issues in ipairs({ array(entry.fixture_teardown_failures), array(entry.background_failures) }) do
           for _, issue in ipairs(issues) do line = line or frame(issue.exception, real) end
         end
         if not line then refuse('No traceback location in the selected Python file; use d') end
@@ -210,47 +222,85 @@ function M.setup(opts)
     vim.keymap.set('n', 'q', '<cmd>close<CR>', { buffer = buf, desc = 'Close output window' })
   end
 
-  local function render(doc, sources, locations, origin, names)
+  local function render(doc, sources, locations, origin, names, saved_failures)
     local lines = { ('Snektest %s | %s | exit %d | %s'):format(doc.framework_version, doc.kind, doc.exit_code, text(cwd)),
       'f: failure in this test file   d: declaration   q: close' }
     local entries = {}
-    local function field(label, value)
+    local function field(label, value, indent)
+      indent = indent or ''
+      table.insert(lines, indent .. label .. ':')
       if type(value) ~= 'string' or value == '' then return end
-      table.insert(lines, label .. ':')
-      for _, line in ipairs(vim.split(value, '\n', { plain = true })) do table.insert(lines, '  ' .. text(line)) end
+      for _, line in ipairs(vim.split(value, '\n', { plain = true })) do
+        table.insert(lines, indent .. '  ' .. text(line))
+      end
+    end
+    local function capture(label, value)
+      if type(value) == 'string' and value ~= '' then field(label, value) end
     end
     local function diagnostic(label, err)
-      if type(err) == 'table' then
-        field(label .. ' (' .. text(err.type) .. ')', err.message)
-        for _, note in ipairs(err.notes or {}) do field('Note', note) end
+      local remaining, clipped = 32, false
+      local function visit(kind, node, depth)
+        if type(node) ~= 'table' then return end
+        if remaining == 0 then clipped = true; return end
+        remaining = remaining - 1
+        local indent = ('  '):rep(depth)
+        local name = type(node.type) == 'string' and text(node.type) or 'Unknown exception'
+        field(kind .. ' (' .. name .. ')', diagnostic_text(node.message), indent)
+        for i, note in ipairs(array(node.notes)) do
+          if i > 8 then clipped = true; break end
+          if type(note) == 'string' and note ~= '' then field('Note', diagnostic_text(note), indent .. '  ') end
+        end
+        -- JSON v1 includes context but does not say whether it was suppressed
+        -- (including `raise ... from None`). Follow explicit causes only, here and in f.
+        local members = array(node.exceptions)
+        if depth == 6 then
+          clipped = clipped or type(node.cause) == 'table' or #members > 0
+          return
+        end
+        visit('Cause', node.cause, depth + 1)
+        for i, member in ipairs(members) do
+          if remaining == 0 then clipped = true; break end
+          visit('Member ' .. i, member, depth + 1)
+        end
+      end
+      visit(label, err, 0)
+      if clipped then table.insert(lines, '  Nested diagnostic details truncated.') end
+    end
+    local function issues(label, failures, name_key)
+      for _, issue in ipairs(array(failures)) do
+        local name = issue[name_key]
+        local title = type(name) == 'string' and label .. ' [' .. text(name) .. ']' or label
+        diagnostic(title, issue.exception)
       end
     end
     diagnostic('Error', doc.error)
-    field('Collection output', doc.collection_output)
-    field('Uncaptured output', doc.uncaptured_output)
-    field('Session teardown output', doc.session_teardown_output)
-    field('Run teardown output', doc.run_teardown_output)
-    for _, key in ipairs({ 'session_teardown_failures', 'run_teardown_failures' }) do
-      for _, issue in ipairs(doc[key] or {}) do diagnostic(key, issue.exception) end
-    end
+    capture('Collection output', doc.collection_output)
+    capture('Uncaptured output', doc.uncaptured_output)
+    capture('Session teardown output', doc.session_teardown_output)
+    capture('Run teardown output', doc.run_teardown_output)
+    issues('Session fixture teardown', doc.session_teardown_failures, 'fixture_name')
+    issues('Run fixture teardown', doc.run_teardown_failures, 'fixture_name')
     if names and doc.kind == 'test_run' then
       local actual = vim.tbl_map(function(entry) return entry.name end, doc.tests)
       if not vim.deep_equal(actual, names) then
         sources = {}
         table.insert(lines, 'Selection changed since preview; navigation disabled for this run.')
+      elseif saved_failures and #names > 0 and doc.exit_code == 0
+        and vim.iter(doc.tests):all(function(entry) return entry.status == 'passed' end) then
+        table.insert(lines, 'Only the saved failures ran, not their original suite or order.')
+        table.insert(lines, 'If available, see Replay order: in the original console output.')
       end
     end
     for _, entry in ipairs(doc.tests or {}) do
       table.insert(lines, '')
       local first = #lines + 1
       table.insert(lines, entry.status .. '  ' .. text(entry.name))
-      field('Captured output', entry.captured_output)
-      field('Function teardown output', entry.fixture_teardown_output)
-      field('Reason', entry.reason)
+      capture('Captured output', entry.captured_output)
+      capture('Function teardown output', entry.fixture_teardown_output)
+      capture('Reason', entry.reason)
       diagnostic('Exception', entry.exception)
-      for _, key in ipairs({ 'fixture_teardown_failures', 'background_failures' }) do
-        for _, issue in ipairs(entry[key] or {}) do diagnostic(key, issue.exception) end
-      end
+      issues('Function fixture teardown', entry.fixture_teardown_failures, 'fixture_name')
+      issues('Background failure', entry.background_failures, 'label')
       for line = first, #lines do entries[line] = entry end
     end
     if doc.kind == 'test_run' and #doc.tests == 0 then table.insert(lines, 'No saved failures.') end
@@ -335,7 +385,7 @@ function M.setup(opts)
       end
       process(cli('--json-output', '--capture-output', '--failed'), function(doc, status)
         document(doc, status, 'test_run')
-        render(doc, sources, {}, origin, names)
+        render(doc, sources, {}, origin, names, true)
       end)
     end)
   end

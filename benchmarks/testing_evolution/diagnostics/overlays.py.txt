@@ -1,0 +1,122 @@
+"""Diagnostics-only overlays for the staged combined settlement suite."""
+
+import shutil
+from pathlib import Path
+from textwrap import indent
+
+HERE = Path(__file__).resolve().parent
+
+RACE = """    assert counts == {202: 1, 200: 1, 409: 2}, (
+        "Expected one owner, one replay, two conflicts"
+    )"""
+REPORT = "    assert report.body == csv"
+OBS_OUTCOME = """    assert outcome is not None, "No export task outcome observed"
+    assert outcome["outcome"] == "retry", "Blocked publication must schedule a retry"
+    assert "IsADirectoryError" in outcome[0], (
+        "Retry must be for the real file obstruction"
+    )"""
+
+HELPERS = '''
+
+def decision_evidence(replies: list[tuple[int, Reply]]) -> str:
+    winner = next((order for order, reply in replies if reply.status == 202), None)
+    owners = ",".join(str(reply.status) for order, reply in replies if order == winner)
+    reversed_ = ",".join(str(reply.status) for order, reply in replies if order != winner)
+    return f"same order: [{owners}]\\nreversed order: [{reversed_}]"
+
+
+def worker_observation(outcome: re.Match[str] | None) -> str:
+    if outcome is None:
+        return "No classified outcome was observed"
+    kind = outcome["outcome"]
+    cause = "IsADirectoryError" if "IsADirectoryError" in outcome[0] else "unclassified"
+    return f"first settlement.export outcome: {kind}\\ncause marker: {cause}"
+
+
+def worker_projection(data: bytes) -> str:
+    # Positive projection, not redaction: none of the original lines are emitted.
+    clues: list[str] = []
+    if b"in publish_report" in data:
+        clues.append("traceback entered publish_report")
+    if re.search(rb"^IsADirectoryError:", data, re.M):
+        clues.append("terminal exception: IsADirectoryError")
+    return "\\n".join(clues) or "(no selected terminal clues in suffix)"
+
+
+def report_balances(data: bytes) -> str:
+    # This case knows the report is tiny. No batch ID, full rows or arbitrary text.
+    balances: list[int] = []
+    for row in data[:1024].splitlines()[:5]:
+        if re.fullmatch(rb"[a-f0-9]{32},[0-9]{1,6},[0-9]{1,6},-?[0-9]{1,12},-?[0-9]{1,12}", row):
+            balances.append(int(row.rsplit(b",", 1)[1]))
+    return f"balance_cents: {balances}" if balances else "(no recognized CSV rows)"
+'''
+
+
+def swap(text: str, old: str, new: str) -> str:
+    if text.count(old) != 1:
+        raise ValueError(f"archived input has changed: {old[:80]!r}")
+    return text.replace(old, new, 1)
+
+
+def overlay(suite: Path, arm: str) -> None:
+    package = suite / "settlement_suite"
+    file = package / "test_settlement.py"
+    text = file.read_text()
+    # Common safe baseline: the same boundary, no private paths, task IDs or
+    # unrestricted log in the missing-outcome message (or on a clean pass).
+    text = swap(text, '''    assert outcome is not None, f"No export task outcome in {export.log}:\\n{log}"
+    print(outcome[0])
+    assert outcome["outcome"] == "retry", "Blocked publication must schedule a retry"
+    assert "IsADirectoryError" in outcome[0], (
+        "Retry must be for the real file obstruction"
+    )''', OBS_OUTCOME)
+    support = package / "support.py"
+    support.write_text(swap(support.read_text(), '        print(f"{label}: pid={proc.pid}, log={log}")\n', ''))
+    if arm != "baseline":
+        imports = "file_tail" if arm == "plain" else "failure_evidence"
+        text = swap(text, "from .support import Json, Reply, lab, observe\n", f"from .evidence_scope import {imports}\nfrom .support import Json, Reply, lab, observe\n" + HELPERS)
+        shutil.copyfile(HERE / "evidence_scope.py.txt", package / "evidence_scope.py")
+        if arm == "plain":
+            text = swap(text, RACE, RACE.replace('conflicts"', 'conflicts\\n" + decision_evidence(replies)'))
+            text = swap(text, "    " + REPORT, '''        assert report.body == csv, (
+            f"downloaded {report_balances(report.body)}\\n"
+            f"expected {report_balances(csv)}\\n"
+            f"published file {file_tail(service.report('alpha', batch_id), report_balances)}"
+        )''')
+            text = swap(text, OBS_OUTCOME, "    try:\n" + indent(OBS_OUTCOME, "    ") + '''
+    except Exception as error:
+        error.add_note("export worker:\\n" + worker_observation(outcome))
+        error.add_note("export worker tail:\\n" + file_tail(export.log, worker_projection))
+        raise''')
+        else:
+            text = swap(text, RACE, '    with failure_evidence("HTTP order decision", lambda: decision_evidence(replies)):\n' + indent(RACE, "    "))
+            text = swap(text, "    " + REPORT, '''        with failure_evidence(
+            "nested report",
+            lambda: f"downloaded {report_balances(report.body)}\\nexpected {report_balances(csv)}",
+            tail=(service.report("alpha", batch_id), report_balances),
+        ):
+            assert report.body == csv''')
+            text = swap(text, OBS_OUTCOME, '''    with failure_evidence(
+        "export worker", lambda: worker_observation(outcome),
+        tail=(export.log, worker_projection),
+    ):
+''' + indent(OBS_OUTCOME, "    "))
+    file.write_text(text)
+    if arm == "scoped":
+        shutil.copyfile(HERE / "test_edges.py.txt", package / "test_edges.py")
+        shutil.copyfile(HERE / "test_subprocess_control.py.txt", package / "test_subprocess_control.py")
+    if arm == "plain":
+        shutil.copyfile(HERE / "test_subprocess_control.py.txt", package / "test_subprocess_control.py")
+        edge = package / "test_subprocess_control.py"
+        replace = '''    try:
+        _ = run(
+            [sys.executable, "-B", "-m", "settlement.report", "invalid"],
+            cwd=service.app, env=service.env, capture_output=True, check=True, timeout=4,
+        )
+    except CalledProcessError as error:
+        error.add_note("report CLI:\\nstandalone child; deliberately invalid synthetic batch ID")
+        raise
+    yield
+'''
+        edge.write_text(edge.read_text().split("    with failure_evidence", 1)[0].replace("from .evidence_scope import failure_evidence\n", "").replace("from subprocess import run", "from subprocess import CalledProcessError, run") + replace)

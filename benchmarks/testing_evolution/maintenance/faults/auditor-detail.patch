@@ -1,0 +1,29 @@
+--- a/settlement/http.py
++++ b/settlement/http.py
+@@ -133,20 +133,23 @@
+         abort(403, "This token cannot read batch details or drop receipts")
+ 
+ 
+-def find_batch(batch_id: str) -> sqlite3.Row:
+-    require_detail_access()
++def find_batch(batch_id: str, *, allow_auditor: bool = False) -> sqlite3.Row:
++    if not allow_auditor:
++        require_detail_access()
+     if not ID.fullmatch(batch_id):
++        require_detail_access()
+         abort(404, "Batch not found")
+     with database() as db:
+         row = batch_details(db, g.tenant, batch_id)
+     if row is None:
++        require_detail_access()
+         abort(404, "Batch not found")
+     return row
+ 
+ 
+ @app.get("/v1/batches/<batch_id>")
+ def batch_status(batch_id: str) -> Response:
+-    row = find_batch(batch_id)
++    row = find_batch(batch_id, allow_auditor=True)
+     return jsonify(
+         batch_id=batch_id,
+         idempotency_key=row["idem_key"],

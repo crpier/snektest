@@ -2,6 +2,7 @@
 local api = vim.api
 local base = vim.fs.dirname(debug.getinfo(1, 'S').source:sub(2))
 local cwd = assert(vim.env.SNEK_DEMO_CWD)
+local python = assert(vim.env.SNEK_DEMO_PYTHON)
 local path = cwd .. '/test_editor demo.py'
 local source = vim.fn.readfile(path, 'b')
 local odd = [[odd :: "quote" ' $; \ λ]]
@@ -24,6 +25,11 @@ end
 
 local function contains(haystack, needle)
   assert(haystack:find(needle, 1, true), 'Expected ' .. vim.inspect(needle) .. ' in:\n' .. haystack)
+end
+
+local saved_hint = 'Only the saved failures ran, not their original suite or order.'
+local function no_saved_hint(shown)
+  assert(not shown:find(saved_hint, 1, true), 'Unexpected saved-selection hint:\n' .. shown)
 end
 
 local function wait(label, condition)
@@ -95,7 +101,7 @@ local function save_fixture(lines)
 end
 
 assert(vim.fn.getcwd() ~= cwd, 'Launch nvim from outside the fixture cwd to test explicit cwd')
-dofile(base .. '/snektest.lua').setup({ cwd = cwd, python = assert(vim.env.SNEK_DEMO_PYTHON), trusted = true })
+dofile(base .. '/snektest.lua').setup({ cwd = cwd, python = python, trusted = true })
 vim.cmd.edit(vim.fn.fnameescape(path))
 local editor = api.nvim_get_current_win()
 assert(vim.fn.mkdir('snektest:', 'p') == 1, 'Use a fresh disposable editor cwd')
@@ -115,6 +121,7 @@ move('assert_eq(len')
 local output = next_report('nearest declaration', vim.cmd.SnekNearest)
 contains(output, 'passed  ' .. path .. '::test_plain')
 contains(output, 'plain capture from demo project')
+no_saved_hint(output)
 assert(not output:find('test_price', 1, true), 'Nearest fell back to the whole file')
 assert(api.nvim_buf_is_loaded(unrelated_output) and vim.bo[unrelated_output].modified)
 assert(content(unrelated_output) == 'unrelated unsaved output', 'Report clobbered an unrelated buffer')
@@ -164,6 +171,7 @@ assert(api.nvim_win_get_cursor(0)[1] == anchor('def test_price') - 1)
 output = next_report('failed preview and run', vim.cmd.SnekFailed)
 contains(output, 'failed  ' .. odd_selector:sub(#cwd + 2))
 contains(output, 'price capture: 17')
+no_saved_hint(output)
 report_row('failed  ')
 keys('d') -- --failed preview has no declaration location; collect the exact row on demand.
 wait('declaration from history', function()
@@ -224,9 +232,66 @@ assert(debug_exit == 1, 'Expected failing debug run, got ' .. debug_exit .. ':\n
 vim.cmd.stopinsert()
 vim.cmd.close({ bang = true })
 api.nvim_set_current_win(editor)
-output = next_report('empty failed history', vim.cmd.SnekFailed)
+local function failed_report(label)
+  next_report(label, vim.cmd.SnekFailed)
+  vim.cmd.SnekOutput()
+  local shown = content(0)
+  assert(api.nvim_get_current_buf() == report_buffer(), ':SnekOutput did not focus the report')
+  api.nvim_set_current_win(editor)
+  return shown
+end
+
+output = failed_report('empty failed history')
 contains(output, 'No saved failures.')
+no_saved_hint(output)
 assert(vim.fn.filereadable(cwd .. '/must-not-write.xml') == 0, 'Wrote configured JUnit report')
+
+-- Record the actual order-dependent failure, not a hand-written history file.
+local function seed_reversed_failure()
+  local run = vim.system({ python, '-B', '-m', 'snektest', '--no-json-output', '--no-mark',
+    '--no-junit-output', '--reverse', path .. '::test_order_sensitive', path .. '::test_order_polluter' },
+    { cwd = cwd, text = true }):wait(10000)
+  local console = run.stdout .. run.stderr
+  assert(run.code == 1, 'Expected reversed pair to fail:\n' .. console)
+  contains(console, '::test_order_sensitive')
+  contains(console, 'previous test ran')
+  contains(console, 'Replay order:')
+end
+
+seed_reversed_failure()
+output = failed_report('order-dependent saved failure passes alone')
+contains(output, '| test_run | exit 0')
+contains(output, 'passed  test_editor demo.py::test_order_sensitive')
+assert(not output:find('::test_order_polluter', 1, true), 'History reran the original suite')
+contains(output, saved_hint)
+contains(output, 'original console')
+contains(output, 'Replay order:')
+output = failed_report('passing subset cleared failure history')
+contains(output, 'No saved failures.')
+no_saved_hint(output)
+
+for _, outcome in ipairs({ { 'skip', 'skipped' }, { 'xfail', 'expected_failure' } }) do
+  seed_reversed_failure()
+  local nonpass = vim.deepcopy(changed)
+  nonpass[anchor('from snektest import')] = 'lazy from snektest import assert_eq, cases, test, ' .. outcome[1]
+  nonpass[anchor('assert_eq(_order_state')] = '    ' .. outcome[1] .. '("saved test did not pass")'
+  save_fixture(nonpass)
+  output = failed_report('saved failure now ' .. outcome[2])
+  contains(output, '| test_run | exit 0')
+  contains(output, outcome[2] .. '  test_editor demo.py::test_order_sensitive')
+  contains(output, 'saved test did not pass')
+  no_saved_hint(output)
+  save_fixture(changed)
+end
+
+seed_reversed_failure()
+local stale_history = vim.deepcopy(changed)
+stale_history[anchor('def test_order_sensitive')] = 'def test_renamed_order_sensitive() -> None:'
+save_fixture(stale_history)
+output = failed_report('stale failed history')
+contains(output, '| error | exit 2')
+no_saved_hint(output)
+save_fixture(changed)
 
 -- A removed exact row must fail collection, never fall back to its function.
 local without_row = vim.deepcopy(changed)
@@ -237,18 +302,46 @@ output = next_report('stale exact rerun', vim.cmd.SnekRerun)
 contains(output, '| error | exit 2')
 contains(output, 'No parameterized case `' .. odd .. '`')
 assert(vim.fn.filereadable(cwd .. '/stale-body.txt') == 0, 'Stale rerun ran a sibling')
+save_fixture(changed)
+
+move('raise RuntimeError from batch')
+next_report('nested diagnostic report', vim.cmd.SnekNearest)
+vim.cmd.SnekOutput()
+output = content(0)
+contains(output, 'error  ' .. path .. '::test_nested_diagnostic')
+contains(output, 'Exception (RuntimeError):')
+contains(output, 'Cause (ExceptionGroup):')
+contains(output, 'manifest batch failed')
+contains(output, 'checking staged entries')
+contains(output, 'Member 1 (ExceptionGroup):')
+contains(output, 'manifest details')
+contains(output, 'Member 1 (ValueError):')
+contains(output, 'bad manifest entry')
+contains(output, 'retry after rebuilding the manifest')
+contains(output, 'Member 2 (TypeError):')
+contains(output, 'Nested diagnostic details truncated.')
+assert(not output:find('extra member 39', 1, true), 'Rendered beyond diagnostic budget')
+assert(not output:find('hidden explicit-cause context', 1, true), 'Rendered context hidden by explicit cause')
+report_row('retry after rebuilding the manifest')
+keys('f')
+assert(api.nvim_get_current_win() == editor and api.nvim_win_get_cursor(0)[1] == anchor('raise RuntimeError from batch'))
 
 -- A real teardown exception has frames, but none in the selected test file.
-assert(vim.fn.writefile(vim.split([[from collections.abc import Generator
+assert(vim.fn.writefile(vim.split([[lazy from collections.abc import Generator
 
-from snektest import fixture
+lazy from snektest import fixture
 
 
 @fixture
 def broken() -> Generator[None]:
     yield
-    msg = "external teardown failed"
-    raise RuntimeError(msg)
+    try:
+        _ = int("hidden from-None context")
+    except ValueError:
+        leaf = OSError("temporary output could not close")
+        leaf.add_note("external cleanup note")
+        msg = "external teardown failed"
+        raise ExceptionGroup(msg, [leaf]) from None
 ]], '\n', { plain = true }), cwd .. '/external_fixture.py', 'b') == 0)
 local external = vim.deepcopy(source)
 local external_line = #external
@@ -261,12 +354,25 @@ def test_external_teardown() -> None:
 ]], '\n', { plain = true }))
 save_fixture(external)
 api.nvim_win_set_cursor(0, { external_line + 6, 0 })
-output = next_report('external teardown report', vim.cmd.SnekNearest)
+next_report('external teardown report', vim.cmd.SnekNearest)
+vim.cmd.SnekOutput()
+output = content(0)
+contains(output, '| test_run | exit 1')
 contains(output, 'passed  ' .. path .. '::test_external_teardown')
+contains(output, 'Function fixture teardown [broken] (ExceptionGroup):')
 contains(output, 'external teardown failed')
-report_row('passed  ')
+contains(output, 'Member 1 (OSError):')
+contains(output, 'temporary output could not close')
+contains(output, 'external cleanup note')
+assert(not output:find('hidden from-None context', 1, true), 'Rendered context suppressed by from None')
+report_row('external cleanup note')
 refused(function() keys('f') end, 'No traceback location in the selected Python file; use d')
 keys('d')
 assert(api.nvim_get_current_win() == editor and api.nvim_win_get_cursor(0)[1] == external_line + 4)
+output = failed_report('saved fixture teardown still fails')
+contains(output, '| test_run | exit 1')
+contains(output, 'passed  test_editor demo.py::test_external_teardown')
+contains(output, 'Function fixture teardown [broken] (ExceptionGroup):')
+no_saved_hint(output)
 print('editor loop headless checks passed')
 vim.cmd.qa({ bang = true })

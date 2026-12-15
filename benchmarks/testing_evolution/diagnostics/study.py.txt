@@ -1,0 +1,200 @@
+"""Stage and supervise the disposable diagnostic contrasts on Linux."""
+
+import argparse
+import importlib.machinery
+import importlib.util
+import json
+import os
+import shutil
+import signal
+import stat
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+
+HERE = Path(__file__).resolve().parent
+ARMS = ("baseline", "plain", "scoped")
+SETTLEMENT = "settlement_suite/test_settlement.py::test_"
+FAULTS = {
+    "order-replay": SETTLEMENT + "concurrent_replays_and_conflicts_post_one_whole_batch",
+    "file-retry": SETTLEMENT + "export_retries_after_filesystem_obstruction_is_removed",
+    "live-balance": SETTLEMENT + "nested_export_is_historical_and_reconcile_repairs_damage",
+}
+EDGE = "settlement_suite/test_edges.py::test_"
+EDGES = [EDGE + name for name in (
+    "pass_silence_and_unavailable_sources", "original_exception_and_control_flow_survive",
+    "missing_tail_does_not_replace_failure", "group_notes_are_attributed_to_fixture_teardown",
+)]
+SUBPROCESS = "settlement_suite/test_subprocess_control.py::test_product_report_child_failure_is_an_error"
+
+
+def load(name, path):
+    loader = importlib.machinery.SourceFileLoader(name, str(path))
+    spec = importlib.util.spec_from_loader(name, loader)
+    module = importlib.util.module_from_spec(spec)
+    loader.exec_module(module)
+    return module
+
+
+def require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def adapt_supervisor(src, dst):
+    # The archived supervisor always parses JSON. In the console arm change
+    # only output selection and the shape validation, never launch or cleanup.
+    source = src.read_text()
+    parse = '    if proc is not None:\n        try:\n            record["report"] = read_report'
+    require(source.count(parse) == 1, "unexpected supervisor parser")
+    source = source.replace(parse, '    if proc is not None and not opts.console:\n        try:\n            record["report"] = read_report')
+    source = source.replace('    parser.add_argument("--suite",', '    parser.add_argument("--console", action="store_true")\n    parser.add_argument("--suite",', 1)
+    source = source.replace('"--json-output", *args[sep + 1:]]', '("--no-json-output" if opts.console else "--json-output"), *args[sep + 1:]]')
+    source = source.replace('out / "stdout.json"', 'out / ("stdout.txt" if opts.console else "stdout.json")')
+    dst.write_text(source)
+
+
+def run(options, lab):
+    archive = options.archive
+    replay = load("archived_replay", archive / "replay.py.txt")
+    overlay = load("diagnostic_overlays", HERE / "overlays.py")
+    env = replay.private_env(lab)
+    for sums in ("portable-inputs.sha256", "faults/inputs.sha256"):
+        replay.verify_files(archive, replay.checksums(archive / sums))
+    manifest = json.loads((archive / "faults/manifest.json").read_bytes())
+    replay.stage(lab, manifest, env)
+    version, provenance = replay.verify_environment(options.wheel, options.redis, env)
+    (options.out / "provenance.json").write_text(json.dumps(provenance, indent=2) + "\n")
+    supervisor = lab / "sup.py"
+    adapt_supervisor(archive / "supervise.py.txt", supervisor)
+    active = None
+    interrupted = 0
+    preserve_lab = False
+
+    def stop(signum, _frame):
+        nonlocal interrupted
+        interrupted = signum
+        if active is not None:
+            active.send_signal(signum)
+
+    saved = {sig: signal.signal(sig, stop) for sig in replay.SIGNALS}
+    try:
+        for arm in options.arm or ARMS:
+            suite = lab / arm
+            shutil.copytree(lab / "combined", suite)
+            overlay.overlay(suite, arm)
+            if options.ty:
+                ty_run = subprocess.run([options.ty, "check", "--python", sys.executable],
+                                        cwd=suite, env=env, timeout=30, capture_output=True)
+                (options.out / f"ty-{arm}.txt").write_bytes(ty_run.stdout + ty_run.stderr)
+                require(ty_run.returncode == 0, f"strict typing failed: {arm}")
+
+            def invoke(name, app, selectors, *, render="json", preview=False, mode="workers", statuses=None):
+                nonlocal active, preserve_lab
+                require(not interrupted, "study interrupted")
+                out = lab / "response"
+                if out.exists():
+                    raise ValueError("unexpected old supervisor output")
+                command = [sys.executable, "-IB", str(supervisor), "--lab", str(lab),
+                           "--suite", str(suite), "--app", str(lab / app), "--redis", str(options.redis),
+                           "--out", str(out), "--timeout", "50"]
+                if render == "console":
+                    command.append("--console")
+                command.append("--")
+                if mode == "workers":
+                    command.extend(["--workers", "2"])
+                if preview:
+                    command.append("--collect-only")
+                command.extend(selectors)
+                preserve_lab = True
+                active = subprocess.Popen(command, env=env, cwd=lab, stdin=subprocess.DEVNULL,
+                                          start_new_session=True)
+                if interrupted:
+                    active.send_signal(interrupted)
+                code = active.wait()
+                active = None
+                record = json.loads((out / "summary.json").read_bytes())
+                shutil.move(out, options.out / f"{arm}-{name}-{render}")
+                preserve_lab = bool(record["remaining_pids"] or record["unremoved_temp_paths"] or not record["tree_drained"])
+                label = f"{arm}/{name}/{render}"
+                require(code == 0 and not record["issues"] and record["tree_drained"]
+                        and not record["cleanup_pids"] and not preserve_lab, f"audit failed: {label}: {record['issues']}")
+                expected_code = int(bool(statuses and any(status != "passed" or teardown for status, teardown in statuses)))
+                require(record["child_exit_code"] == expected_code, f"exit mismatch: {label}")
+                if render == "json":
+                    report = record["report"]
+                    require(report["kind"] == ("collection" if preview else "test_run")
+                            and report["framework_version"] == version
+                            and [row["selector"] for row in report["tests"]] == selectors, f"selectors mismatch: {label}")
+                    if not preview:
+                        got = [(row["status"], len(row.get("fixture_teardown_failures", []))) for row in report["tests"]]
+                        require(got == statuses and not report["stopped_early"]
+                                and not report["session_teardown_failures"] and not report["run_teardown_failures"]
+                                and not any(row.get("background_failures") for row in report["tests"]), f"outcome mismatch: {label}: {got}")
+                print(f"{label}: exit={expected_code} {record['wall_seconds']:.2f}s clean", flush=True)
+
+            if options.check_only:
+                continue
+            chosen = {key: value for key, value in FAULTS.items() if not options.fault or key in options.fault}
+            if not options.controls_only:
+                for slug, selector in chosen.items():
+                    invoke(f"{slug}-preview", slug, [selector], preview=True, mode=options.mode)
+                    for render in ("json", "console"):
+                        invoke(slug, slug, [selector], render=render, mode=options.mode, statuses=[("failed", 0)])
+                if chosen and not options.skip_healthy:
+                    for render in ("json", "console"):
+                        invoke("healthy", "reference", list(chosen.values()), render=render,
+                               mode=options.mode, statuses=[("passed", 0)] * len(chosen))
+            if not options.no_controls and arm in ("plain", "scoped"):
+                invoke("child-preview", "reference", [SUBPROCESS], preview=True, mode=options.mode)
+                for render in ("json", "console"):
+                    invoke("child", "reference", [SUBPROCESS], render=render, mode=options.mode, statuses=[("error", 0)])
+            if not options.no_controls and arm == "scoped":
+                invoke("edge-preview", "reference", EDGES, preview=True, mode=options.mode)
+                for render in ("json", "console"):
+                    invoke("edge", "reference", EDGES, render=render, mode=options.mode,
+                           statuses=[("passed", 0), ("passed", 0), ("failed", 0), ("passed", 1)])
+    finally:
+        for sig, old in saved.items():
+            signal.signal(sig, old)
+        if preserve_lab:
+            print(f"incomplete audit: inspect {lab}", file=sys.stderr)
+            (lab / ".preserve").touch()
+    require(not interrupted, "study interrupted")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for path in ("archive", "wheel", "redis", "scratch", "out", "ty"):
+        parser.add_argument("--" + path, type=Path, required=path != "ty")
+    parser.add_argument("--arm", choices=ARMS, action="append")
+    parser.add_argument("--fault", choices=FAULTS, action="append")
+    parser.add_argument("--mode", choices=("local", "workers"), default="workers")
+    parser.add_argument("--skip-healthy", action="store_true")
+    parser.add_argument("--no-controls", action="store_true")
+    parser.add_argument("--controls-only", action="store_true")
+    parser.add_argument("--check-only", action="store_true")
+    options = parser.parse_args()
+    for name in ("archive", "wheel", "redis", "scratch", "out", "ty"):
+        if path := getattr(options, name):
+            require(path.is_absolute(), f"--{name} must be absolute")
+            setattr(options, name, path.resolve())
+    for path in (options.scratch, options.out.parent):
+        require(path.is_dir() and path.stat().st_uid == os.getuid()
+                and not (stat.S_IMODE(path.stat().st_mode) & 0o077), "private owner-only work directories required")
+        require(not any((root / ".git").exists() for root in (path, *path.parents)), "work outside any checkout")
+    require(len(os.fsencode(options.scratch / "q12345678/p12345678/run/suite/s-12345678/r.sock")) <= 107,
+            "use a shorter scratch pathname for the private Redis socket")
+    options.out.mkdir(mode=0o700)
+    lab = Path(tempfile.mkdtemp(prefix="q", dir=options.scratch))
+    try:
+        run(options, lab)
+    finally:
+        if not (lab / ".preserve").exists():
+            shutil.rmtree(lab)
+
+
+if __name__ == "__main__":
+    main()

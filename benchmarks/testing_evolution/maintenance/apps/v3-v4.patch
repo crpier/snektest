@@ -1,0 +1,46 @@
+--- a/settlement/store.py
++++ b/settlement/store.py
+@@ -9,7 +9,7 @@
+ 
+ from .config import TENANTS, settings
+ 
+-SCHEMA_VERSION = 3
++SCHEMA_VERSION = 4
+ SCHEMA = (
+     """CREATE TABLE IF NOT EXISTS accounts (
+     tenant TEXT PRIMARY KEY,
+@@ -57,6 +57,10 @@
+ ) STRICT""",
+     "CREATE INDEX refunds_by_posting ON refunds(source_id, source_position)",
+ )
++
++# KEY permits ASCII only. SQLite NOCASE folds exactly the letters it accepts.
++KEY_INDEX = """CREATE UNIQUE INDEX batches_tenant_key_nocase
++               ON batches(tenant, idem_key COLLATE NOCASE)"""
+ 
+ Submission = tuple[str, str, str]
+ 
+@@ -94,11 +98,13 @@
+         db.execute("PRAGMA journal_mode=WAL")
+         db.execute("BEGIN IMMEDIATE")
+         version = db.execute("PRAGMA user_version").fetchone()[0]
+-        if version not in (0, SCHEMA_VERSION):
++        if version not in (0, 3, SCHEMA_VERSION):
+             raise ValueError(f"Unsupported settlement schema version: {version}")
+         if version == 0:
+             for statement in (*SCHEMA, *REFUND_SCHEMA):
+                 db.execute(statement)
++        if version < 4:
++            db.execute(KEY_INDEX)
+             db.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
+         db.executemany(
+             "INSERT OR IGNORE INTO accounts(tenant) VALUES (?)", [(t,) for t in TENANTS]
+@@ -110,7 +116,7 @@
+         """SELECT b.id, b.amounts, b.status, r.source_id, r.source_position,
+                   r.amount_cents AS refunded_cents
+            FROM batches AS b LEFT JOIN refunds AS r ON r.batch_id=b.id
+-           WHERE b.tenant=? AND b.idem_key=?""",
++           WHERE b.tenant=? AND b.idem_key=? COLLATE NOCASE""",
+         (tenant, key),
+     ).fetchone()
+ 

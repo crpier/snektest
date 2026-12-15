@@ -693,13 +693,27 @@ intentional. Missing explicit functions/cases still fail, and `test_cases[]`
 is always invalid, locally, with workers, and in collect-only mode. An empty
 final selection with both keyword and marker filters reports both.
 
-The nearest `pyproject.toml` may set `[tool.snektest]` defaults for
-`test_paths`, `backend` (`"asyncio"` or `"trio"`), `timeout` (positive number or
-`false`), `mark`, `capture_output`, `json_output`, and `junit_output`.
-Explicit filters replace configured paths. Flags override settings, including
-`--no-mark`, `--capture-output`, `--no-json-output`, and `--no-junit-output`.
-The last JSON/console flag wins even on usage errors; an otherwise valid
-project default also applies to progress-file creation errors.
+### Project defaults
+
+Set only the defaults you want to change in the nearest `pyproject.toml`.
+Paths are relative to that file. Positional filters replace `test_paths`;
+`--failed` ignores configured paths and marks.
+
+| Setting | Override for one command |
+| --- | --- |
+| `test_paths` | Positional filters |
+| `mark` | `--mark MARK` or `--no-mark` |
+| `backend` | `--backend asyncio` or `--backend trio` |
+| `timeout` (finite positive seconds or `false`) | `--timeout SECONDS` or `--no-timeout` |
+| `capture_output` | `--capture-output` or `-s` |
+| `json_output` | `--json-output` or `--no-json-output` |
+| `junit_output` | `--junit-output PATH` or `--no-junit-output` |
+
+For example, `snektest --no-mark --no-json-output` keeps the configured paths
+but includes unmarked tests and prints to the console. The last JSON/console
+flag wins even on usage errors; a valid configured JSON default also applies
+to progress-file creation errors when neither flag is provided. Informational
+commands bypass configuration; unknown keys and invalid values are errors.
 
 ### Collection failures
 
@@ -809,7 +823,9 @@ captured output, warnings, markers, benchmarks/measurements, exception
 tracebacks, and function/session/run teardown details. `-s --json-output`
 quarantines uncaptured stdout/stderr, inherited child output, and descriptor
 writes as `uncaptured_output`. Collect-only emits a versioned `collection`
-document. List supported versions with `--output-schema-versions`.
+document. Copy `tests[].name` as the exact selector from either JSON v1
+collection or run documents; embedded collection uses `CollectedTest.selector`.
+List supported versions with `--output-schema-versions`.
 
 When `SystemExit` reaches the CLI, console and JSON retain integer codes
 (including 0). No argument, `None`, or other non-integers mean exit 2.
@@ -817,8 +833,11 @@ An interruption is an error document even for exit 0; check `kind` before
 using counts. For required tests, verify the expected selectors and `passed`
 statuses as well as overall success: SKIP and XFAIL can exit 0; a passed body
 doesn't guarantee teardown succeeded.
-Use `exception.add_note(text)` for diagnostic context. Reports
-read stored notes, not custom note properties or arbitrary iterators.
+Use a lazy assertion message for simple, already-known facts. For an escaping
+error, catch the specific exception, use `error.add_note(...)` with a short,
+stable, non-sensitive phase label, then bare `raise`. Skip fallible log reads
+that could mask the failure; omit raw logs and secrets. See
+`snektest --example transactions` for two calls to the same fixture.
 
 `--junit-output PATH` retains captured passing output even with benchmark
 baseline flags. It emits one synthetic error case per fixture teardown failure. Group members, causes, and unsuppressed contexts are bounded summaries

@@ -1,0 +1,173 @@
+"""Disposable SQLite settlement app and ownership trace (no service processes)."""
+
+import asyncio
+import os
+import sqlite3
+from collections.abc import Generator
+from contextlib import closing, contextmanager
+from dataclasses import dataclass
+from pathlib import Path
+
+
+ANNOTATE = False  # replay's only variant changes this literal in a disposable copy
+
+SCHEMA = """
+CREATE TABLE accounts (name TEXT PRIMARY KEY, balance INTEGER NOT NULL CHECK(balance >= 0));
+INSERT INTO accounts VALUES ('alpha', 100);
+CREATE TABLE ledger (key TEXT PRIMARY KEY, account TEXT NOT NULL, cents INTEGER NOT NULL);
+"""
+
+
+def trace(*parts: str) -> None:
+    # One short append, including for host/worker events on Linux. No PIDs or absolute paths.
+    fd = os.open(os.environ["FIXTURE_STUDY_TRACE"], os.O_WRONLY | os.O_APPEND)
+    try:
+        data = (" ".join(parts) + "\n").encode()
+        if os.write(fd, data) != len(data):
+            raise OSError("short trace write")
+    finally:
+        os.close(fd)
+
+
+@contextmanager
+def step(label: str) -> Generator[None]:
+    try:
+        yield
+    except Exception as exc:
+        if ANNOTATE:
+            exc.add_note(f"Acquisition: {label}")
+        raise
+
+
+class LeaseReleaseError(RuntimeError):
+    pass
+
+
+@contextmanager
+def lease(path: Path, label: str) -> Generator[Path]:
+    with path.open("x", encoding="utf-8") as handle:
+        _ = handle.write("held\n")
+    trace("lease-open", label)
+    try:
+        yield path
+    finally:
+        trace("lease-close-attempt", label)
+        try:
+            path.unlink()
+        except FileNotFoundError as cause:
+            error = LeaseReleaseError("lease file disappeared before release")
+            if ANNOTATE:
+                error.add_note(f"Release: {label} lease")
+            raise error from cause
+        trace("lease-closed", label)
+
+
+@dataclass(frozen=True)
+class Policy:
+    root: Path
+    schema: Path
+    catalog: Path
+    maximum: int
+
+
+@dataclass(frozen=True)
+class Request:
+    account: str
+    key: str
+    cents: int
+
+
+@dataclass(frozen=True)
+class Receipt:
+    key: str
+    balance: int
+    replayed: bool
+
+
+class Denied(ValueError):
+    pass
+
+
+class Conflict(ValueError):
+    pass
+
+
+@dataclass(frozen=True)
+class Ledger:
+    path: Path
+
+    def balance(self, account: str) -> int:
+        with closing(sqlite3.connect(self.path, timeout=0.25)) as db:
+            row = db.execute("SELECT balance FROM accounts WHERE name = ?", (account,)).fetchone()
+            if row is None:
+                raise Denied("unknown account")
+            return int(row[0])
+
+    def entries(self) -> list[tuple[str, int]]:
+        with closing(sqlite3.connect(self.path, timeout=0.25)) as db:
+            return [(str(key), int(cents)) for key, cents in db.execute(
+                "SELECT key, cents FROM ledger ORDER BY key"
+            )]
+
+    def debit(self, request: Request) -> Receipt:
+        with closing(sqlite3.connect(self.path, timeout=0.25)) as db, db:
+            _ = db.execute("BEGIN IMMEDIATE")
+            existing = db.execute(
+                "SELECT account, cents FROM ledger WHERE key = ?", (request.key,)
+            ).fetchone()
+            row = db.execute("SELECT balance FROM accounts WHERE name = ?", (request.account,)).fetchone()
+            if row is None:
+                raise Denied("unknown account")
+            balance = int(row[0])
+            if existing is not None:
+                if existing != (request.account, request.cents):
+                    raise Conflict("idempotency key already has another debit")
+                return Receipt(request.key, balance, True)
+            if request.cents <= 0 or request.cents > balance:
+                raise Denied("debit exceeds available funds or is not positive")
+            _ = db.execute("UPDATE accounts SET balance = balance - ? WHERE name = ?",
+                           (request.cents, request.account))
+            _ = db.execute("INSERT INTO ledger VALUES (?, ?, ?)",
+                           (request.key, request.account, request.cents))
+            return Receipt(request.key, balance - request.cents, False)
+
+
+@dataclass(frozen=True)
+class Branch:
+    ledger: Ledger
+    maximum: int
+
+    def execute(self, request: Request) -> Receipt:
+        if request.cents > self.maximum:
+            raise Denied("debit exceeds branch limit")
+        return self.ledger.debit(request)
+
+
+@dataclass(frozen=True)
+class Job:
+    branch: Branch
+    request: Request
+    result: asyncio.Future[Receipt]
+
+
+@dataclass(frozen=True)
+class Dispatch:
+    inbox: asyncio.Queue[Job | None]
+
+    def submit(self, branch: Branch, request: Request) -> asyncio.Future[Receipt]:
+        future = asyncio.Future[Receipt]()
+        self.inbox.put_nowait(Job(branch, request, future))
+        return future
+
+
+async def serve(inbox: asyncio.Queue[Job | None], ready: asyncio.Event) -> None:
+    ready.set()
+    while (job := await inbox.get()) is not None:
+        if job.result.done():
+            continue
+        try:
+            outcome = job.branch.execute(job.request)
+        except (Denied, Conflict, sqlite3.Error) as exc:
+            job.result.set_exception(exc)
+        else:
+            job.result.set_result(outcome)

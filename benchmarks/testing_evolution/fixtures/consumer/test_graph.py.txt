@@ -1,0 +1,445 @@
+"""Small branch-settlement consumer: distinct resource ownership, not stubs."""
+
+import asyncio
+import csv
+import shutil
+import sqlite3
+from collections.abc import AsyncGenerator, Generator
+from contextlib import ExitStack, closing
+from dataclasses import dataclass
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from snektest import assert_eq, assert_is, assert_ne, assert_raises, assert_true, cases, fixture, test
+
+from .resources import (
+    SCHEMA, Branch, Conflict, Denied, Dispatch, Job, Ledger, Policy, Receipt, Request,
+    lease, serve, step, trace,
+)
+
+
+# Run: immutable files, published as inert descriptors, not live connections/tasks.
+@fixture(scope="run")
+def source_root() -> Generator[Path]:
+    with TemporaryDirectory(prefix="settlement-source-") as folder:
+        trace("source-open")
+        try:
+            yield Path(folder)
+        finally:
+            trace("source-close")
+
+
+@fixture(scope="run")
+def schema_file() -> Generator[Path]:
+    path = source_root() / "schema.sql"
+    _ = path.write_text(SCHEMA, encoding="utf-8")
+    try:
+        yield path
+    finally:
+        path.unlink()
+        trace("schema-close")
+
+
+@fixture(scope="run")
+def tariff_file() -> Generator[Path]:
+    path = source_root() / "tariffs.csv"
+    _ = path.write_text("sku,cents\nbook,23\npen,7\n", encoding="utf-8")
+    try:
+        yield path
+    finally:
+        path.unlink()
+        trace("tariffs-close")
+
+
+@fixture(scope="run")
+def policy_path() -> Generator[Path]:
+    path = source_root() / "branch.limit"
+    _ = path.write_text("125", encoding="utf-8")
+    try:
+        yield path
+    finally:
+        path.unlink()
+        trace("limit-close")
+
+
+@fixture(scope="run")
+async def policy() -> AsyncGenerator[Policy]:
+    root = source_root()
+    limit = int(policy_path().read_text(encoding="utf-8"))
+    trace("policy-open")
+    try:
+        yield Policy(root, schema_file(), tariff_file(), limit)
+    finally:
+        trace("policy-close")
+
+
+@fixture(scope="run")
+def unavailable_publisher() -> Generator[str]:
+    root = source_root()
+    trace("publisher-attempt")
+    with ExitStack() as stack:
+        reservation = stack.enter_context(lease(root / "publisher.lease", "publisher"))
+        with step("publication manifest"):
+            manifest = (reservation.parent / "dispatch.manifest").read_text(encoding="utf-8")
+        yield manifest
+
+
+# Session: one migration source and one queue pump per execution worker.
+@dataclass(frozen=True)
+class SessionDir:
+    path: Path
+    label: str
+
+
+@fixture(scope="session")
+async def session_dir() -> AsyncGenerator[SessionDir]:
+    config = await policy()
+    for number in range(1, 21):
+        label = f"slot-{number}"
+        slot = config.root / label
+        try:
+            slot.mkdir()
+        except FileExistsError:
+            continue
+        break
+    else:
+        raise RuntimeError("no branch session slot")
+    trace("session-open", label)
+    try:
+        yield SessionDir(slot, label)
+    finally:
+        slot.rmdir()
+        trace("session-close", label)
+
+
+@fixture(scope="session")
+async def migrated_template() -> AsyncGenerator[Path]:
+    slot = await session_dir()
+    config = await policy()
+    path = slot.path / "template.sqlite"
+    try:
+        with closing(sqlite3.connect(path, timeout=0.25)) as db, db:
+            _ = db.executescript(config.schema.read_text(encoding="utf-8"))
+        trace("template-open", slot.label)
+        yield path
+    finally:
+        path.unlink(missing_ok=True)
+        trace("template-close", slot.label)
+
+
+@fixture(scope="session")
+async def inputs() -> AsyncGenerator[Path]:
+    slot = await session_dir()
+    config = await policy()
+    path = slot.path / "tariffs.csv"
+    try:
+        _ = shutil.copyfile(config.catalog, path)
+        yield path
+    finally:
+        path.unlink(missing_ok=True)
+
+
+@fixture(scope="session")
+async def queue_limit() -> AsyncGenerator[int]:
+    config = await policy()
+    yield min(config.maximum, 8)
+
+
+@fixture(scope="session")
+async def dispatch() -> AsyncGenerator[Dispatch]:
+    slot = await session_dir()
+    limit = await queue_limit()
+    inbox: asyncio.Queue[Job | None] = asyncio.Queue(maxsize=limit)
+    ready = asyncio.Event()
+    trace("pump-open", slot.label)
+    async with asyncio.TaskGroup() as group:
+        _ = group.create_task(serve(inbox, ready), name="branch queue pump")
+        try:
+            async with asyncio.timeout(1):
+                await ready.wait()
+            yield Dispatch(inbox)
+        finally:
+            async with asyncio.timeout(1):
+                await inbox.put(None)
+    trace("pump-close", slot.label)
+
+
+@fixture(scope="session")
+async def recovery_flag() -> AsyncGenerator[Path]:
+    slot = await session_dir()
+    marker = slot.path / "routing.ready"
+    try:
+        yield marker
+    finally:
+        marker.unlink(missing_ok=True)
+
+
+@fixture(scope="session")
+async def recoverable_route() -> AsyncGenerator[str]:
+    slot = await session_dir()
+    marker = await recovery_flag()
+    trace("route-attempt", slot.label)
+    with lease(slot.path / "routing.lease", "route"):
+        with step("routing readiness file"):
+            target = marker.read_text(encoding="utf-8")
+        yield target
+
+
+@fixture(scope="session")
+async def session_lease() -> AsyncGenerator[Path]:
+    slot = await session_dir()
+    with lease(slot.path / "session.lease", "session") as path:
+        yield path
+
+
+@fixture(scope="run")
+def run_lease() -> Generator[Path]:
+    with lease(source_root() / "run.lease", "run") as path:
+        yield path
+
+
+# Function: fresh branch data, input workspace, handles and request builder.
+@fixture
+async def workspace(label: str) -> AsyncGenerator[Path]:
+    slot = await session_dir()
+    with TemporaryDirectory(dir=slot.path, prefix="branch-") as folder:
+        trace("workspace-open", slot.label, label)
+        try:
+            yield Path(folder)
+        finally:
+            trace("workspace-close", slot.label, label)
+
+
+@fixture
+def copy_template(directory: Path, template: Path) -> Generator[Path]:
+    path = directory / "branch.sqlite"
+    try:
+        _ = shutil.copyfile(template, path)
+        yield path
+    finally:
+        path.unlink(missing_ok=True)
+
+
+@fixture
+def ledger_files(directory: Path, path: Path) -> Generator[Ledger]:
+    cursor = sqlite3.connect(path, timeout=0.25)
+    with closing(cursor):
+        _ = cursor.execute("SELECT key FROM ledger LIMIT 0")
+        yield Ledger(path)
+        # Prove this borrower releases before its database and directory are removed.
+        _ = cursor.execute("SELECT key FROM ledger LIMIT 0")
+        trace("ledger-close", directory.parent.name)
+
+
+@fixture
+async def branch(label: str) -> AsyncGenerator[tuple[Branch, Path]]:
+    directory = await workspace(label)
+    config, template = await policy(), await migrated_template()
+    path = copy_template(directory, template)
+    yield Branch(ledger_files(directory, path), config.maximum), directory
+
+
+@fixture
+def receipt_dir(directory: Path) -> Generator[Path]:
+    path = directory / "receipts"
+    path.mkdir()
+    try:
+        yield path
+    finally:
+        shutil.rmtree(path)
+
+
+@fixture
+def receipts(directory: Path) -> Generator[Path]:
+    path = receipt_dir(directory) / "results.csv"
+    _ = path.write_text("key,balance\n", encoding="utf-8")
+    yield path
+
+
+@fixture
+def tariff_reader(path: Path) -> Generator[dict[str, int]]:
+    with ExitStack() as stack:
+        with step("tariff CSV"):
+            handle = stack.enter_context(path.open(newline="", encoding="utf-8"))
+            prices = {str(row["sku"]): int(row["cents"]) for row in csv.DictReader(handle)}
+        yield prices
+
+
+@fixture
+def intake_lock(directory: Path, label: str) -> Generator[Path]:
+    with lease(directory / f"{label}.lock", label) as path:
+        yield path
+
+
+@fixture
+def readable_intake(directory: Path, path: Path) -> Generator[dict[str, int]]:
+    # Deliberately nested ordinary acquisitions inside a managed fixture.
+    with ExitStack() as stack:
+        _ = stack.enter_context(lease(directory / "reader.lock", "reader"))
+        with step("intake tariff"):
+            prices = tariff_reader(path)
+        yield prices
+
+
+@fixture
+def intake(directory: Path, catalog: Path) -> Generator[dict[str, int]]:
+    _ = intake_lock(directory, "intake")
+    yield readable_intake(directory, catalog)
+
+
+@fixture
+def credentials(account: str) -> Generator[dict[str, str]]:
+    creds = {"owner": account}
+    try:
+        yield creds
+    finally:
+        creds.clear()
+
+
+@fixture
+def order(creds: dict[str, str], prices: dict[str, int], sku: str, amount: int, key: str) -> Generator[Request]:
+    yield Request(creds["owner"], key, prices[sku] * amount)
+
+
+@fixture
+async def terminal(label: str, *, missing_catalog: bool = False) -> AsyncGenerator[tuple[Branch, Path, dict[str, int]]]:
+    active, directory = await branch(label)
+    catalog = directory / "missing.csv" if missing_catalog else await inputs()
+    yield active, receipts(directory), intake(directory, catalog)
+
+
+@fixture
+def report_lease(directory: Path, label: str) -> Generator[Path]:
+    with lease(directory / f"{label}.lock", label) as path:
+        yield path
+
+
+@fixture
+def interrupted_intake(directory: Path) -> Generator[str]:
+    with ExitStack() as stack:
+        held = stack.enter_context(lease(directory / "pre-yield.lock", "pre-yield"))
+        held.unlink()  # model a lease lost by the time the second acquisition fails
+        with step("handoff certificate"):
+            certificate = (directory / "handoff.pem").read_text(encoding="utf-8")
+        yield certificate
+
+
+@cases(mark="medium")
+async def test_settle_and_replay(sku: str, quantity: int, *, charged: int, balance: int) -> None:
+    pump, other = await asyncio.gather(dispatch(), dispatch())
+    assert_is(pump, other)
+    active, output, prices = await terminal(sku)
+    request = order(credentials("alpha"), prices, sku, quantity, "checkout")
+    assert_eq(request.cents, charged)
+    async with asyncio.timeout(1):
+        first = await pump.submit(active, request)
+        assert_eq(first, Receipt("checkout", balance, False))
+        replayed = await pump.submit(active, request)
+        assert_eq(replayed, Receipt("checkout", balance, True))
+        with assert_raises(Conflict, match="already has another debit"):
+            _ = await pump.submit(active, Request("alpha", "checkout", 1))
+    assert_eq(active.ledger.balance("alpha"), balance)
+    assert_eq(active.ledger.entries(), [("checkout", charged)])
+    with output.open("a", encoding="utf-8") as stream:
+        _ = stream.write(f"{replayed.key},{replayed.balance}\n")
+    assert_eq(output.read_bytes(), f"key,balance\ncheckout,{balance}\n".encode())
+
+
+test_settle_and_replay.case("two-books", "book", 2, charged=46, balance=54)
+test_settle_and_replay.case("five-pens", "pen", 5, charged=35, balance=65)
+
+
+@test(mark="medium")
+async def test_rejected_then_accept() -> None:
+    pump = await dispatch()
+    active, directory = await branch("recover")
+    first = report_lease(directory, "original")
+    second = report_lease(directory, "replacement")
+    assert_ne(first, second)
+    assert_eq(first.read_text(encoding="utf-8"), "held\n")
+    assert_eq(second.read_text(encoding="utf-8"), "held\n")
+    async with asyncio.timeout(1):
+        with assert_raises(Denied, match="available funds"):
+            _ = await pump.submit(active, Request("alpha", "retry", 101))
+        assert_eq(active.ledger.balance("alpha"), 100)
+        assert_eq(active.ledger.entries(), [])
+        assert_eq(await pump.submit(active, Request("alpha", "retry", 24)), Receipt("retry", 76, False))
+    assert_eq(active.ledger.entries(), [("retry", 24)])
+
+
+@test(mark="medium")
+async def test_cached_session_retries_partial_setup() -> None:
+    marker = await recovery_flag()
+    with assert_raises(FileNotFoundError):
+        _ = await recoverable_route()
+    assert_true(not (marker.parent / "routing.lease").exists())
+    _ = marker.write_text("branch-a", encoding="utf-8")
+    assert_eq(await recoverable_route(), "branch-a")
+    marker.unlink()
+    assert_eq(await recoverable_route(), "branch-a")
+    assert_true((marker.parent / "routing.lease").is_file())
+
+
+@test(mark="medium")
+async def test_async_setup_missing() -> None:
+    _ = await terminal("async-missing", missing_catalog=True)
+
+
+@test(mark="medium")
+async def test_sync_setup_missing() -> None:
+    directory = await workspace("sync-missing")
+    _ = intake(directory, directory / "missing.csv")
+
+
+@test(mark="medium")
+async def test_session_setup_missing() -> None:
+    # Separate run selection: no retry test in this plan creates the marker.
+    _ = await recoverable_route()
+
+
+@test(mark="medium")
+async def test_partial_cleanup_masks_setup() -> None:
+    directory = await workspace("pre-yield")
+    _ = interrupted_intake(directory)
+
+
+@test(mark="medium")
+async def test_repeated_failing_function_acquisition() -> None:
+    directory = await workspace("retry")
+    path = directory / "late.csv"
+    for _i in range(2):
+        with assert_raises(FileNotFoundError):
+            _ = readable_intake(directory, path)
+        assert_true(not (directory / "reader.lock").exists())
+    _ = path.write_text("sku,cents\ncard,11\n", encoding="utf-8")
+    assert_eq(readable_intake(directory, path), {"card": 11})
+    assert_true((directory / "reader.lock").is_file())
+
+
+@test(mark="medium")
+async def test_two_function_release_failures() -> None:
+    _, directory = await branch("broken-release")
+    first = report_lease(directory, "first-report")
+    second = report_lease(directory, "second-report")
+    assert_eq(first.read_text(encoding="utf-8"), "held\n")
+    assert_eq(second.read_text(encoding="utf-8"), "held\n")
+    first.unlink()
+    second.unlink()
+
+
+@test(mark="medium")
+async def test_global_release_failures() -> None:
+    session, run_path = await session_lease(), run_lease()
+    assert_eq(session.read_text(encoding="utf-8"), "held\n")
+    assert_eq(run_path.read_text(encoding="utf-8"), "held\n")
+    session.unlink()
+    run_path.unlink()
+
+
+@cases(mark="medium")
+def test_failed_publication() -> None:
+    _ = unavailable_publisher()
+
+
+test_failed_publication.case("fresh")
+test_failed_publication.case("cached")

@@ -1,0 +1,12 @@
+--- a/settlement/store.py
++++ b/settlement/store.py
+@@ -215,7 +215,8 @@
+     if owner is not None:
+         return _repeat(
+             owner,
+-            owner["source_id"] is None and _batch_amounts(db, owner["id"]) == amounts,
++            owner["source_id"] is None
++            and sorted(_batch_amounts(db, owner["id"])) == sorted(amounts),
+         )
+     return "accepted", _insert_batch(db, tenant, key, amounts), "pending"
+ 

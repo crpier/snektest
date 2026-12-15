@@ -1,0 +1,60 @@
+--- /dev/null
++++ b/settlement_suite/test_auditors.py
+@@ -0,0 +1,57 @@
++"""Auditor grants are tenant-wide but never batch- or receipt-specific."""
++
++from snektest import assert_eq, assert_isinstance, test
++
++from .support import lab
++from .test_settlement import rows
++
++
++@test(mark="slow")
++def test_auditors_see_only_own_account_and_ledger() -> None:
++    service = lab("auditor")
++    alpha_drop, alpha_file = service.drop_path("alpha", "alpha-close")
++    beta_drop, beta_file = service.drop_path("beta", "beta-close")
++    alpha_file.write_bytes(b"amount_cents\n720\n-20\n")
++    beta_file.write_bytes(b"amount_cents\n360\n")
++    service.command("scan")
++    alpha_receipt = service.get_json(f"/v1/drops/{alpha_drop}")
++    beta_receipt = service.get_json(f"/v1/drops/{beta_drop}", "beta-reader-demo")
++    assert_eq(alpha_receipt["outcome"], "accepted")
++    assert_eq(beta_receipt["outcome"], "accepted")
++    alpha = assert_isinstance(alpha_receipt["batch_id"], str)
++    beta = assert_isinstance(beta_receipt["batch_id"], str)
++    _ = service.workers("book", "export")
++    assert_eq(service.status(alpha, "exported")["status"], "exported")
++    assert_eq(
++        service.status(beta, "exported", "beta-reader-demo")["status"], "exported"
++    )
++
++    for tenant, postings, balance in (
++        ("alpha", rows(alpha, (1, 1, 720, 720), (2, 2, -20, 700)), 700),
++        ("beta", rows(beta, (1, 1, 360, 360)), 360),
++    ):
++        auditor = f"{tenant}-auditor-demo"
++        account = service.request("/v1/account", token=auditor)
++        assert_eq(account.status, 200, msg=f"{tenant} auditor can read its own account")
++        assert_eq(account.json(), {
++            "tenant": tenant, "currency": "USD", "balance_cents": balance,
++            "last_sequence": len(postings),
++        })
++        ledger = service.request("/v1/ledger", token=auditor)
++        assert_eq(ledger.status, 200)
++        assert_eq(ledger.json(), {"entries": postings, "next_after": None})
++
++        for batch in (alpha, beta, "0" * 32, "malformed"):
++            for suffix in ("", "/export"):
++                path = f"/v1/batches/{batch}{suffix}"
++                assert_eq(service.request(path, token=auditor).status, 403, msg=path)
++        for delivery in (alpha_drop, beta_drop, "0" * 32, "malformed"):
++            path = f"/v1/drops/{delivery}"
++            assert_eq(service.request(path, token=auditor).status, 403, msg=path)
++
++        forbidden = service.submit("auditor-denial", [990], auditor)
++        assert_eq(forbidden.status, 403)
++        assert_eq(service.get_json("/v1/ledger", auditor), ledger.json())
++        allowed = service.submit("auditor-denial", [25], f"{tenant}-writer-demo")
++        assert_eq(allowed.status, 202, msg="Auditor denial did not claim the key")
++        assert_eq(allowed.json()["outcome"], "accepted")

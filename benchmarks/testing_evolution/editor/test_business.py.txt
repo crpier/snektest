@@ -1,0 +1,46 @@
+"""Supplementary public-API checks for receipt ownership and replay."""
+
+from snektest import assert_eq, assert_is, assert_raises, test
+
+from cashbook import Cashbook
+
+
+@test
+def test_books_credit_the_same_ledger_and_receipt_number_independently() -> None:
+    first = Cashbook()
+    second = Cashbook()
+    first.post("sales", key="shared-between-books", amount=12)
+    assert_eq(second.balance("sales"), 0)
+
+    second.post("sales", key="shared-between-books", amount=12)
+    assert_eq(second.balance("sales"), 12)
+    assert_eq(first.balance("sales"), 12)
+
+
+@test
+def test_ledgers_can_use_the_same_receipt_number_in_one_book() -> None:
+    book = Cashbook()
+    sales = book.post("sales", key="shared-between-ledgers", amount=30)
+    services = book.post("services", key="shared-between-ledgers", amount=45)
+
+    assert_eq((sales.tenant, sales.key, sales.amount), ("sales", "shared-between-ledgers", 30))
+    assert_eq((services.tenant, services.key, services.amount), ("services", "shared-between-ledgers", 45))
+    assert_is(book.post("sales", key="shared-between-ledgers", amount=30), sales)
+    assert_is(book.post("services", key="shared-between-ledgers", amount=45), services)
+    assert_eq(book.balance("sales"), 30)
+    assert_eq(book.balance("services"), 45)
+
+
+@test
+def test_conflicting_amount_leaves_the_original_receipt_and_balance_intact() -> None:
+    book = Cashbook()
+    original = book.post("sales", key="conflict-example", amount=20)
+
+    with assert_raises(ValueError, match="different amount"):
+        _ = book.post("sales", key="conflict-example", amount=21)
+
+    assert_eq(book.balance("sales"), 20)
+    assert_is(book.post("sales", key="conflict-example", amount=20), original)
+    assert_eq(book.balance("sales"), 20)
+    book.post("sales", key="after-conflict", amount=5)
+    assert_eq(book.balance("sales"), 25)

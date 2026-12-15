@@ -1,4 +1,4 @@
-"""Copy to a disposable project; one named case intentionally fails."""
+"""Copy to a disposable project; deliberate failures exercise editor reports."""
 
 lazy from pathlib import Path
 
@@ -33,3 +33,30 @@ def test_square(value: int, *, expected: int) -> None:
 
 for value, expected in ((2, 4), (3, 9)):
     test_square.case(f"row {value}", value, expected=expected)
+
+
+_order_state: list[str] = []
+
+
+@test(mark="fast")
+def test_order_sensitive() -> None:
+    assert_eq(_order_state, [])
+
+
+@test(mark="fast")
+def test_order_polluter() -> None:
+    _order_state.append("previous test ran")
+
+
+@test(mark="fast")
+def test_nested_diagnostic() -> None:
+    try:
+        _ = int("hidden explicit-cause context")
+    except ValueError:
+        leaf = ValueError("bad manifest entry")
+        leaf.add_note("retry after rebuilding the manifest")
+        inner = ExceptionGroup("manifest details", [leaf, TypeError()])
+        tail = [ValueError(f"extra member {number}") for number in range(40)]
+        batch = ExceptionGroup("manifest batch failed", [inner, *tail])
+        batch.add_note("checking staged entries")
+        raise RuntimeError from batch

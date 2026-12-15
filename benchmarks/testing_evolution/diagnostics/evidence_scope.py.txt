@@ -1,0 +1,76 @@
+"""Disposable Linux prototype, not a Snektest API. All labels/sources are opt-in."""
+
+import os
+import stat
+from collections.abc import Callable, Generator
+from contextlib import contextmanager
+from pathlib import Path
+
+READ_BYTES = 1024
+BODY_CHARS = 480
+
+
+def display(text: str) -> str:
+    # Keep useful line breaks, never emit raw terminal controls (including bidi).
+    # Escape then clip on piece boundaries; do not construct a large rendering.
+    pieces: list[str] = []
+    size = 0
+    for char in text:
+        piece = char if char == "\n" or char.isprintable() else ascii(char)[1:-1]
+        if size + len(piece) > BODY_CHARS - 3:
+            return "".join(pieces) + "..."
+        pieces.append(piece)
+        size += len(piece)
+    return "".join(pieces)
+
+
+def file_tail(path: Path, project: Callable[[bytes], str]) -> str:
+    """One read from a known file under an already private, owned directory.
+
+    Never accept a path from service output. Require a projection; this is not
+    redaction or a filesystem sandbox. A projection must tolerate a partial line.
+    """
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        try:
+            info = os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode):
+                return "(not a regular file)"
+            offset = max(0, info.st_size - READ_BYTES)
+            tail = os.pread(fd, READ_BYTES, offset)
+        finally:
+            os.close(fd)
+    except OSError:
+        return "(tail unavailable)"  # Never include the path or OS error text.
+    prefix = "(last 1024 bytes)\n" if offset else ""
+    return prefix + project(tail)
+
+
+def _note(error: Exception, label: str, supplier: Callable[[], str]) -> None:
+    try:
+        payload = display(supplier())
+    except Exception:
+        payload = "(observation unavailable)"
+    try:
+        BaseException.add_note(error, f"{display(label[:64])}:\n{payload}")
+    except Exception:
+        # Unusual exceptions can already have malformed __notes__.
+        pass
+
+
+@contextmanager
+def failure_evidence(
+    label: str,
+    observe: Callable[[], str],
+    *,
+    tail: tuple[Path, Callable[[bytes], str]] | None = None,
+) -> Generator[None]:
+    """Read only on an escaping Exception; never classify, replace or suppress it."""
+    try:
+        yield
+    except Exception as error:
+        _note(error, label, observe)
+        if tail is not None:
+            path, project = tail
+            _note(error, f"{label[:50]} tail", lambda: file_tail(path, project))
+        raise

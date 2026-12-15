@@ -1,0 +1,11 @@
+--- a/settlement/http.py
++++ b/settlement/http.py
+@@ -146,6 +146,8 @@
+ 
+ @app.get("/v1/batches/<batch_id>")
+ def batch_status(batch_id: str) -> Response:
++    if g.role == "reader":
++        abort(403, "This token cannot read batch status")
+     row = find_batch(batch_id)
+     return jsonify(
+         batch_id=batch_id,

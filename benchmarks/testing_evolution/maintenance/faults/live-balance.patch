@@ -1,0 +1,24 @@
+--- a/settlement/report.py
++++ b/settlement/report.py
+@@ -6,7 +6,7 @@
+ from typing import TextIO
+ 
+ from .config import ID, MAX_ROWS
+-from .store import POSTING_COLUMNS, POSTINGS, database
++from .store import POSTING_COLUMNS, database
+ 
+ COLUMNS = (*POSTING_COLUMNS, "currency")
+ 
+@@ -16,8 +16,10 @@
+         raise ValueError("Invalid batch ID")
+     with database() as db:
+         rows = db.execute(
+-            f"SELECT {POSTINGS}, 'USD' AS currency FROM ledger "
+-            "WHERE batch_id=? ORDER BY position LIMIT ?",
++            "SELECT l.batch_id, l.position, l.sequence, l.amount_cents, "
++            "a.balance_cents, 'USD' AS currency "
++            "FROM ledger AS l JOIN accounts AS a ON a.tenant=l.tenant "
++            "WHERE l.batch_id=? ORDER BY l.position LIMIT ?",
+             (batch_id, MAX_ROWS + 1),
+         ).fetchall()
+     if not 1 <= len(rows) <= MAX_ROWS:

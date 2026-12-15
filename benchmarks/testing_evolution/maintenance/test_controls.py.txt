@@ -1,0 +1,292 @@
+"""Independent mutation reachability probes: only the public HTTP/operator seams."""
+
+import csv
+from collections.abc import Generator
+from contextlib import closing
+from http.client import HTTPConnection
+from io import StringIO
+from json import dumps
+from pathlib import Path
+from tempfile import TemporaryDirectory, mkdtemp
+
+from snektest import (
+    assert_eq,
+    assert_is_none,
+    assert_isinstance,
+    assert_true,
+    fixture,
+    test,
+)
+
+from settlement_suite.support import RUN, Child, Lab, Reply, children, lab
+
+WRITER = "alpha-writer-demo"
+AUDITOR = "alpha-auditor-demo"
+HEADER = [
+    "batch_id",
+    "position",
+    "sequence",
+    "amount_cents",
+    "balance_cents",
+    "currency",
+]
+
+
+def owner(reply: Reply) -> str:
+    value = reply.json().get("batch_id")
+    if not isinstance(value, str):
+        raise ValueError(f"Expected a submission owner on HTTP {reply.status}")
+    return value
+
+
+def refund(service: Lab, batch: str, key: str, cents: int) -> Reply:
+    headers = {
+        "Authorization": f"Bearer {WRITER}",
+        "Idempotency-Key": key,
+        "Content-Type": "application/json",
+    }
+    with closing(HTTPConnection("127.0.0.1", service.port, timeout=1.5)) as conn:
+        conn.request(
+            "POST",
+            f"/v1/batches/{batch}/refunds",
+            body=dumps({"position": 1, "amount_cents": cents}).encode(),
+            headers=headers,
+        )
+        with conn.getresponse() as response:
+            return Reply(
+                response.status,
+                {key.lower(): value for key, value in response.getheaders()},
+                response.read(128 * 1024 + 1),
+            )
+
+
+def drop(service: Lab, key: str, csv_bytes: bytes) -> str:
+    delivery, final = service.drop_path("alpha", key)
+    temp = final.with_suffix(".part")
+    temp.write_bytes(csv_bytes)
+    temp.rename(final)
+    service.command("scan")
+    return delivery
+
+
+@test(mark="slow")
+def test_auditor_cannot_read_own_batch_detail() -> None:
+    service = lab("auditor-control")
+    submit = service.submit("secret-detail", [110])
+    assert_eq(submit.status, 202)
+    detail = f"/v1/batches/{owner(submit)}"
+    assert_eq(service.request(detail).status, 200)
+    assert_eq(service.request("/v1/account", token=AUDITOR).status, 200)
+    assert_eq(service.request("/v1/ledger", token=AUDITOR).status, 200)
+    assert_eq(service.request(f"{detail}/export", token=AUDITOR).status, 403)
+    assert_eq(service.request("/v1/batches/not-an-id", token=AUDITOR).status, 403)
+    response = service.request(detail, token=AUDITOR)
+    print(
+        f"own batch detail: HTTP {response.status}, batch metadata={response.json().get('batch_id') is not None}"
+    )
+    assert_eq(response.status, 403)
+
+
+@test(mark="slow")
+def test_export_contains_usd_without_changing_ledger_fields() -> None:
+    service = lab("csv-control")
+    service.workers("book", "export")
+    submit = service.submit("currency-row", [17])
+    assert_eq(submit.status, 202)
+    batch = owner(submit)
+    status = service.status(batch, "exported")
+    assert_eq(status.get("status"), "exported")
+    response = service.request(f"/v1/batches/{batch}/export")
+    assert_eq(response.status, 200)
+    text = response.body.decode("utf-8")
+    header, row = list(csv.reader(StringIO(text)))
+    assert_eq(header, HEADER)
+    assert_eq(row[:5], [batch, "1", "1", "17", "17"])
+    assert_eq(response.body.count(b"\n"), 2)
+    assert_true(response.body.endswith(b"\n"))
+    assert_eq(response.body.count(b"\r"), 0)
+    ledger = service.get_json("/v1/ledger")
+    assert_eq(
+        ledger.get("entries"),
+        [
+            {
+                "batch_id": batch,
+                "position": 1,
+                "sequence": 1,
+                "amount_cents": 17,
+                "balance_cents": 17,
+            },
+        ],
+    )
+    print(f"exported currency: {row[5]}")
+    assert_eq(row[5], "USD")
+
+
+@test(mark="slow")
+def test_pending_refund_reserves_before_booking_restarts() -> None:
+    service = lab("pending-control")
+    (book,) = service.workers("book")
+    original = service.submit("source", [500])
+    assert_eq(original.status, 202)
+    source = owner(original)
+    assert_eq(service.status(source, "booked").get("status"), "booked")
+    book.stop()
+    first = refund(service, source, "reserve-first", 350)
+    assert_eq(first.status, 202)
+    reservation = owner(first)
+    assert_eq(service.get_json(f"/v1/batches/{reservation}").get("status"), "pending")
+    assert_eq(service.get_json("/v1/account").get("balance_cents"), 500)
+    second = refund(service, source, "reserve-second", 151)
+    print(
+        f"second refund: HTTP {second.status}, outcome={second.json().get('outcome')}, has Location={'location' in second.headers}"
+    )
+    assert_eq(second.status, 409)
+    assert_is_none(second.headers.get("location"))
+    assert_eq(second.json().get("error"), "Refund exceeds the remaining amount")
+    exact = refund(service, source, "reserve-second", 150)
+    assert_eq(exact.status, 202)
+    replay = refund(service, source, "reserve-first", 350)
+    assert_eq(replay.status, 200)
+    assert_eq(owner(replay), reservation)
+
+
+@test(mark="slow")
+def test_csv_replay_folds_existing_http_owner_key() -> None:
+    service = lab("key-control")
+    original = service.submit("Daily-1", [23, -4])
+    assert_eq(original.status, 202)
+    batch = owner(original)
+    delivery = drop(service, "daily-1", b"amount_cents\n23\n-4\n")
+    receipt = service.get_json(f"/v1/drops/{delivery}")
+    assert_eq(receipt.get("idempotency_key"), "daily-1")
+    print(
+        f"CSV receipt: outcome={receipt.get('outcome')}, same owner={receipt.get('batch_id') == batch}"
+    )
+    assert_eq(receipt.get("outcome"), "replay")
+    assert_eq(receipt.get("batch_id"), batch)
+    assert_eq(
+        service.get_json(f"/v1/batches/{batch}").get("idempotency_key"), "Daily-1"
+    )
+    repeat = service.submit("DAILY-1", [23, -4])
+    assert_eq(repeat.status, 200)
+    assert_eq(owner(repeat), batch)
+
+
+@test(mark="slow")
+def test_delayed_report_retains_historical_balance() -> None:
+    service = lab("renderer-control")
+    service.workers("book")
+    first = service.submit("earlier", [10, -4])
+    assert_eq(first.status, 202)
+    earlier = owner(first)
+    assert_eq(service.status(earlier, "booked").get("status"), "booked")
+    second = service.submit("later", [8])
+    assert_eq(second.status, 202)
+    assert_eq(service.status(owner(second), "booked").get("status"), "booked")
+    assert_eq(service.get_json("/v1/account").get("balance_cents"), 14)
+    assert_eq(service.request(f"/v1/batches/{earlier}/export").status, 409)
+    service.workers("export")
+    assert_eq(service.status(earlier, "exported").get("status"), "exported")
+    report = service.request(f"/v1/batches/{earlier}/export")
+    assert_eq(report.status, 200)
+    rows = list(csv.reader(StringIO(report.body.decode("utf-8"))))
+    balances = [row[4] for row in rows[1:]]
+    print(f"delayed export balances: {balances!r}")
+    assert_eq(balances, ["10", "6"])
+
+
+@fixture
+def v5_instance() -> Generator[tuple[Lab, Path]]:
+    RUN.mkdir(mode=0o700, parents=True, exist_ok=True)
+    logs = Path(mkdtemp(prefix="migration-control-", dir=RUN))
+    with (
+        TemporaryDirectory(prefix="s-", dir=RUN) as state,
+        children() as brokers,
+        children() as jobs,
+        children() as intake,
+    ):
+        service = Lab(Path(state), logs, brokers, jobs, intake)
+        target = service.app
+        service.app = target.parent / "v5"
+        service.command("init")
+        service.serve()
+        yield service, target
+
+
+def stop_all(processes: list[Child]) -> None:
+    for child in reversed(processes):
+        child.stop()
+
+
+@test(mark="slow")
+def test_v5_upgrade_keeps_existing_pending_refund_reservation() -> None:
+    service, target = v5_instance()
+    (book, export) = service.workers("book", "export")
+    delivery = drop(service, "Source-From-V5", b"amount_cents\n500\n-25\n")
+    receipt_path = f"/v1/drops/{delivery}"
+    receipt = service.get_json(receipt_path)
+    assert_eq(receipt.get("outcome"), "accepted")
+    source = assert_isinstance(receipt["batch_id"], str)
+    source_path = f"/v1/batches/{source}"
+    exported = service.status(source, "exported")
+    assert_eq(exported.get("status"), "exported")
+    report_path = f"{source_path}/export"
+    report = service.request(report_path)
+    assert_eq(report.status, 200)
+    assert_eq(
+        report.body,
+        (
+            ",".join(HEADER)
+            + "\n"
+            + f"{source},1,1,500,500,USD\n{source},2,2,-25,475,USD\n"
+        ).encode(),
+    )
+    book.stop()
+    export.stop()
+    first = refund(service, source, "Pending-From-V5", 350)
+    assert_eq(first.status, 202)
+    reservation = owner(first)
+    pending = service.get_json(f"/v1/batches/{reservation}")
+    assert_eq(pending.get("status"), "pending")
+    account = service.get_json("/v1/account")
+    assert_eq(account.get("balance_cents"), 475)
+    assert_eq(account.get("last_sequence"), 2)
+    ledger = service.get_json("/v1/ledger")
+    stop_all(service.intake)
+    service.broker.stop()
+
+    service.app = target
+    service.command("init")
+    service.command("init")
+    service.broker = service.redis()
+    service.serve()
+    assert_eq(service.get_json(receipt_path), receipt)
+    assert_eq(service.get_json(source_path), exported)
+    assert_eq(service.get_json(f"/v1/batches/{reservation}"), pending)
+    assert_eq(service.get_json("/v1/account"), account)
+    assert_eq(service.get_json("/v1/ledger"), ledger)
+    migrated_report = service.request(report_path)
+    assert_eq(migrated_report.status, 200)
+    assert_eq(migrated_report.body, report.body)
+    source_replay = service.submit("source-from-v5", [500, -25])
+    assert_eq(source_replay.status, 200)
+    assert_eq(owner(source_replay), source)
+
+    excess = refund(service, source, "After-Migration", 151)
+    print(
+        f"post-upgrade refund: HTTP {excess.status}, outcome={excess.json().get('outcome')}, has Location={'location' in excess.headers}"
+    )
+    assert_eq(excess.status, 409)
+    assert_is_none(excess.headers.get("location"))
+    assert_eq(excess.json().get("error"), "Refund exceeds the remaining amount")
+    refund_replay = refund(service, source, "pending-from-v5", 350)
+    assert_eq(refund_replay.status, 200)
+    assert_eq(owner(refund_replay), reservation)
+    last = refund(service, source, "After-Migration", 150)
+    assert_eq(last.status, 202)
+    service.workers("book", "export")
+    service.command("reconcile")
+    assert_eq(service.status(reservation, "exported").get("status"), "exported")
+    assert_eq(service.status(owner(last), "exported").get("status"), "exported")
+    assert_eq(service.get_json("/v1/account").get("balance_cents"), -25)
+    assert_eq(service.get_json("/v1/account").get("last_sequence"), 4)

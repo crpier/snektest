@@ -50,14 +50,21 @@ repeat the setup above for each wheel. The checks cover:
   before the post-run selection check could flag the mismatch.
 - An exact `[id]` rerun works after an edit and imports the test module once;
   deleting the row produces a collection error without running a sibling.
-- `f` refuses cleanly both on a traceback-free pass and on an exception whose
-  frames are all outside the selected file. `d` still jumps to the declaration.
+- A real reversed pair fails in the console and emits `Replay order:`. Then
+  `:SnekFailed` runs only the saved test, which passes alone. The hint is absent
+  on empty history, SKIP, XFAIL, stale history, and a passing body with failed
+  fixture teardown.
+- `:SnekOutput` shows types even with blank messages and preserves nested cause
+  and group details, including teardown notes. It omits hidden context and
+  signals truncation. `f` refuses cleanly on a traceback-free pass or when all
+  frames are outside the selected file; `d` still jumps to the declaration.
 - The report and picker leave unrelated, unsaved file buffers with colliding
   names intact. The original picker freshness, history, and debugger checks
   still run.
 
 ```sh
-timeout -k 3s 45s nvim --headless -u NONE -i NONE -l "$SNEK_ADAPTER/headless.lua"
+mkdir -m 700 "$work/home"
+HOME="$work/home" timeout -k 3s 45s nvim --headless -u NONE -i NONE -l "$SNEK_ADAPTER/headless.lua"
 cp "$SNEK_ADAPTER/test_editor_demo.py.txt" "$SNEK_DEMO_CWD/test_editor demo.py"
 export XDG_CACHE_HOME="$work/interactive-cache"
 nvim -u NONE -i NONE "$SNEK_DEMO_CWD/test_editor demo.py"
@@ -86,8 +93,8 @@ accumulating list: a passing subset can clear it.
 | --- | --- |
 | `:SnekNearest` | Run the exact test enclosing the originally invoked line, or the case registered on that line. For multiple candidates, choose one with Enter; `q` cancels. No preceding-test, whole-function, or file fallback. |
 | `:SnekRerun` | Rerun the last exact editor selection, independent of cursor and history. A named `[id]` goes straight to the CLI, which rejects a stale ID. A previous plain test is previewed before execution and must still select exactly the same bare selector. If it became `@cases`, use `:SnekNearest` to choose a row. `:SnekFailed` does not replace this selection. |
-| `:SnekFailed` | Preview the project's real `--failed` list with `--collect-only`, then run `--failed`. Missing/stale history is an error; an empty history runs zero tests. |
-| `:SnekOutput` | Focus the latest scratch report. Read status, captured output, and exception messages; on a result, `f` jumps to a traceback frame in its test file if one exists, and `d` jumps to the declaration. `q` closes the view. |
+| `:SnekFailed` | Preview the project's real `--failed` list with `--collect-only`, then run `--failed`. Missing/stale history is an error; an empty history runs zero tests. If the confirmed, nonempty selection all passes and the command succeeds, the report explains what was rerun. |
+| `:SnekOutput` | Focus the latest scratch report. Read status, captured output, and bounded exception types, messages, and notes. On a result, `f` jumps to a traceback frame in its test file if one exists, and `d` jumps to the declaration. `q` closes the view. |
 | `:SnekDebug` | Resolve one exact target as for nearest, then open a real local `--pdb` PTY. Try the failing `test_price.case(...17...)` row. Enter `p actual` and `q` at `(Pdb)`. No JSON/debugger multiplexing and no history writes. |
 | `:SnekStop` | Cancel a picker or stop the active job. JSON jobs have a 30-second process-group limit (`timeout_ms` at setup); the debugger job has a two-minute limit. These limits do not certify teardown or stop descendants that detach themselves. |
 
@@ -111,6 +118,12 @@ registration that changes between imports can still change selection. The
 adapter disables navigation if a run's result selectors differ from the expected
 selection. It does not track dependency-source changes or jump to external/library
 frames.
+
+A successful `:SnekFailed` report with only passing cases is not evidence that
+those cases pass in their original suite or order. If the original console output
+has `Replay order:`, use it to rerun that selection and order with the same
+launcher and environment. The editor does not reconstruct or automatically
+replay the original run; history only saves selectors.
 
 ## What the real interfaces showed
 
@@ -137,9 +150,13 @@ frames.
   a `--failed` preview. There is no public token for a previously validated plan
   or a history snapshot. Import side effects can therefore occur twice, and an
   import-heavy project will pay twice. A bracketed rerun needs only the CLI run
-  because its selector cannot expand to sibling rows. The small report view keeps
-  output, main messages and candidate locations, but not all notes from nested
-  diagnostics, warnings, measurements, or live progress.
+  because its selector cannot expand to sibling rows.
+- The report follows explicit causes and exception-group members. It omits
+  implicit context from both display and traceback jumps: JSON v1 includes
+  `context` but does not indicate whether Python suppressed it (`raise ... from
+  None`). Fixture teardown details stay under their scope and fixture name.
+  The view caps diagnostic depth, node and note counts, and message/note length;
+  it does not display warnings, measurements, or live progress.
 
 ### Historical timings (original prototype, 0.17.0)
 

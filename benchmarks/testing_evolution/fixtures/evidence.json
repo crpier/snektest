@@ -1,0 +1,33 @@
+{
+  "matrix_rows_checked": 27,
+  "strict_ty": true,
+  "clean_process_and_temp_audits": 27,
+  "healthy_body_passes_each_cli_plan": 10,
+  "red_body_and_teardown_counts_each_cli_plan": {
+    "passed": 2,
+    "errors": 7,
+    "fixture_teardown_failed": 2,
+    "session_teardown_failed": 1,
+    "run_teardown_failed": 1
+  },
+  "setup_paths_verified": [
+    "terminal (function) -> intake (function) -> readable_intake (function) -> tariff_reader (function)",
+    "intake (function) -> readable_intake (function) -> tariff_reader (function)",
+    "recoverable_route (session)",
+    "interrupted_intake (function)"
+  ],
+  "function_release_attempt_order": [
+    "second-report",
+    "first-report"
+  ],
+  "failed_run_publication_attempts_for_two_errors": 1,
+  "origin_of_run_publication_breadcrumb": "stdlib pathlib.open",
+  "partial_unwind_primary_and_earlier_error": [
+    "LeaseReleaseError",
+    "FileNotFoundError"
+  ],
+  "sync_token_reset_error_both_scopes_local_and_one_worker": "ValueError",
+  "lexical_rollback_and_successful_retry_verified": true,
+  "managed_orders_visible_after_body_error": 1,
+  "global_only_rerun_selectors": []
+}

@@ -1,0 +1,12 @@
+--- a/supervise.py
++++ b/supervise.py
+@@ -177,7 +177,8 @@
+         "PYTHONDONTWRITEBYTECODE": "1", "PYTHONNOUSERSITE": "1",
+         "SETTLEMENT_APP_DIR": str(app), "SETTLEMENT_REDIS_BIN": str(redis),
+     }
+-    for key, name in [("HOME", "h"), ("XDG_CACHE_HOME", "c"), ("XDG_CONFIG_HOME", "f"),
++    for key, name in [("UV_CACHE_DIR", "uv"), ("HOME", "h"), ("XDG_CACHE_HOME", "c"),
++                      ("XDG_CONFIG_HOME", "f"),
+                       ("XDG_DATA_HOME", "d"), ("XDG_STATE_HOME", "s"), ("XDG_RUNTIME_DIR", "r")]:
+         path = temp / name
+         path.mkdir(mode=0o700)

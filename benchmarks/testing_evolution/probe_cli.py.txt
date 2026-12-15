@@ -1,0 +1,132 @@
+"""Exercise CLI documentation, overrides, and phase calls on one source copy.
+
+Prefer running with PYTHONPATH set to the named source tree. Put output and
+all staging in a private, disposable scratch directory outside that tree.
+"""
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+
+PROFILE = '''
+import asyncio, cProfile, io, json, pstats, sys
+from contextlib import redirect_stdout
+from snektest.cli import main, main_inner
+
+profiler = cProfile.Profile()
+with redirect_stdout(io.StringIO()) as output:
+    if sys.argv.pop(1) == "embedded":
+        code = profiler.runcall(main_inner, async_runner=asyncio.run)
+    else:
+        try:
+            profiler.runcall(main)
+        except SystemExit as error:
+            code = error.code
+counts = {"configure": 0, "parse": 0}
+for (file, line, name), (primitive, total, *_rest) in pstats.Stats(profiler).stats.items():
+    if file.endswith("/snektest/cli.py") and name in counts:
+        counts[name] += total
+print(json.dumps({"exit": code, "calls": counts, "printed": output.getvalue()}))
+'''
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--source", type=Path, required=True)
+    parser.add_argument("--scratch", type=Path, required=True)
+    options = parser.parse_args()
+    readme = (options.source / "README.md").read_text()
+    with tempfile.TemporaryDirectory(dir=options.scratch) as root:
+        project = Path(root)
+        env = os.environ | {
+            "PYTHONPATH": str(options.source.resolve()),
+            "XDG_CACHE_HOME": str(project / "cache"),
+        }
+
+        def cli(*args, expected=0, prefix=("-m", "snektest")):
+            proc = subprocess.run(
+                [sys.executable, "-B", "-X", "context_aware_warnings=1", *prefix, *args],
+                env=env, cwd=project, check=False, capture_output=True, text=True, timeout=12,
+            )
+            if proc.returncode != expected:
+                raise ValueError(f"CLI exit {proc.returncode}, expected {expected}: {proc.stdout}{proc.stderr}")
+            return proc.stdout
+
+        snippet, = re.findall(r"```python\n(.*?)\n```", readme.split("## Compatibility")[0], re.S)
+        name = "test_shipping.py"
+        selector = name + "::test_shipping_is_free_at_threshold"
+        (project / name).write_text(snippet + "\n")
+        for args in ((), (selector,)):
+            if "1 passed" not in cli(*args):
+                raise ValueError("README quick start did not pass")
+
+        help_text = cli("--help")
+        if cli("--agent-docs", "all") != cli("--llms", "all"):
+            raise ValueError("guide aliases disagree")
+        if cli("--examples") != cli("examples"):
+            raise ValueError("example-index aliases disagree")
+        printed = cli("--example", "parametrize")
+        if printed != cli("example", "parametrize"):
+            raise ValueError("example-source aliases disagree")
+        examples = project / "examples"
+        examples.mkdir()
+        (examples / "test_parametrize.py").write_text(printed)
+        named_case = "examples/test_parametrize.py::test_cartesian_product[hello-world]"
+        if named_case not in cli("--collect-only", "./examples"):
+            raise ValueError("directory and guide collided")
+        preview = json.loads(cli("--collect-only", "--json-output", named_case))
+        if [row["name"] for row in preview["tests"]] != [named_case]:
+            raise ValueError("selector did not uniquely identify the printed row")
+        for flags in ((), ("--workers", "1")):
+            result = json.loads(cli("--json-output", *flags, named_case))
+            if [(row["name"], row["status"]) for row in result["tests"]] != [(named_case, "passed")]:
+                raise ValueError("printed row did not pass")
+
+        (project / "pyproject.toml").write_text(
+            f'[tool.snektest]\ntest_paths = ["{name}"]\nmark = "fast"\njson_output = true\n'
+        )
+        if json.loads(cli("--collect-only", expected=2))["error"]["category"] != "collection":
+            raise ValueError("unmarked test unexpectedly selected by project default")
+        both = ("--no-mark", "--no-json-output")
+        if "1 passed" not in cli(*both):
+            raise ValueError("documented one-command override did not work")
+        counts = []
+        for runner in ("standalone", "embedded"):
+            for progress in ((), ("--progress-output", runner + ".jsonl")):
+                profile = json.loads(cli(runner, "--no-cache", *both, *progress, prefix=("-c", PROFILE)))
+                if profile["exit"] != 0 or "1 passed" not in profile["printed"]:
+                    raise ValueError("profiled CLI did not pass")
+                if progress:
+                    events = [json.loads(line) for line in (project / progress[1]).read_text().splitlines()]
+                    if (events[-1]["event"], events[-1]["status"]) != ("run_finished", "completed"):
+                        raise ValueError("profiled progress did not complete")
+                counts.append({"launcher": runner, "with_progress": bool(progress), **profile["calls"]})
+
+        config = project / "pyproject.toml"
+        with config.open("a") as stream:
+            stream.write('junit_output = "collision.jsonl"\n')
+        collision = json.loads(cli("--no-mark", "--progress-output", "collision.jsonl", expected=2))
+        if collision["error"]["category"] != "configuration" or "must differ" not in collision["error"]["message"]:
+            raise ValueError("configured JUnit/progress collision was not rejected")
+        events = [json.loads(line) for line in (project / "collision.jsonl").read_text().splitlines()]
+        kinds = [event["event"] for event in events]
+        if (kinds[0] != "run_started" or kinds[-1] != "run_finished"
+                or "collection_started" in kinds or events[-1]["status"] != "error"):
+            raise ValueError(f"bad configured collision progress: {kinds}, {events[-1]['status']}")
+
+        project_defaults = readme.split("### Project defaults\n", 1)[1].split("\n### ", 1)[0]
+        print(json.dumps({"help_words": len(help_text.split()),
+                          "project_defaults_words": len(project_defaults.split()),
+                          "printed_example_and_aliases": "verified", "documented_override": "verified",
+                          "configured_report_collision": "rejected_with_progress_error",
+                          "phase_calls": counts}))
+
+
+if __name__ == "__main__":
+    main()

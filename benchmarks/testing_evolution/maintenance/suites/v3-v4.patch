@@ -1,0 +1,94 @@
+--- /dev/null
++++ b/settlement_suite/test_key_folding.py
+@@ -0,0 +1,91 @@
++"""Fold keys across channels, not batch order, operation identity, or tenants."""
++
++from snektest import assert_eq, assert_isinstance, assert_ne, test
++
++from .support import lab
++from .test_refunds import owner
++from .test_settlement import rows
++
++
++@test(mark="slow")
++def test_folded_http_and_csv_keys_preserve_owner_and_receipt_spelling() -> None:
++    service = lab("folded-intake")
++    alpha = owner(service.submit("Daily-1", [700, -20]), 202, "accepted")
++    assert_eq(owner(service.submit("daily-1", [700, -20]), 200, "replay"), alpha)
++    assert_eq(owner(service.submit("DAILY-1", [-20, 700]), 409, "conflict"), alpha)
++    beta_writer = "beta-writer-demo"
++    beta_reader = "beta-reader-demo"
++    beta = owner(service.submit("dAILY-1", [75], beta_writer), 202, "accepted")
++    assert_ne(beta, alpha)
++    assert_eq(owner(service.submit("DAILY-1", [75], beta_writer), 200, "replay"), beta)
++    _ = service.workers("book")
++    assert_eq(service.status(alpha, "booked")["idempotency_key"], "Daily-1")
++    assert_eq(service.status(beta, "booked", beta_reader)["idempotency_key"], "dAILY-1")
++
++    for spelling, payload, expected in (
++        ("DAily-1", b"amount_cents\n700\n-20\n", "replay"),
++        ("dailY-1", b"amount_cents\n-20\n700\n", "conflict"),
++    ):
++        delivery, path = service.drop_path("alpha", spelling)
++        path.write_bytes(payload)
++        service.command("scan")
++        receipt = service.get_json(f"/v1/drops/{delivery}")
++        assert_eq((receipt["idempotency_key"], receipt["outcome"], receipt["batch_id"]),
++                  (spelling, expected, alpha))
++
++    delivery, path = service.drop_path("alpha", "Csv_First")
++    path.write_bytes(b"amount_cents\n130\n-30\n")
++    service.command("scan")
++    receipt = service.get_json(f"/v1/drops/{delivery}")
++    assert_eq((receipt["outcome"], receipt["idempotency_key"]), ("accepted", "Csv_First"))
++    csv = assert_isinstance(receipt["batch_id"], str)
++    assert_ne(csv, alpha)
++    assert_eq(owner(service.submit("csv_first", [130, -30]), 200, "replay"), csv)
++    assert_eq(owner(service.submit("CSV_FIRST", [-30, 130]), 409, "conflict"), csv)
++    assert_eq(service.status(csv, "booked")["idempotency_key"], "Csv_First")
++    assert_eq(service.get_json("/v1/ledger"), {
++        "entries": rows(alpha, (1, 1, 700, 700), (2, 2, -20, 680))
++        + rows(csv, (1, 3, 130, 810), (2, 4, -30, 780)),
++        "next_after": None,
++    })
++    assert_eq(service.get_json("/v1/ledger", beta_reader), {
++        "entries": rows(beta, (1, 1, 75, 75)), "next_after": None,
++    })
++
++
++@test(mark="slow")
++def test_folded_refund_keys_are_tenant_scoped_and_operation_sensitive() -> None:
++    service = lab("folded-refunds")
++    beta_writer = "beta-writer-demo"
++    beta_reader = "beta-reader-demo"
++    source = owner(service.submit("source", [300, 50]), 202, "accepted")
++    beta_source = owner(service.submit("SOURCE", [350], beta_writer), 202, "accepted")
++    _ = service.workers("book")
++    assert_eq(service.status(source, "booked")["status"], "booked")
++    assert_eq(service.status(beta_source, "booked", beta_reader)["status"], "booked")
++
++    refund = owner(service.refund(source, "Credit-Back", 1, 300), 202, "accepted")
++    assert_eq(owner(service.refund(source, "credit-back", 1, 300), 200, "replay"), refund)
++    assert_eq(owner(service.refund(source, "CREDIT-BACK", 1, 299), 409, "conflict"), refund)
++    assert_eq(owner(service.submit("credit-BACK", [-300]), 409, "conflict"), refund)
++    beta = owner(service.refund(beta_source, "CREDIT-back", 1, 300, beta_writer), 202, "accepted")
++    assert_ne(beta, refund)
++    assert_eq(owner(service.refund(beta_source, "credit-back", 1, 300, beta_writer), 200, "replay"), beta)
++
++    delivery, path = service.drop_path("alpha", "cReDit-Back")
++    path.write_bytes(b"amount_cents\n-300\n")
++    service.command("scan")
++    receipt = service.get_json(f"/v1/drops/{delivery}")
++    assert_eq((receipt["idempotency_key"], receipt["outcome"], receipt["batch_id"]),
++              ("cReDit-Back", "conflict", refund))
++    assert_eq(service.status(refund, "booked")["idempotency_key"], "Credit-Back")
++    assert_eq(service.status(beta, "booked", beta_reader)["idempotency_key"], "CREDIT-back")
++    assert_eq(service.get_json("/v1/ledger"), {
++        "entries": rows(source, (1, 1, 300, 300), (2, 2, 50, 350))
++        + rows(refund, (1, 3, -300, 50)),
++        "next_after": None,
++    })
++    assert_eq(service.get_json("/v1/ledger", beta_reader), {
++        "entries": rows(beta_source, (1, 1, 350, 350)) + rows(beta, (1, 2, -300, 50)),
++        "next_after": None,
++    })
