@@ -1,0 +1,126 @@
+"""SQLite is the source of truth; neither receipts nor ledger entries live in Redis."""
+
+import json
+import sqlite3
+from collections.abc import Iterator
+from contextlib import closing, contextmanager
+from uuid import uuid4
+
+from .config import TENANTS, settings
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS accounts (
+    tenant TEXT PRIMARY KEY,
+    balance_cents INTEGER NOT NULL DEFAULT 0,
+    last_sequence INTEGER NOT NULL DEFAULT 0
+) STRICT;
+CREATE TABLE IF NOT EXISTS batches (
+    id TEXT PRIMARY KEY,
+    tenant TEXT NOT NULL REFERENCES accounts(tenant),
+    idem_key TEXT NOT NULL,
+    amounts TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','booked','exported')),
+    report_hash TEXT,
+    UNIQUE (tenant, idem_key),
+    CHECK ((status = 'exported') = (report_hash IS NOT NULL))
+) STRICT;
+CREATE TABLE IF NOT EXISTS ledger (
+    tenant TEXT NOT NULL REFERENCES accounts(tenant),
+    sequence INTEGER NOT NULL,
+    batch_id TEXT NOT NULL REFERENCES batches(id),
+    position INTEGER NOT NULL,
+    amount_cents INTEGER NOT NULL,
+    balance_cents INTEGER NOT NULL,
+    PRIMARY KEY (tenant, sequence),
+    UNIQUE (batch_id, position)
+) STRICT;
+CREATE TABLE IF NOT EXISTS drops (
+    tenant TEXT NOT NULL REFERENCES accounts(tenant),
+    delivery_id TEXT NOT NULL,
+    idempotency_key TEXT NOT NULL,
+    outcome TEXT NOT NULL CHECK (outcome IN ('accepted','replay','conflict','invalid')),
+    batch_id TEXT REFERENCES batches(id),
+    error TEXT,
+    PRIMARY KEY (tenant, delivery_id)
+) STRICT;
+"""
+
+
+@contextmanager
+def database(
+    *, write: bool = False, create: bool = False
+) -> Iterator[sqlite3.Connection]:
+    path = settings().root / "settlement.sqlite3"
+    mode = "rwc" if create else "rw"
+    with closing(
+        sqlite3.connect(f"{path.as_uri()}?mode={mode}", uri=True, timeout=3)
+    ) as db:
+        db.row_factory = sqlite3.Row
+        db.execute("PRAGMA foreign_keys=ON")
+        db.execute("PRAGMA synchronous=FULL")
+        with db:
+            if write:
+                db.execute("BEGIN IMMEDIATE")
+            yield db
+
+
+def initialize() -> None:
+    root = settings().root
+    for kind in ("drop", "exports"):
+        for tenant in TENANTS:
+            (root / kind / tenant).mkdir(parents=True, exist_ok=True)
+    with database(create=True) as db:
+        db.execute("PRAGMA journal_mode=WAL")
+        db.executescript(SCHEMA)
+        db.executemany(
+            "INSERT OR IGNORE INTO accounts(tenant) VALUES (?)", [(t,) for t in TENANTS]
+        )
+
+
+def submit(
+    db: sqlite3.Connection, tenant: str, key: str, amounts: list[int]
+) -> tuple[str, str, str]:
+    """Resolve identity inside the caller's write transaction."""
+    payload = json.dumps(amounts, separators=(",", ":"))
+    row = db.execute(
+        "SELECT id, amounts, status FROM batches WHERE tenant=? AND idem_key=?",
+        (tenant, key),
+    ).fetchone()
+    if row is not None:
+        return (
+            "replay" if row["amounts"] == payload else "conflict",
+            row["id"],
+            row["status"],
+        )
+    batch_id = uuid4().hex
+    db.execute(
+        "INSERT INTO batches(id, tenant, idem_key, amounts) VALUES (?, ?, ?, ?)",
+        (batch_id, tenant, key, payload),
+    )
+    return "accepted", batch_id, "pending"
+
+
+def book(batch_id: str) -> str | None:
+    with database(write=True) as db:
+        batch = db.execute("SELECT * FROM batches WHERE id=?", (batch_id,)).fetchone()
+        if batch is None or batch["status"] != "pending":
+            return None if batch is None else batch["status"]
+        tenant = batch["tenant"]
+        account = db.execute(
+            "SELECT * FROM accounts WHERE tenant=?", (tenant,)
+        ).fetchone()
+        sequence, balance = account["last_sequence"], account["balance_cents"]
+        for position, amount in enumerate(json.loads(batch["amounts"]), 1):
+            sequence += 1
+            balance += amount
+            db.execute(
+                "INSERT INTO ledger VALUES (?, ?, ?, ?, ?, ?)",
+                (tenant, sequence, batch_id, position, amount, balance),
+            )
+        db.execute(
+            "UPDATE accounts SET balance_cents=?, last_sequence=? WHERE tenant=?",
+            (balance, sequence, tenant),
+        )
+        db.execute("UPDATE batches SET status='booked' WHERE id=?", (batch_id,))
+        return "booked"

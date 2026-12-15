@@ -1,0 +1,125 @@
+{
+  "baseline": "../frozen",
+  "contract_sha256": "7c1b55bf823001e9081856d976bfcedcef78ff9c28abcfb002e11de9bed98dfa",
+  "baseline_files": {
+    "settlement/__init__.py": "b519778d610df94846fd3e57e2be20294f11efee061dd9446795322975569615",
+    "settlement/__main__.py": "beb1f1a324377fd88f0c8f764a4a980f52b4f261bda563019834cb43eb50aab6",
+    "settlement/config.py": "9e627d103d1f7ba186410df0f0a2f8bb5ffadaa0ecb7b823f5bcf60121de7a76",
+    "settlement/drops.py": "f2bc93e078c82e2c15c0be1935dfce08d8bc4f21506cfb2f7c15ca04fd77b157",
+    "settlement/files.py": "3c54db9582cd0031eb2c5fdc948e2374fab78ce509f8e41a052f05c072c0ad3b",
+    "settlement/http.py": "b75601a70700947379b605240f868871d435528fb0958818ad30d02d8e816bf9",
+    "settlement/jobs.py": "38d24ad51ebcc5278ff89d48075bb5fdca774c9f3ccb180a5722f5273dce6330",
+    "settlement/report.py": "48a01b83cfbe74ebc92759a0921c262694b593d3b65a72f8fdda0dbcd2c236bc",
+    "settlement/store.py": "d07c7550ae8d6f35c5256a816729135fd7e3f561ce56c5f82c01ad8a6c7b5f62"
+  },
+  "faults": [
+    {
+      "slug": "reader-status",
+      "hypothesis": "A write-role guard is incorrectly reused on the status resource.",
+      "trigger": "Read an accepted own-tenant batch with the read-only credential.",
+      "expected": "The own reader can read the same 200/status as the writer, may not post, and cannot see the other tenant's row.",
+      "changed_path": "settlement/http.py",
+      "original_sha256": "b75601a70700947379b605240f868871d435528fb0958818ad30d02d8e816bf9",
+      "changed_sha256": "efb321a63dceb1edca6b350fd76c5eb9adccc6c89341a4dd8a61a89f2144de0f",
+      "patch": "patches/reader-status.patch",
+      "patch_sha256": "5687fa044aa1c7aeef0792877a97c8df1e2a9185e31d4857a671b6808d084861",
+      "selector": "test_witness.py::test_reader_can_see_own_status"
+    },
+    {
+      "slug": "order-replay",
+      "hypothesis": "An attempt at canonicalizing request equality mistakes an ordered list for a multiset.",
+      "trigger": "Compete concurrently on one tenant/key with [4,-2,7] and [7,-2,4], twice each.",
+      "expected": "There is exactly one 202, one 200 and two 409s for one ID and one Location, and only the winning order posts.",
+      "changed_path": "settlement/store.py",
+      "original_sha256": "d07c7550ae8d6f35c5256a816729135fd7e3f561ce56c5f82c01ad8a6c7b5f62",
+      "changed_sha256": "a9cded9976151fab279272950c8fa8d0de1ef2cdf9cdb5e23ed0cb3e9c3bad7a",
+      "patch": "patches/order-replay.patch",
+      "patch_sha256": "54ef8662038171804bae7989885a787b36100d2c6d63cae7aeaf62ad59a60fd6",
+      "selector": "test_witness.py::test_permuted_submissions_conflict"
+    },
+    {
+      "slug": "cursor-gap",
+      "hypothesis": "The lookahead row is used as the continuation token instead of the last returned row.",
+      "trigger": "Post exactly 101 rows for one tenant and follow the first page's cursor.",
+      "expected": "The first page contains sequences 1..100, its cursor is 100, and the next page contains sequence 101 once.",
+      "changed_path": "settlement/http.py",
+      "original_sha256": "b75601a70700947379b605240f868871d435528fb0958818ad30d02d8e816bf9",
+      "changed_sha256": "385d2e11b5679603dbd634ab371b1c76b90e87a5942ba27ae7377980df217e90",
+      "patch": "patches/cursor-gap.patch",
+      "patch_sha256": "8be06c253f25c1e753ca1d5434ad057c1df068f08159a8a9d8a9704342670c16",
+      "selector": "test_witness.py::test_cursor_preserves_the_lookahead_row"
+    },
+    {
+      "slug": "live-balance",
+      "hypothesis": "A reporting projection uses the current account snapshot for historical ledger balances.",
+      "trigger": "Book [10,-4], then [8], while the export worker is offline. Start it only after both commits.",
+      "expected": "The first report contains historical balances 10 and 6 even though the account is now 14; on-disk and downloaded bytes agree.",
+      "changed_path": "settlement/report.py",
+      "original_sha256": "48a01b83cfbe74ebc92759a0921c262694b593d3b65a72f8fdda0dbcd2c236bc",
+      "changed_sha256": "9619ed6a42b60779cd92239132f18747178c57f46d85090a22ced954f03b5ba6",
+      "patch": "patches/live-balance.patch",
+      "patch_sha256": "96f09550987eb37027ee407c86a7ca2636f0b9675111ea776b013555c1336b2e",
+      "selector": "test_witness.py::test_delayed_report_uses_historical_balances"
+    },
+    {
+      "slug": "file-retry",
+      "hypothesis": "Worker retry classification omits filesystem errors while keeping database, broker and subprocess errors.",
+      "trigger": "An owned empty directory occupies the export's final filename until the worker reports its first unsuccessful publication attempt.",
+      "expected": "The worker schedules a retry on the publication error; removing the obstacle allows the same batch to export with no further dispatch and no new ledger row.",
+      "changed_path": "settlement/jobs.py",
+      "original_sha256": "38d24ad51ebcc5278ff89d48075bb5fdca774c9f3ccb180a5722f5273dce6330",
+      "changed_sha256": "885f0a862d199635b8c5667ea9f24b7e4483cc5adee535d4632ac45a0a169af6",
+      "patch": "patches/file-retry.patch",
+      "patch_sha256": "9dea1c3b9ad7020b766984c954349ded0b0e8eb13bc5caf041351f4629bd2371",
+      "selector": "test_witness.py::test_transient_publication_error_retries"
+    },
+    {
+      "slug": "unpaired-move",
+      "hypothesis": "Default inotify event normalization loses moved-in events whose source isn't watched.",
+      "trigger": "After watcher readiness, rename a closed CSV from outside the watched directories into alpha, then rename a sentinel within alpha.",
+      "expected": "By the sentinel receipt both files have durable accepted receipts, without a periodic scan.",
+      "changed_path": "settlement/drops.py",
+      "original_sha256": "f2bc93e078c82e2c15c0be1935dfce08d8bc4f21506cfb2f7c15ca04fd77b157",
+      "changed_sha256": "6b01a01666b79ac4a0c6bf50dd6bb67f5bd6e9b735453abfda2f779f083cede7",
+      "patch": "patches/unpaired-move.patch",
+      "patch_sha256": "8fd2f8da0fd9d726fe09d723dd6d9a98fc99e2a7073502dc424440f50c674b18",
+      "selector": "test_witness.py::test_watcher_ingests_rename_from_unwatched_directory"
+    },
+    {
+      "slug": "trim-drop",
+      "hypothesis": "CSV token normalization silently accepts padded amounts outside the declared grammar.",
+      "trigger": "A periodic scan sees a well-named drop containing a valid first row followed by ' -2 '.",
+      "expected": "The drop gets a durable invalid receipt with no batch ID, is not posted, and leaves the key free for the next valid immutable delivery.",
+      "changed_path": "settlement/drops.py",
+      "original_sha256": "f2bc93e078c82e2c15c0be1935dfce08d8bc4f21506cfb2f7c15ca04fd77b157",
+      "changed_sha256": "5baadb28e63fb6367b5a7dcd54cff3a9d2fa9e34d649d21b96ade46597ebe32f",
+      "patch": "patches/trim-drop.patch",
+      "patch_sha256": "e86b37c90fe22c68c81033374584ea4c509bec057448b6966b8e52980cf9c332",
+      "selector": "test_witness.py::test_scan_rejects_padded_amount_without_claiming_key"
+    },
+    {
+      "slug": "skip-booked",
+      "hypothesis": "Reconciliation assumes a booked batch always has a durable export message waiting in Redis.",
+      "trigger": "Commit a booking with its export worker stopped, then cold-restart Redis and both workers on the same state root.",
+      "expected": "Reconcile redispatches the booked batch, its original posting exports, and the ledger is not posted twice.",
+      "changed_path": "settlement/jobs.py",
+      "original_sha256": "38d24ad51ebcc5278ff89d48075bb5fdca774c9f3ccb180a5722f5273dce6330",
+      "changed_sha256": "4dd6fd6b100384d04b6dc8345e7a46ed13f25640e827ef48d35f3c9b39f16c87",
+      "patch": "patches/skip-booked.patch",
+      "patch_sha256": "2bcd230f22e06c52c6c3a8a3a0575dd971deaa9067432ca6e4957a159f586c29",
+      "selector": "test_witness.py::test_cold_broker_recovery_dispatches_booked_batch"
+    },
+    {
+      "slug": "presence-repair",
+      "hypothesis": "A cheaper reconciliation preflight treats a present regular file as a valid report, unlike the download contract.",
+      "trigger": "Corrupt one published export without deleting it, and delete another to distinguish corruption from missing-file handling.",
+      "expected": "Both downloads first return 503; reconcile redispatches both and restores their exact original bytes, without reposting either batch.",
+      "changed_path": "settlement/jobs.py",
+      "original_sha256": "38d24ad51ebcc5278ff89d48075bb5fdca774c9f3ccb180a5722f5273dce6330",
+      "changed_sha256": "76f35892d0d33c26e6a8e1b3da59301091fe149a1e3b24a2130be0815305868a",
+      "patch": "patches/presence-repair.patch",
+      "patch_sha256": "1c418a17ae2de6046cd06a6f510d9e326f22290cc684b1cabecf9d01b88b5f7e",
+      "selector": "test_witness.py::test_reconcile_repairs_present_but_corrupt_report"
+    }
+  ]
+}

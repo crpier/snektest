@@ -11,7 +11,14 @@ from pathlib import Path
 from shutil import which
 from textwrap import dedent
 
-from snektest import assert_eq, assert_in, assert_not_in, temporary_directory, test
+from snektest import (
+    assert_eq,
+    assert_in,
+    assert_not_in,
+    cases,
+    temporary_directory,
+    test,
+)
 from snektest.benchmark_baseline import MachineFingerprint
 from testutils.helpers import create_test_file
 
@@ -67,6 +74,104 @@ def _command(report: subprocess.CompletedProcess[str]) -> str:
     ]
     assert_eq(len(commands), 1, msg=report.stdout + report.stderr)
     return commands[0]
+
+
+@cases(mark="slow")
+def test_nonprintable_case_id_uses_advice_but_keeps_exact_failed_selector(
+    case_id: str, *, execution_options: tuple[str, ...]
+) -> None:
+    project = temporary_directory()
+    path = create_test_file(
+        project,
+        dedent(r"""
+            from snektest import assert_eq, cases
+
+            @cases
+            def test_delivery(delivered: bool) -> None:
+                assert_eq(delivered, True, msg="delivery not confirmed")
+
+            test_delivery.case("line\tnext", False)
+            test_delivery.case("line\nnext", False)
+            test_delivery.case("line        next", True)
+            """),
+    )
+    # The tab in the old rendered command expanded to these eight spaces,
+    # selecting a different, passing row instead of reproducing the failure.
+    space_selector = f"{path.name}::test_delivery[line        next]"
+    space_row = _run(project, *_MODULE, space_selector)
+    assert_eq(space_row.returncode, 0, msg=space_row.stdout + space_row.stderr)
+    assert_in(space_selector, space_row.stdout)
+
+    selector = f"{path.name}::test_delivery[{case_id}]"
+    report = _run(project, *_MODULE, *execution_options, selector)
+    assert_in("delivery not confirmed", report.stdout)
+    assert_eq(_command(report), "[rerun manually: nonprintable arguments]")
+
+    repeated = _run(project, *_MODULE, *execution_options, "--failed", "--json-output")
+    assert_eq(repeated.returncode, 1, msg=repeated.stdout + repeated.stderr)
+    result = json.loads(repeated.stdout)
+    assert_eq(result["kind"], "test_run")
+    assert_eq(
+        [(row["name"], row["status"]) for row in result["tests"]],
+        [(selector, "failed")],
+    )
+
+
+test_nonprintable_case_id_uses_advice_but_keeps_exact_failed_selector.case(
+    "local-tab", "line\tnext", execution_options=()
+)
+test_nonprintable_case_id_uses_advice_but_keeps_exact_failed_selector.case(
+    "worker-newline", "line\nnext", execution_options=("--workers", "1")
+)
+
+
+@test(mark="slow")
+def test_nonprintable_option_uses_advice_even_for_printable_selector() -> None:
+    project = temporary_directory()
+    path = create_test_file(
+        project,
+        dedent("""
+            from snektest import fail, test
+
+            @test
+            def test_body() -> None:
+                fail("body failure")
+            """),
+    )
+    # A Unicode line separator is legal in this filename even on Windows.
+    config = project / "typing\u2028rules.toml"
+    _ = config.write_text("")
+    report = _run(
+        project, *_MODULE, "--typing-config", config.name, f"{path.name}::test_body"
+    )
+    assert_in("body failure", report.stdout)
+    assert_eq(_command(report), "[rerun manually: nonprintable arguments]")
+
+
+@test(mark="slow")
+def test_long_printable_unicode_selector_reruns_exact_row() -> None:
+    project = temporary_directory()
+    case_id = "courier\u2019s café — $queued; " + "x" * 4097
+    path = create_test_file(
+        project,
+        dedent(f"""
+            from snektest import assert_eq, cases
+
+            @cases
+            def test_delivery(delivered: bool) -> None:
+                assert_eq(delivered, True, msg="delivery not confirmed")
+
+            test_delivery.case({case_id!a}, False)
+            test_delivery.case("another row", True)
+            """),
+    )
+    selector = f"{path.name}::test_delivery[{case_id}]"
+    command = _command(_run(project, *_MODULE, path.name))
+    rerun = _paste(project, command)
+    assert_eq(rerun.returncode, 1, msg=rerun.stdout + rerun.stderr)
+    assert_in(selector, rerun.stdout)
+    assert_in("delivery not confirmed", rerun.stdout)
+    assert_not_in("1 passed", rerun.stdout)
 
 
 @test(mark="slow")

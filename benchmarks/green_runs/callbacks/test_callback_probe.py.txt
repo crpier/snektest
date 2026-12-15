@@ -1,0 +1,61 @@
+"""Wheel consumer for the embedded callback experiment."""
+
+lazy import asyncio
+lazy from collections.abc import AsyncGenerator
+lazy from contextvars import Context, copy_context
+
+lazy from callback_lab import (
+    fail_callback,
+    owned,
+    received,
+    replacement,
+    replies,
+    report_handled_exception,
+    requests,
+    retired,
+)
+lazy from snektest import assert_eq, fixture, test
+
+
+@fixture
+async def service() -> AsyncGenerator[None]:
+    with owned("fixture"):
+        retired["fixture"] = copy_context()
+        await fail_callback("fixture-setup")
+        yield
+        await fail_callback("fixture-teardown")
+
+
+@test
+async def test_live_owners() -> None:
+    with owned("body"):
+        retired["body"] = copy_context()
+        await service()
+        assert_eq(received[-1].label, "fixture-setup")
+        requests.put_nowait(None)
+        await asyncio.wait_for(replies.get(), timeout=1)
+        assert_eq(received[-1].label, "unrelated-host")
+        await fail_callback("owned")
+        assert_eq(received[-1].label, "owned")
+        report_handled_exception()
+        assert_eq(received[-1].label, "manual-caught")
+        await fail_callback("explicit-empty-context", context=Context())
+        requests.put_nowait(copy_context())
+        await asyncio.wait_for(replies.get(), timeout=1)
+        assert_eq(received[-1].label, "host-with-copied-owner")
+
+
+@test
+async def test_later_body() -> None:
+    with owned("later"):
+        await fail_callback("stale-body", context=retired.pop("body"))
+        await fail_callback("stale-fixture", context=retired.pop("fixture"))
+        await fail_callback("later-body")
+        assert_eq(received[-1].label, "later-body")
+
+
+@test
+async def test_replaced_handler() -> None:
+    with owned("replacement-body"):
+        asyncio.get_running_loop().set_exception_handler(replacement)
+        await fail_callback("under-replacement")

@@ -1,11 +1,62 @@
 """The public examples are copyable and runnable as consumer tests."""
 
+import os
+import shlex
 import subprocess
 import sys
 from pathlib import Path
 
 from snektest import assert_eq, assert_in, temporary_directory, test
 from testutils.helpers import create_test_file, run_test_subprocess
+
+
+@test(mark="slow")
+def test_readme_quick_start_runs_in_a_consumer_project() -> None:
+    readme = Path(__file__).resolve().parents[2] / "README.md"
+    quick_start = (
+        readme.read_text(encoding="utf-8")
+        .split("\n## Quick Start\n", 1)[1]
+        .split("\n#", 1)[0]
+    )
+    source = quick_start.split("```python\n", 1)[1].split("```", 1)[0]
+    commands = [
+        shlex.split(line)
+        for block in quick_start.split("```bash\n")[1:]
+        for line in block.split("```", 1)[0].splitlines()
+        if line.strip()
+    ]
+    assert_eq(len(commands), 2)
+
+    project = temporary_directory()
+    _ = (project / "pyproject.toml").write_text(
+        '[project]\nname = "quick-start"\nversion = "0.1.0"\n'
+        'requires-python = ">=3.15"\ndependencies = ["snektest"]\n',
+        encoding="utf-8",
+    )
+    _ = create_test_file(project, source, name="test_shipping")
+
+    # Use the test environment in place of installing the dependency with uv add.
+    env = os.environ | {
+        "UV_CACHE_DIR": str(project / "uv-cache"),
+        "UV_NO_CONFIG": "1",
+        "UV_NO_SYNC": "1",
+        "UV_OFFLINE": "1",
+        "UV_PROJECT_ENVIRONMENT": sys.prefix,
+        "XDG_CACHE_HOME": str(project / "history"),
+    }
+    for command in commands:
+        assert_eq(command[:3], ["uv", "run", "snektest"])
+        completed = subprocess.run(
+            command,
+            cwd=project,
+            env=env,
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        assert_eq(completed.returncode, 0, msg=completed.stdout + completed.stderr)
+        assert_in("1 passed", completed.stdout)
 
 
 def _copy_example(directory: Path, example: str) -> Path:

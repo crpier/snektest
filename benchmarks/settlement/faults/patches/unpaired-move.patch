@@ -1,0 +1,11 @@
+--- a/settlement/drops.py
++++ b/settlement/drops.py
+@@ -118,7 +118,7 @@
+ 
+ 
+ def watch() -> None:
+-    observer = InotifyObserver(generate_full_events=True)
++    observer = InotifyObserver()
+     handler = DropHandler()
+     for tenant in TENANTS:
+         observer.schedule(

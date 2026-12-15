@@ -1,0 +1,18 @@
+"""One deliberate strict-ty error, isolated from the typed audit corpus."""
+
+lazy from snektest import assert_eq, test
+
+
+async def read_revision() -> int:
+    print("revision read")
+    return 7
+
+
+@test
+async def test_forgotten() -> None:
+    read_revision()
+
+
+@test
+async def test_awaited() -> None:
+    assert_eq(await read_revision(), 7)

@@ -1,0 +1,134 @@
+"""Atomic rename intake, with durable per-delivery receipts and a scan fallback."""
+
+import csv
+import io
+import logging
+import os
+import re
+import sqlite3
+from pathlib import Path
+
+from watchdog.events import FileMovedEvent, FileSystemEventHandler
+from watchdog.observers.inotify import InotifyObserver
+
+from .config import ID, KEY, MAX_INPUT, MAX_ROWS, TENANTS, amounts_valid, settings
+from .files import read_regular
+from .jobs import nudge
+from .store import database, submit
+
+log = logging.getLogger(__name__)
+DROP_NAME = re.compile(rf"({KEY.pattern})\.({ID.pattern})\.csv")
+CENTS = re.compile(r"-?[0-9]{1,8}")
+
+
+def load_amounts(path: Path) -> list[int]:
+    data = read_regular(path, MAX_INPUT + 1)
+    if len(data) > MAX_INPUT:
+        raise ValueError("Drop exceeds 16384 bytes")
+    amounts = []
+    try:
+        rows = csv.reader(io.StringIO(data.decode("utf-8"), newline=""), strict=True)
+        if next(rows, []) != ["amount_cents"]:
+            raise ValueError("Expected the CSV header amount_cents")
+        for row in rows:
+            if len(amounts) >= MAX_ROWS or len(row) != 1 or not CENTS.fullmatch(row[0]):
+                raise ValueError(
+                    "Expected one integer-cent amount per row and at most 100 rows"
+                )
+            amounts.append(int(row[0]))
+    except (UnicodeError, csv.Error) as exc:
+        raise ValueError("Invalid UTF-8 CSV") from exc
+    if not amounts_valid(amounts):
+        raise ValueError("Expected 1–100 nonzero amounts within ±10000000 cents")
+    return amounts
+
+
+def consume(path: Path) -> bool:
+    match = DROP_NAME.fullmatch(path.name)
+    tenant = path.parent.name
+    if match is None or tenant not in TENANTS:
+        return False
+    key, delivery = match.groups()
+
+    def recorded(db: sqlite3.Connection) -> bool:
+        return (
+            db.execute(
+                "SELECT 1 FROM drops WHERE tenant=? AND delivery_id=?",
+                (tenant, delivery),
+            ).fetchone()
+            is not None
+        )
+
+    with database() as db:
+        if recorded(db):
+            return False
+    try:
+        amounts, error = load_amounts(path), None
+    except FileNotFoundError:
+        return False
+    except ValueError as exc:
+        amounts, error = [], str(exc)
+    with database(write=True) as db:
+        if recorded(db):  # another watcher/scan may have processed this file
+            return False
+        outcome, batch_id, status = (
+            ("invalid", None, None) if error else submit(db, tenant, key, amounts)
+        )
+        db.execute(
+            "INSERT INTO drops VALUES (?, ?, ?, ?, ?, ?)",
+            (tenant, delivery, key, outcome, batch_id, error),
+        )
+    log.info(
+        "Drop %s/%s: %s%s", tenant, path.name, outcome, f" ({error})" if error else ""
+    )
+    if (
+        outcome in ("accepted", "replay")
+        and batch_id is not None
+        and status is not None
+    ):
+        nudge(batch_id, status)
+    return True
+
+
+def scan() -> tuple[int, int]:
+    added = errors = 0
+    for tenant in TENANTS:
+        for path in sorted((settings().root / "drop" / tenant).iterdir()):
+            try:
+                added += consume(path)
+            except (OSError, sqlite3.Error):
+                log.exception(
+                    "Could not read or record drop %s; left for a later scan", path
+                )
+                errors += 1
+    return added, errors
+
+
+class DropHandler(FileSystemEventHandler):
+    def on_moved(self, event: FileMovedEvent) -> None:
+        if event.is_directory or not event.dest_path:
+            return
+        path = Path(os.fsdecode(event.dest_path))
+        if path.parent.parent != settings().root / "drop":
+            return
+        try:
+            consume(path)
+        except (OSError, sqlite3.Error):
+            log.exception("Could not read or record drop %s; left for scan", path)
+
+
+def watch() -> None:
+    observer = InotifyObserver(generate_full_events=True)
+    handler = DropHandler()
+    for tenant in TENANTS:
+        observer.schedule(
+            handler, str(settings().root / "drop" / tenant), recursive=False
+        )
+    observer.start()
+    try:
+        log.info("Watching tenant drop folders for renames")
+        scan()
+        observer.join()
+    finally:
+        observer.stop()
+        observer.join()

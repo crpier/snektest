@@ -1,0 +1,255 @@
+"""Controls for runner promises vs process/task lifetime and author ownership."""
+
+lazy import asyncio
+lazy import json
+lazy import os
+lazy import threading
+lazy from collections.abc import AsyncGenerator, Generator
+lazy from contextlib import contextmanager, suppress
+lazy from contextvars import ContextVar
+lazy from pathlib import Path
+
+lazy from snektest import fixture, temporary_directory, test
+
+ROOT = Path(os.environ["ISOLATION_WORK"]).resolve()
+_REQUEST = ContextVar("isolation_consumer_request", default="none")
+
+
+def observe(**fields: object) -> None:
+    print("OBS", json.dumps({"pid": os.getpid(), **fields}))
+
+
+async def stream(ready: asyncio.Event) -> None:
+    _ = (ROOT / "task.state").write_text("ready")
+    ready.set()
+    try:
+        await asyncio.Event().wait()
+    finally:
+        _ = (ROOT / "task.state").write_text("closed")
+
+
+@test
+async def test_task_abandoned() -> None:
+    ready = asyncio.Event()
+    _ = asyncio.create_task(stream(ready), name="isolation-stream")
+    await asyncio.wait_for(ready.wait(), timeout=1)
+    observed = (ROOT / "task.state").read_text()
+    observe(stream=observed)
+    assert observed == "ready"
+
+
+@test
+async def test_task_victim() -> None:
+    marker = ROOT / "task.state"
+    observed = marker.read_text() if marker.exists() else "absent"
+    observe(stream=observed)
+    assert observed in {"absent", "closed"}
+
+
+@fixture
+async def task_owner() -> AsyncGenerator[None]:
+    ready = asyncio.Event()
+    task = asyncio.create_task(stream(ready), name="owned-stream")
+    try:
+        await asyncio.wait_for(ready.wait(), timeout=1)
+        yield
+    finally:
+        task.cancel()
+        with suppress(asyncio.CancelledError):
+            await task
+
+
+@test
+async def test_task_control() -> None:
+    await task_owner()
+    assert (ROOT / "task.state").read_text() == "ready"
+
+
+@test
+async def test_task_fixed_failed_body() -> None:
+    await task_owner()
+    assert (ROOT / "task.state").read_text() == "bad", "intentional task body failure"
+
+
+_THREAD: threading.Thread | None = None
+
+
+@contextmanager
+def running_thread() -> Generator[threading.Thread]:
+    global _THREAD
+    started = threading.Event()
+    stop = threading.Event()
+
+    def run() -> None:
+        started.set()
+        _ = stop.wait(7)
+
+    thread = threading.Thread(target=run, daemon=False, name="isolation-raw-thread")
+    thread.start()
+    _THREAD = thread
+    try:
+        if not started.wait(1):
+            raise TimeoutError("private thread did not start")
+        yield thread
+    finally:
+        stop.set()
+        thread.join(2)
+        _THREAD = None
+        if thread.is_alive():
+            raise TimeoutError("private thread did not join")
+        observe(joined=thread.name)
+
+
+@fixture(scope="session")
+def session_thread() -> Generator[threading.Thread]:
+    with running_thread() as thread:
+        yield thread
+
+
+@test(mark="medium")
+def test_thread_producer() -> None:
+    thread = session_thread()
+    observe(thread=thread.name, alive=thread.is_alive())
+    assert thread.is_alive()
+
+
+@test(mark="medium")
+def test_thread_victim() -> None:
+    thread = _THREAD
+    live = thread is not None and thread.is_alive()
+    observe(prior_thread_alive=live)
+    assert not live, "a diagnosis is not a join"
+
+
+@fixture
+def function_thread() -> Generator[threading.Thread]:
+    with running_thread() as thread:
+        yield thread
+
+
+@test(mark="medium")
+def test_thread_control() -> None:
+    thread = function_thread()
+    assert thread.is_alive()
+
+
+@test(mark="medium")
+def test_thread_fixed_failed_body() -> None:
+    thread = function_thread()
+    assert not thread.is_alive(), "intentional thread body failure"
+
+
+def save_root(label: str, root: Path) -> None:
+    _ = (root / "payload").write_text("created")
+    _ = (ROOT / f"{label}.path").write_text(str(root))
+    observe(root=str(root), label=label)
+
+
+@test(mark="medium")
+def test_temp_failed_body() -> None:
+    managed = temporary_directory(base=ROOT)
+    retained = temporary_directory(base=ROOT, retention="on-failure")
+    raw = ROOT / "raw-temp"
+    raw.mkdir()
+    save_root("default", managed)
+    save_root("retained", retained)
+    save_root("raw", raw)
+    assert (managed / "payload").read_text() == "wrong", "intentional temp body failure"
+
+
+@fixture
+def failed_temp_setup() -> Generator[Path]:
+    managed = temporary_directory(base=ROOT)
+    save_root("setup", managed)
+    if (managed / "payload").read_text() != "valid":
+        raise ValueError("intentional temp pre-yield validation failure")
+    yield managed
+
+
+@test(mark="medium")
+def test_temp_failed_setup() -> None:
+    _ = failed_temp_setup()
+
+
+@test(mark="medium")
+def test_temp_victim() -> None:
+    for label, survives in [
+        ("default", False),
+        ("setup", False),
+        ("retained", True),
+        ("raw", True),
+    ]:
+        note = ROOT / f"{label}.path"
+        if note.exists():
+            path = Path(note.read_text())
+            observe(label=label, exists=path.exists())
+            assert path.exists() == survives, f"unexpected lifetime for {label}"
+            if survives:
+                assert (path / "payload").read_text() == "created"
+
+
+@fixture(scope="session")
+def session_directory() -> Generator[Path]:
+    path = temporary_directory(base=ROOT)
+    save_root("session", path)
+    yield path
+    assert (path / "payload").read_text() == "created"
+
+
+@test(mark="medium")
+def test_temp_session_producer() -> None:
+    assert (session_directory() / "payload").read_text() == "created"
+
+
+@test(mark="medium")
+def test_temp_session_victim() -> None:
+    note = ROOT / "session.path"
+    if note.exists():
+        original = Path(note.read_text())
+        again = session_directory()
+        observe(reused=str(again), survives=original.exists())
+        assert again == original
+        assert (again / "payload").read_text() == "created"
+
+
+@test
+async def test_context_unreset_producer() -> None:
+    _ = _REQUEST.set("prior")
+    observe(request=_REQUEST.get())
+
+
+@test
+async def test_context_victim() -> None:
+    observe(request=_REQUEST.get())
+    assert _REQUEST.get() == "none"
+
+
+@fixture
+async def separate_context() -> AsyncGenerator[str]:
+    token = _REQUEST.set("fixture")
+    try:
+        yield _REQUEST.get()
+    finally:
+        observe(finishing_fixture_request=_REQUEST.get())
+        _REQUEST.reset(token)
+
+
+@test
+async def test_context_fixed_failed_body() -> None:
+    fixture_value = await separate_context()
+    assert fixture_value == "fixture"
+    assert _REQUEST.get() == "none"
+    token = _REQUEST.set("test")
+    try:
+
+        async def child_context() -> str:
+            _ = _REQUEST.set("child")
+            return _REQUEST.get()
+
+        child_value = await asyncio.create_task(child_context())
+        observe(child=child_value, caller=_REQUEST.get(), fixture=fixture_value)
+        assert child_value == "child"
+        assert _REQUEST.get() == "test"
+        assert _REQUEST.get() == "wrong", "intentional ContextVar body failure"
+    finally:
+        _REQUEST.reset(token)

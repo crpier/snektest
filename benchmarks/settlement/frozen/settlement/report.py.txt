@@ -1,0 +1,81 @@
+"""The report subprocess reads only committed postings and writes CSV to stdout."""
+
+import csv
+import hashlib
+import io
+import os
+import sys
+import tempfile
+from pathlib import Path
+
+from .config import ID, MAX_REPORT, MAX_ROWS, TENANTS, settings
+from .files import NotRegularFile, read_regular
+from .store import database
+
+COLUMNS = ("batch_id", "position", "sequence", "amount_cents", "balance_cents")
+POSTINGS = ", ".join(COLUMNS)
+
+
+def report_path(tenant: str, batch_id: str) -> Path:
+    if tenant not in TENANTS or not ID.fullmatch(batch_id):
+        raise ValueError("Invalid report identity")
+    return settings().root / "exports" / tenant / f"{batch_id}.csv"
+
+
+def read_report(path: Path, digest: str | None) -> bytes | None:
+    if digest is None:
+        return None
+    try:
+        data = read_regular(path, MAX_REPORT + 1)
+    except (FileNotFoundError, NotRegularFile):
+        return None
+    return (
+        data
+        if len(data) <= MAX_REPORT and hashlib.sha256(data).hexdigest() == digest
+        else None
+    )
+
+
+def publish_report(path: Path, data: bytes) -> None:
+    """Called under the database writer lock, also used by staging cleanup."""
+    fd, name = tempfile.mkstemp(dir=path.parent, prefix=".stage-", suffix=".tmp")
+    stage = Path(name)
+    try:
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(data)
+            stream.flush()
+            os.fsync(stream.fileno())
+        stage.replace(path)
+    finally:
+        stage.unlink(missing_ok=True)
+
+
+def sync_directory(path: Path) -> None:
+    fd = os.open(path, os.O_DIRECTORY | os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def render(batch_id: str) -> None:
+    if not ID.fullmatch(batch_id):
+        raise ValueError("Invalid batch ID")
+    with database() as db:
+        rows = db.execute(
+            f"SELECT {POSTINGS} FROM ledger WHERE batch_id=? ORDER BY position LIMIT ?",
+            (batch_id, MAX_ROWS + 1),
+        ).fetchall()
+    if not 1 <= len(rows) <= MAX_ROWS:
+        raise ValueError("Invalid count of committed postings")
+    output = io.StringIO(newline="")
+    writer = csv.writer(output, lineterminator="\n")
+    writer.writerow(COLUMNS)
+    writer.writerows(rows)
+    sys.stdout.buffer.write(output.getvalue().encode("utf-8"))
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        raise SystemExit("usage: python -m settlement.report BATCH_ID")
+    render(sys.argv[1])

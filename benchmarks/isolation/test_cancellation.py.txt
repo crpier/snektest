@@ -1,0 +1,62 @@
+"""Independent reproducer: a prior case changes explicit cancellation reporting."""
+
+lazy import asyncio
+lazy import json
+lazy import os
+lazy from pathlib import Path
+
+lazy from snektest import test
+
+
+def trace(phase: str) -> None:
+    task = asyncio.current_task()
+    if task is None:
+        raise RuntimeError("no native task")
+    report = {
+        "phase": phase,
+        "pid": os.getpid(),
+        "task": id(task),
+        "cancelling": task.cancelling(),
+    }
+    row = "OBS " + json.dumps(report)
+    print(row)
+    # Interrupted JSON does not include completed case results. Keep only the
+    # synthetic phases, native task/count and worker identity in a private trace.
+    with (Path(os.environ["ISOLATION_WORK"]) / "cancellation.trace").open("a") as out:
+        _ = out.write(row + "\n")
+
+
+async def self_cancel(*, clear: bool) -> None:
+    task = asyncio.current_task()
+    if task is None:
+        raise RuntimeError("no native task")
+    task.cancel()
+    try:
+        await asyncio.sleep(0)  # cancellation delivery checkpoint, not a time delay
+    except asyncio.CancelledError:
+        if clear:
+            task.uncancel()
+        trace("cleared" if clear else "suppressed")
+    else:
+        raise RuntimeError("no cancellation delivered")
+
+
+@test
+async def test_suppressed_cancellation() -> None:
+    await self_cancel(clear=False)
+
+
+@test
+async def test_cleared_cancellation() -> None:
+    await self_cancel(clear=True)
+
+
+@test
+async def test_explicit_cancellation() -> None:
+    trace("explicit")
+    raise asyncio.CancelledError("explicit case exception, not external cancellation")
+
+
+@test
+async def test_next_case() -> None:
+    trace("next")

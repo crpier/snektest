@@ -8,11 +8,14 @@ lazy from inspect import AGEN_SUSPENDED, getasyncgenstate
 lazy from sys import exc_info
 lazy from types import TracebackType
 
+lazy import trio
+
 lazy from snektest.models import (
     DEFAULT_CLEANUP_TIMEOUT_SECONDS,
     BadRequestError,
     FixtureError,
     FixtureTeardownTimeoutError,
+    RunInfrastructureError,
 )
 lazy from snektest.output import fixture_warning_capture, relay_fixture_warnings
 lazy from snektest.runtime import cancelled_errors, current_backend
@@ -26,7 +29,7 @@ lazy from snektest.runtime_tasks import (
     spawn,
     wait,
 )
-lazy from snektest.task_cleanup import cancel_tasks, task_scope
+lazy from snektest.task_cleanup import task_scope
 
 
 @dataclass(frozen=True)
@@ -122,21 +125,37 @@ class AsyncFixtureDriver[T]:
             # beneath a generator's suspended user scope corrupts Trio's LIFO.
             try:
                 await self._advance_generator()
-            except cancelled_errors():
-                if self.task.deadline_expired():
-                    raise FixtureTeardownTimeoutError(
-                        self.name, self._timeout
-                    ) from None
-                raise
+            except trio.Cancelled as error:
+                if error.source != "deadline" or not self._trio_teardown_expired():
+                    raise
+                raise FixtureTeardownTimeoutError(self.name, self._timeout) from None
+            if self._trio_teardown_expired():
+                raise FixtureTeardownTimeoutError(self.name, self._timeout)
             return
         limit = runtime_timeout(self._timeout)
+        application_timeout = False
         try:
             async with limit:
-                await self._advance_generator()
+                try:
+                    await self._advance_generator()
+                except TimeoutError:
+                    application_timeout = True
+                    raise
         except TimeoutError:
-            if limit.expired():
-                raise FixtureTeardownTimeoutError(self.name, self._timeout) from None
-            raise
+            if application_timeout or not limit.expired():
+                raise
+            raise FixtureTeardownTimeoutError(self.name, self._timeout) from None
+        if limit.expired():
+            raise FixtureTeardownTimeoutError(self.name, self._timeout)
+
+    def _trio_teardown_expired(self) -> bool:
+        # Trio's active cancel_called property can itself fire an overdue
+        # deadline. First require a cancellation the runtime has already fired.
+        return (
+            isinstance(self.task, TrioTask)
+            and bool(self.task.cancelling())
+            and self.task.deadline_expired()
+        )
 
     async def _advance_generator(self) -> None:
         try:
@@ -192,9 +211,18 @@ class AsyncFixtureDriver[T]:
             if current_backend() == "trio":
                 _, pending = await wait({self.task}, timeout_seconds=cleanup_timeout)
                 if pending:
-                    _ = self.task.cancel()
-                    _ = await cancel_tasks({self.task}, timeout=cleanup_timeout)
-                    raise FixtureTeardownTimeoutError(self.name, cleanup_timeout)
+                    # The task's earlier deadline already requests cancellation.
+                    # Let it finish unwinding without cancelling it again or
+                    # replacing the real outcome with the waiter's timeout.
+                    _, pending = await wait(pending, timeout_seconds=cleanup_timeout)
+                    if pending:
+                        msg = (
+                            f"Trio fixture {self.name} did not stop within "
+                            f"{cleanup_timeout:g}s of its teardown deadline; refusing "
+                            "to continue the run. Native shutdown may require an "
+                            "outer process deadline."
+                        )
+                        raise RunInfrastructureError(msg)
             error = await shield(self.task)
             if error is not None:
                 raise error

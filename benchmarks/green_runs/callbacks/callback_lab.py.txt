@@ -1,0 +1,255 @@
+"""Disposable observer, not a result adapter. Run via the command in README.md."""
+
+lazy import asyncio
+lazy import sys
+lazy from collections.abc import Generator
+lazy from contextlib import contextmanager
+lazy from contextvars import Context, ContextVar
+lazy from dataclasses import dataclass
+lazy from traceback import clear_frames
+
+lazy from snektest import (
+    __version__,
+    assert_eq,
+    assert_is_not_none,
+    assert_isinstance,
+    assert_raises,
+    collect,
+    run,
+)
+
+
+@dataclass(eq=False)
+class Owner:
+    name: str
+    active: bool = True
+
+
+# Lab markers model Snektest's test/fixture lifetimes without reading its internals.
+owner: ContextVar[Owner | None] = ContextVar("lab_owner", default=None)
+
+
+@contextmanager
+def owned(name: str) -> Generator[None]:
+    marker = Owner(name)
+    token = owner.set(marker)
+    try:
+        yield
+    finally:
+        marker.active = False
+        owner.reset(token)
+
+
+class DeliveryError(Exception):
+    pass
+
+
+@dataclass(frozen=True)
+class Report:
+    label: str
+    owner_name: str
+    active: bool
+    exception_is_current: bool
+    local_value: object
+    identities: tuple[int, int, int, int]
+
+
+def describe(payload: dict[str, object]) -> Report | None:
+    error = payload.get("exception")
+    handle = payload.get("handle")
+    if not isinstance(error, DeliveryError) or not isinstance(handle, asyncio.Handle):
+        return None
+    marker = owner.get()
+    assert_eq(handle.get_context().get(owner), marker)
+    root = tb = error.__traceback__
+    assert_eq(tb is not None, True)
+    while tb is not None and tb.tb_next is not None:
+        tb = tb.tb_next
+    return Report(
+        str(error),
+        "-" if marker is None else marker.name,
+        False if marker is None else marker.active,
+        sys.exception() is error,
+        None if tb is None else tb.tb_frame.f_locals.get("delivery_local"),
+        (id(payload), id(error), id(handle), id(root)),
+    )
+
+
+observed: list[Report] = []
+received: list[Report] = []
+received_replacement: list[Report] = []
+application_notices: list[object] = []
+last_native: dict[str, object] | None = None
+
+
+def application_handler(
+    _loop: asyncio.AbstractEventLoop, payload: dict[str, object]
+) -> None:
+    global last_native
+    report = describe(payload)
+    if report is None:
+        application_notices.append(payload.get("message"))
+    else:
+        received.append(report)
+        if report.label == "owned" and report.exception_is_current:
+            # Save one actual notification to test application forwarding.
+            last_native = payload
+
+
+def replacement(_loop: asyncio.AbstractEventLoop, payload: dict[str, object]) -> None:
+    received_replacement.append(assert_is_not_none(describe(payload)))
+
+
+@contextmanager
+def observe(*, destructive_control: bool = False) -> Generator[None]:
+    loop = asyncio.get_running_loop()
+    previous = loop.get_exception_handler()
+
+    def chained(
+        current_loop: asyncio.AbstractEventLoop, payload: dict[str, object]
+    ) -> None:
+        try:
+            report = describe(payload)
+            if report is not None:
+                observed.append(report)
+                if destructive_control:
+                    # Negative control only: interfere with the previous handler.
+                    error = assert_isinstance(payload["exception"], BaseException)
+                    if error.__traceback__ is not None:
+                        clear_frames(error.__traceback__)
+        finally:
+            if previous is None:
+                current_loop.default_exception_handler(payload)
+            else:
+                previous(current_loop, payload)
+
+    loop.set_exception_handler(chained)
+    try:
+        yield
+    finally:
+        if loop.get_exception_handler() is chained:
+            loop.set_exception_handler(previous)
+
+
+async def fail_callback(label: str, *, context: Context | None = None) -> None:
+    loop = asyncio.get_running_loop()
+    woke = loop.create_future()
+
+    def deliver() -> None:
+        delivery_local = label  # The previous handler inspects this traceback local.
+        woke.set_result(None)
+        raise DeliveryError(delivery_local)
+
+    _ = loop.call_soon(deliver, context=context)
+    # The loop dispatches the exception handler before resuming the woken task.
+    await asyncio.wait_for(woke, timeout=1)
+
+
+async def host_fail(
+    requests: asyncio.Queue[Context | None], replies: asyncio.Queue[None]
+) -> None:
+    # This task was created outside the embedded run. The caller can still
+    # explicitly lend it a copied test Context for one callback.
+    for label in ("unrelated-host", "host-with-copied-owner"):
+        await fail_callback(label, context=await requests.get())
+        replies.put_nowait(None)
+
+
+requests: asyncio.Queue[Context | None] = asyncio.Queue()
+replies: asyncio.Queue[None] = asyncio.Queue()
+retired: dict[str, Context] = {}
+
+
+def report_handled_exception() -> None:
+    global last_native
+    loop = asyncio.get_running_loop()
+    actual = assert_is_not_none(last_native)
+    last_native = None
+    loop.call_exception_handler({"message": "application notice"})
+    loop.call_exception_handler(actual)  # Exact native payload, but no second escape.
+    harmless = loop.call_soon(lambda: None)
+    try:
+        raise DeliveryError("manual-caught")
+    except DeliveryError as error:
+        # Same documented keys and message, a real owned Handle, a traceback,
+        # and sys.exception() is error. The harmless callback never throws.
+        loop.call_exception_handler({**actual, "exception": error, "handle": harmless})
+
+
+async def main() -> None:
+    assert_eq(__version__, "0.17.0")
+    path = "test_callback_probe.py"
+    selectors = tuple(
+        selector.split("::", 1)[1] for selector in (await collect(path)).selectors
+    )
+    assert_eq(
+        selectors, ("test_live_owners", "test_later_body", "test_replaced_handler")
+    )
+    loop = asyncio.get_running_loop()
+    loop.set_exception_handler(application_handler)
+    async with asyncio.TaskGroup() as group:
+        _ = group.create_task(host_fail(requests, replies))
+        with observe():
+            result = await run([f"{path}::{name}" for name in selectors[:2]], timeout=4)
+    assert_eq(loop.get_exception_handler(), application_handler)
+    assert_eq(result.exit_code, 0)
+    assert_eq([row.status for row in result.test_results], ["passed", "passed"])
+    assert_eq([row.background_failures for row in result.test_results], [(), ()])
+    assert_eq(result.fixture_teardown_failed, 0)
+    assert_eq(observed, received)
+    assert_eq(application_notices, ["application notice"])
+    assert_eq(observed[2].identities, observed[3].identities)
+    expected = [
+        ("fixture-setup", "fixture", True, True, "fixture-setup"),
+        ("unrelated-host", "-", False, True, "unrelated-host"),
+        ("owned", "body", True, True, "owned"),
+        ("owned", "body", True, False, "owned"),
+        ("manual-caught", "body", True, True, None),
+        ("explicit-empty-context", "-", False, True, "explicit-empty-context"),
+        ("host-with-copied-owner", "body", True, True, "host-with-copied-owner"),
+        ("fixture-teardown", "fixture", True, True, "fixture-teardown"),
+        ("stale-body", "body", False, True, "stale-body"),
+        ("stale-fixture", "fixture", False, True, "stale-fixture"),
+        ("later-body", "later", True, True, "later-body"),
+    ]
+    rows = [
+        (r.label, r.owner_name, r.active, r.exception_is_current, r.local_value)
+        for r in observed
+    ]
+    assert_eq(rows, expected)
+    print("callback | owner | live | sys.exception() is reported | traceback local")
+    for row in rows:
+        print(*row, sep=" | ")
+    print("native and replay identities match; original handler sees unchanged reports")
+    print("embedded run: 2 passed, no background or fixture teardown failures")
+
+    await fail_callback("after-scope")
+    assert_eq(received[-1].label, "after-scope")
+    assert_eq(len(observed), len(expected))
+    with observe():
+        replaced = await run(f"{path}::{selectors[2]}", timeout=4)
+    assert_eq(replaced.passed, 1)
+    assert_eq(loop.get_exception_handler(), replacement)
+    assert_eq(len(observed), len(expected))
+    await fail_callback("after-replacement")
+    assert_eq(
+        [r.label for r in received_replacement],
+        ["under-replacement", "after-replacement"],
+    )
+    print("original restored; replacement bypasses observer and survives scope exit")
+
+    loop.set_exception_handler(application_handler)
+    with observe(destructive_control=True):
+        await fail_callback("cleared-control")
+    assert_eq(observed[-1].local_value, "cleared-control")
+    assert_eq(received[-1].local_value, None)
+    assert_eq(observed[-1].identities, received[-1].identities)
+    assert_eq(loop.get_exception_handler(), application_handler)
+    print("clear_frames control: callback local gone, traceback identity unchanged")
+
+    loop.set_exception_handler(None)
+    with assert_raises(DeliveryError, match="scope exit"), observe():
+        assert_eq(loop.get_exception_handler() is not None, True)
+        raise DeliveryError("scope exit")
+    assert_eq(loop.get_exception_handler(), None)
+    print("no custom handler restored as None after exceptional scope exit")

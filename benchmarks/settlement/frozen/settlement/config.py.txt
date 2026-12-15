@@ -1,0 +1,71 @@
+"""Local configuration and the service's input limits."""
+
+import os
+import re
+import stat
+from functools import cache
+from pathlib import Path
+from typing import NamedTuple
+
+TENANTS = ("alpha", "beta")
+MAX_ROWS = 100
+MAX_CENTS = 10_000_000
+MAX_INPUT = 16_384
+MAX_REPORT = 32_768
+KEY = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
+ID = re.compile(r"[0-9a-f]{32}")
+
+
+class Settings(NamedTuple):
+    root: Path
+    socket: Path
+
+
+@cache
+def settings() -> Settings:
+    def path_setting(name: str) -> Path:
+        value = os.environ.get(name, "")
+        if not re.fullmatch(r"/[A-Za-z0-9_./-]+", value):
+            raise ValueError(
+                f"{name} must be an absolute path using letters, numbers, / . _ -"
+            )
+        return Path(value)
+
+    root = path_setting("SETTLEMENT_STATE")
+    socket = path_setting("SETTLEMENT_REDIS_SOCKET")
+    if socket.parent != root or len(os.fsencode(socket)) > 107:
+        raise ValueError(
+            "Redis needs a short Unix socket path directly inside SETTLEMENT_STATE"
+        )
+    info = root.stat()
+    if (
+        root != root.resolve()
+        or not root.is_dir()
+        or info.st_uid != os.getuid()
+        or info.st_mode & 0o077
+    ):
+        raise ValueError(
+            "SETTLEMENT_STATE must be a real, owner-only directory owned by this user"
+        )
+    try:
+        info = socket.lstat()
+    except FileNotFoundError:
+        pass  # init and durable intake do not require a live broker
+    else:
+        if (
+            not stat.S_ISSOCK(info.st_mode)
+            or info.st_uid != os.getuid()
+            or info.st_mode & 0o077
+        ):
+            raise ValueError(
+                "Redis socket must be a real, owner-only socket owned by this user"
+            )
+    return Settings(root, socket)
+
+
+def amounts_valid(amounts: object) -> bool:
+    return (
+        type(amounts) is list
+        and 1 <= len(amounts) <= MAX_ROWS
+        and all(type(value) is int and 0 < abs(value) <= MAX_CENTS for value in amounts)
+    )

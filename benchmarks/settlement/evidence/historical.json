@@ -1,0 +1,706 @@
+{
+  "first": {
+    "selectors": [
+      "settlement_suite/test_settlement.py::test_rest_permissions_and_tenant_isolation",
+      "settlement_suite/test_settlement.py::test_concurrent_replays_and_conflicts_post_one_whole_batch",
+      "settlement_suite/test_settlement.py::test_nested_export_is_historical_and_reconcile_repairs_damage",
+      "settlement_suite/test_settlement.py::test_export_retries_after_filesystem_obstruction_is_removed",
+      "settlement_suite/test_settlement.py::test_rename_watcher_and_offline_scan_share_durable_receipts",
+      "settlement_suite/test_settlement.py::test_killed_export_worker_and_empty_broker_recover_unfinished_batches"
+    ],
+    "healthy_full": {
+      "local": {
+        "child_exit": 0,
+        "leader_seconds": 23.96,
+        "passed": 6,
+        "nonpass": {}
+      },
+      "workers": {
+        "child_exit": 0,
+        "leader_seconds": 13.19,
+        "passed": 6,
+        "nonpass": {}
+      },
+      "reverse": {
+        "child_exit": 0,
+        "leader_seconds": 22.29,
+        "passed": 6,
+        "nonpass": {}
+      }
+    },
+    "fault_full": {
+      "reader-status": {
+        "child_exit": 1,
+        "leader_seconds": 13.98,
+        "passed": 0,
+        "nonpass": {
+          "settlement_suite/test_settlement.py::test_rest_permissions_and_tenant_isolation": {
+            "status": "error",
+            "type": "RuntimeError"
+          },
+          "settlement_suite/test_settlement.py::test_concurrent_replays_and_conflicts_post_one_whole_batch": {
+            "status": "error",
+            "type": "RuntimeError"
+          },
+          "settlement_suite/test_settlement.py::test_nested_export_is_historical_and_reconcile_repairs_damage": {
+            "status": "error",
+            "type": "RuntimeError"
+          },
+          "settlement_suite/test_settlement.py::test_export_retries_after_filesystem_obstruction_is_removed": {
+            "status": "error",
+            "type": "RuntimeError"
+          },
+          "settlement_suite/test_settlement.py::test_rename_watcher_and_offline_scan_share_durable_receipts": {
+            "status": "error",
+            "type": "RuntimeError"
+          },
+          "settlement_suite/test_settlement.py::test_killed_export_worker_and_empty_broker_recover_unfinished_batches": {
+            "status": "error",
+            "type": "RuntimeError"
+          }
+        }
+      },
+      "cursor-gap": {
+        "child_exit": 0,
+        "leader_seconds": 22.41,
+        "passed": 6,
+        "nonpass": {}
+      },
+      "skip-booked": {
+        "child_exit": 1,
+        "leader_seconds": 29.41,
+        "passed": 5,
+        "nonpass": {
+          "settlement_suite/test_settlement.py::test_killed_export_worker_and_empty_broker_recover_unfinished_batches": {
+            "status": "failed",
+            "type": "AssertionFailure",
+            "line": 412
+          }
+        }
+      },
+      "presence-repair": {
+        "child_exit": 1,
+        "leader_seconds": 29.22,
+        "passed": 5,
+        "nonpass": {
+          "settlement_suite/test_settlement.py::test_nested_export_is_historical_and_reconcile_repairs_damage": {
+            "status": "failed",
+            "type": "AssertionFailure",
+            "line": 200
+          }
+        }
+      },
+      "file-retry": {
+        "child_exit": 1,
+        "leader_seconds": 28.62,
+        "passed": 5,
+        "nonpass": {
+          "settlement_suite/test_settlement.py::test_export_retries_after_filesystem_obstruction_is_removed": {
+            "status": "failed",
+            "type": "AssertionFailure",
+            "line": 227
+          }
+        }
+      },
+      "unpaired-move": {
+        "child_exit": 0,
+        "leader_seconds": 22.29,
+        "passed": 6,
+        "nonpass": {}
+      },
+      "trim-drop": {
+        "child_exit": 0,
+        "leader_seconds": 22.19,
+        "passed": 6,
+        "nonpass": {}
+      },
+      "order-replay": {
+        "child_exit": 1,
+        "leader_seconds": 21.59,
+        "passed": 4,
+        "nonpass": {
+          "settlement_suite/test_settlement.py::test_concurrent_replays_and_conflicts_post_one_whole_batch": {
+            "status": "failed",
+            "type": "AssertionFailure",
+            "line": 94
+          },
+          "settlement_suite/test_settlement.py::test_rename_watcher_and_offline_scan_share_durable_receipts": {
+            "status": "failed",
+            "type": "AssertionFailure",
+            "line": 317
+          }
+        }
+      },
+      "live-balance": {
+        "child_exit": 1,
+        "leader_seconds": 22.9,
+        "passed": 3,
+        "nonpass": {
+          "settlement_suite/test_settlement.py::test_nested_export_is_historical_and_reconcile_repairs_damage": {
+            "status": "failed",
+            "type": "AssertionFailure",
+            "line": 190
+          },
+          "settlement_suite/test_settlement.py::test_export_retries_after_filesystem_obstruction_is_removed": {
+            "status": "failed",
+            "type": "AssertionFailure",
+            "line": 240
+          },
+          "settlement_suite/test_settlement.py::test_killed_export_worker_and_empty_broker_recover_unfinished_batches": {
+            "status": "failed",
+            "type": "AssertionFailure",
+            "line": 415
+          }
+        }
+      }
+    },
+    "exact": {
+      "reader-status": {
+        "settlement_suite/test_settlement.py::test_rest_permissions_and_tenant_isolation": {
+          "healthy": {
+            "child_exit": 0,
+            "leader_seconds": 2.71,
+            "passed": 1,
+            "nonpass": {}
+          },
+          "fault": {
+            "child_exit": 1,
+            "leader_seconds": 2.71,
+            "passed": 0,
+            "nonpass": {
+              "settlement_suite/test_settlement.py::test_rest_permissions_and_tenant_isolation": {
+                "status": "error",
+                "type": "RuntimeError"
+              }
+            }
+          }
+        }
+      },
+      "skip-booked": {
+        "settlement_suite/test_settlement.py::test_killed_export_worker_and_empty_broker_recover_unfinished_batches": {
+          "healthy": {
+            "child_exit": 0,
+            "leader_seconds": 6.42,
+            "passed": 1,
+            "nonpass": {}
+          },
+          "fault": {
+            "child_exit": 1,
+            "leader_seconds": 13.43,
+            "passed": 0,
+            "nonpass": {
+              "settlement_suite/test_settlement.py::test_killed_export_worker_and_empty_broker_recover_unfinished_batches": {
+                "status": "failed",
+                "type": "AssertionFailure",
+                "line": 412
+              }
+            }
+          }
+        }
+      },
+      "presence-repair": {
+        "settlement_suite/test_settlement.py::test_nested_export_is_historical_and_reconcile_repairs_damage": {
+          "healthy": {
+            "child_exit": 0,
+            "leader_seconds": 3.91,
+            "passed": 1,
+            "nonpass": {}
+          },
+          "fault": {
+            "child_exit": 1,
+            "leader_seconds": 10.73,
+            "passed": 0,
+            "nonpass": {
+              "settlement_suite/test_settlement.py::test_nested_export_is_historical_and_reconcile_repairs_damage": {
+                "status": "failed",
+                "type": "AssertionFailure",
+                "line": 200
+              }
+            }
+          }
+        }
+      },
+      "file-retry": {
+        "settlement_suite/test_settlement.py::test_export_retries_after_filesystem_obstruction_is_removed": {
+          "healthy": {
+            "child_exit": 0,
+            "leader_seconds": 3.41,
+            "passed": 1,
+            "nonpass": {}
+          },
+          "fault": {
+            "child_exit": 1,
+            "leader_seconds": 9.63,
+            "passed": 0,
+            "nonpass": {
+              "settlement_suite/test_settlement.py::test_export_retries_after_filesystem_obstruction_is_removed": {
+                "status": "failed",
+                "type": "AssertionFailure",
+                "line": 227
+              }
+            }
+          }
+        }
+      },
+      "order-replay": {
+        "settlement_suite/test_settlement.py::test_concurrent_replays_and_conflicts_post_one_whole_batch": {
+          "healthy": {
+            "child_exit": 0,
+            "leader_seconds": 2.61,
+            "passed": 1,
+            "nonpass": {}
+          },
+          "fault": {
+            "child_exit": 1,
+            "leader_seconds": 0.9,
+            "passed": 0,
+            "nonpass": {
+              "settlement_suite/test_settlement.py::test_concurrent_replays_and_conflicts_post_one_whole_batch": {
+                "status": "failed",
+                "type": "AssertionFailure",
+                "line": 94
+              }
+            }
+          }
+        }
+      },
+      "live-balance": {
+        "settlement_suite/test_settlement.py::test_nested_export_is_historical_and_reconcile_repairs_damage": {
+          "healthy": {
+            "child_exit": 0,
+            "leader_seconds": 3.91,
+            "passed": 1,
+            "nonpass": {}
+          },
+          "fault": {
+            "child_exit": 1,
+            "leader_seconds": 3.41,
+            "passed": 0,
+            "nonpass": {
+              "settlement_suite/test_settlement.py::test_nested_export_is_historical_and_reconcile_repairs_damage": {
+                "status": "failed",
+                "type": "AssertionFailure",
+                "line": 190
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "combined": {
+    "selectors": [
+      "settlement_suite/test_inflight.py::test_killed_inflight_export_recovers_after_cold_broker_restart",
+      "settlement_suite/test_settlement.py::test_rest_permissions_and_tenant_isolation",
+      "settlement_suite/test_settlement.py::test_concurrent_replays_and_conflicts_post_one_whole_batch",
+      "settlement_suite/test_settlement.py::test_ledger_cursor_resumes_at_first_unseen_posting",
+      "settlement_suite/test_settlement.py::test_nested_export_is_historical_and_reconcile_repairs_damage",
+      "settlement_suite/test_settlement.py::test_export_retries_after_filesystem_obstruction_is_removed",
+      "settlement_suite/test_settlement.py::test_rename_watcher_and_offline_scan_share_durable_receipts",
+      "settlement_suite/test_settlement.py::test_killed_export_worker_and_empty_broker_recover_unfinished_batches"
+    ],
+    "healthy_full": {
+      "local": {
+        "child_exit": 0,
+        "leader_seconds": 32.26,
+        "passed": 8,
+        "nonpass": {}
+      },
+      "workers": {
+        "child_exit": 0,
+        "leader_seconds": 18.92,
+        "passed": 8,
+        "nonpass": {}
+      },
+      "reverse": {
+        "child_exit": 0,
+        "leader_seconds": 32.35,
+        "passed": 8,
+        "nonpass": {}
+      }
+    },
+    "fault_full": {
+      "reader-status": {
+        "child_exit": 1,
+        "leader_seconds": 10.6,
+        "passed": 0,
+        "nonpass": {
+          "settlement_suite/test_inflight.py::test_killed_inflight_export_recovers_after_cold_broker_restart": {
+            "status": "error",
+            "type": "RuntimeError"
+          },
+          "settlement_suite/test_settlement.py::test_rest_permissions_and_tenant_isolation": {
+            "status": "failed",
+            "type": "AssertionFailure",
+            "line": 71
+          },
+          "settlement_suite/test_settlement.py::test_concurrent_replays_and_conflicts_post_one_whole_batch": {
+            "status": "error",
+            "type": "RuntimeError"
+          },
+          "settlement_suite/test_settlement.py::test_ledger_cursor_resumes_at_first_unseen_posting": {
+            "status": "error",
+            "type": "RuntimeError"
+          },
+          "settlement_suite/test_settlement.py::test_nested_export_is_historical_and_reconcile_repairs_damage": {
+            "status": "error",
+            "type": "RuntimeError"
+          },
+          "settlement_suite/test_settlement.py::test_export_retries_after_filesystem_obstruction_is_removed": {
+            "status": "error",
+            "type": "RuntimeError"
+          },
+          "settlement_suite/test_settlement.py::test_rename_watcher_and_offline_scan_share_durable_receipts": {
+            "status": "error",
+            "type": "RuntimeError"
+          },
+          "settlement_suite/test_settlement.py::test_killed_export_worker_and_empty_broker_recover_unfinished_batches": {
+            "status": "error",
+            "type": "RuntimeError"
+          }
+        }
+      },
+      "cursor-gap": {
+        "child_exit": 1,
+        "leader_seconds": 17.92,
+        "passed": 7,
+        "nonpass": {
+          "settlement_suite/test_settlement.py::test_ledger_cursor_resumes_at_first_unseen_posting": {
+            "status": "failed",
+            "type": "AssertionFailure",
+            "line": 181
+          }
+        }
+      },
+      "skip-booked": {
+        "child_exit": 1,
+        "leader_seconds": 14.2,
+        "passed": 6,
+        "nonpass": {
+          "settlement_suite/test_inflight.py::test_killed_inflight_export_recovers_after_cold_broker_restart": {
+            "status": "failed",
+            "type": "AssertionFailure",
+            "line": 141
+          },
+          "settlement_suite/test_settlement.py::test_killed_export_worker_and_empty_broker_recover_unfinished_batches": {
+            "status": "failed",
+            "type": "AssertionFailure",
+            "line": 530
+          }
+        }
+      },
+      "presence-repair": {
+        "child_exit": 1,
+        "leader_seconds": 17.92,
+        "passed": 7,
+        "nonpass": {
+          "settlement_suite/test_settlement.py::test_nested_export_is_historical_and_reconcile_repairs_damage": {
+            "status": "failed",
+            "type": "AssertionFailure",
+            "line": 249
+          }
+        }
+      },
+      "file-retry": {
+        "child_exit": 1,
+        "leader_seconds": 17.81,
+        "passed": 7,
+        "nonpass": {
+          "settlement_suite/test_settlement.py::test_export_retries_after_filesystem_obstruction_is_removed": {
+            "status": "failed",
+            "type": "AssertionFailure",
+            "line": 286
+          }
+        }
+      },
+      "unpaired-move": {
+        "child_exit": 1,
+        "leader_seconds": 18.7,
+        "passed": 7,
+        "nonpass": {
+          "settlement_suite/test_settlement.py::test_rename_watcher_and_offline_scan_share_durable_receipts": {
+            "status": "failed",
+            "type": "AssertionFailure",
+            "line": 389
+          }
+        }
+      },
+      "trim-drop": {
+        "child_exit": 1,
+        "leader_seconds": 18.91,
+        "passed": 7,
+        "nonpass": {
+          "settlement_suite/test_settlement.py::test_rename_watcher_and_offline_scan_share_durable_receipts": {
+            "status": "failed",
+            "type": "AssertionFailure",
+            "line": 428
+          }
+        }
+      },
+      "order-replay": {
+        "child_exit": 1,
+        "leader_seconds": 17.22,
+        "passed": 6,
+        "nonpass": {
+          "settlement_suite/test_settlement.py::test_concurrent_replays_and_conflicts_post_one_whole_batch": {
+            "status": "failed",
+            "type": "AssertionFailure",
+            "line": 109
+          },
+          "settlement_suite/test_settlement.py::test_rename_watcher_and_offline_scan_share_durable_receipts": {
+            "status": "failed",
+            "type": "AssertionFailure",
+            "line": 428
+          }
+        }
+      },
+      "live-balance": {
+        "child_exit": 1,
+        "leader_seconds": 17.81,
+        "passed": 4,
+        "nonpass": {
+          "settlement_suite/test_inflight.py::test_killed_inflight_export_recovers_after_cold_broker_restart": {
+            "status": "failed",
+            "type": "AssertionFailure",
+            "line": 155
+          },
+          "settlement_suite/test_settlement.py::test_nested_export_is_historical_and_reconcile_repairs_damage": {
+            "status": "failed",
+            "type": "AssertionFailure",
+            "line": 239
+          },
+          "settlement_suite/test_settlement.py::test_export_retries_after_filesystem_obstruction_is_removed": {
+            "status": "failed",
+            "type": "AssertionFailure",
+            "line": 301
+          },
+          "settlement_suite/test_settlement.py::test_killed_export_worker_and_empty_broker_recover_unfinished_batches": {
+            "status": "failed",
+            "type": "AssertionFailure",
+            "line": 541
+          }
+        }
+      }
+    },
+    "exact": {
+      "reader-status": {
+        "settlement_suite/test_settlement.py::test_rest_permissions_and_tenant_isolation": {
+          "healthy": {
+            "child_exit": 0,
+            "leader_seconds": 2.71,
+            "passed": 1,
+            "nonpass": {}
+          },
+          "fault": {
+            "child_exit": 1,
+            "leader_seconds": 2.71,
+            "passed": 0,
+            "nonpass": {
+              "settlement_suite/test_settlement.py::test_rest_permissions_and_tenant_isolation": {
+                "status": "failed",
+                "type": "AssertionFailure",
+                "line": 71
+              }
+            }
+          }
+        }
+      },
+      "cursor-gap": {
+        "settlement_suite/test_settlement.py::test_ledger_cursor_resumes_at_first_unseen_posting": {
+          "healthy": {
+            "child_exit": 0,
+            "leader_seconds": 2.71,
+            "passed": 1,
+            "nonpass": {}
+          },
+          "fault": {
+            "child_exit": 1,
+            "leader_seconds": 2.71,
+            "passed": 0,
+            "nonpass": {
+              "settlement_suite/test_settlement.py::test_ledger_cursor_resumes_at_first_unseen_posting": {
+                "status": "failed",
+                "type": "AssertionFailure",
+                "line": 181
+              }
+            }
+          }
+        }
+      },
+      "skip-booked": {
+        "settlement_suite/test_settlement.py::test_killed_export_worker_and_empty_broker_recover_unfinished_batches": {
+          "healthy": {
+            "child_exit": 0,
+            "leader_seconds": 6.52,
+            "passed": 1,
+            "nonpass": {}
+          },
+          "fault": {
+            "child_exit": 1,
+            "leader_seconds": 4.21,
+            "passed": 0,
+            "nonpass": {
+              "settlement_suite/test_settlement.py::test_killed_export_worker_and_empty_broker_recover_unfinished_batches": {
+                "status": "failed",
+                "type": "AssertionFailure",
+                "line": 530
+              }
+            }
+          }
+        },
+        "settlement_suite/test_inflight.py::test_killed_inflight_export_recovers_after_cold_broker_restart": {
+          "healthy": {
+            "child_exit": 0,
+            "leader_seconds": 6.04,
+            "passed": 1,
+            "nonpass": {}
+          },
+          "fault": {
+            "child_exit": 1,
+            "leader_seconds": 3.81,
+            "passed": 0,
+            "nonpass": {
+              "settlement_suite/test_inflight.py::test_killed_inflight_export_recovers_after_cold_broker_restart": {
+                "status": "failed",
+                "type": "AssertionFailure",
+                "line": 141
+              }
+            }
+          }
+        }
+      },
+      "presence-repair": {
+        "settlement_suite/test_settlement.py::test_nested_export_is_historical_and_reconcile_repairs_damage": {
+          "healthy": {
+            "child_exit": 0,
+            "leader_seconds": 4.01,
+            "passed": 1,
+            "nonpass": {}
+          },
+          "fault": {
+            "child_exit": 1,
+            "leader_seconds": 3.93,
+            "passed": 0,
+            "nonpass": {
+              "settlement_suite/test_settlement.py::test_nested_export_is_historical_and_reconcile_repairs_damage": {
+                "status": "failed",
+                "type": "AssertionFailure",
+                "line": 249
+              }
+            }
+          }
+        }
+      },
+      "file-retry": {
+        "settlement_suite/test_settlement.py::test_export_retries_after_filesystem_obstruction_is_removed": {
+          "healthy": {
+            "child_exit": 0,
+            "leader_seconds": 3.41,
+            "passed": 1,
+            "nonpass": {}
+          },
+          "fault": {
+            "child_exit": 1,
+            "leader_seconds": 3.31,
+            "passed": 0,
+            "nonpass": {
+              "settlement_suite/test_settlement.py::test_export_retries_after_filesystem_obstruction_is_removed": {
+                "status": "failed",
+                "type": "AssertionFailure",
+                "line": 286
+              }
+            }
+          }
+        }
+      },
+      "unpaired-move": {
+        "settlement_suite/test_settlement.py::test_rename_watcher_and_offline_scan_share_durable_receipts": {
+          "healthy": {
+            "child_exit": 0,
+            "leader_seconds": 4.21,
+            "passed": 1,
+            "nonpass": {}
+          },
+          "fault": {
+            "child_exit": 1,
+            "leader_seconds": 3.11,
+            "passed": 0,
+            "nonpass": {
+              "settlement_suite/test_settlement.py::test_rename_watcher_and_offline_scan_share_durable_receipts": {
+                "status": "failed",
+                "type": "AssertionFailure",
+                "line": 389
+              }
+            }
+          }
+        }
+      },
+      "trim-drop": {
+        "settlement_suite/test_settlement.py::test_rename_watcher_and_offline_scan_share_durable_receipts": {
+          "healthy": {
+            "child_exit": 0,
+            "leader_seconds": 4.11,
+            "passed": 1,
+            "nonpass": {}
+          },
+          "fault": {
+            "child_exit": 1,
+            "leader_seconds": 3.71,
+            "passed": 0,
+            "nonpass": {
+              "settlement_suite/test_settlement.py::test_rename_watcher_and_offline_scan_share_durable_receipts": {
+                "status": "failed",
+                "type": "AssertionFailure",
+                "line": 428
+              }
+            }
+          }
+        }
+      },
+      "order-replay": {
+        "settlement_suite/test_settlement.py::test_concurrent_replays_and_conflicts_post_one_whole_batch": {
+          "healthy": {
+            "child_exit": 0,
+            "leader_seconds": 2.61,
+            "passed": 1,
+            "nonpass": {}
+          },
+          "fault": {
+            "child_exit": 1,
+            "leader_seconds": 0.9,
+            "passed": 0,
+            "nonpass": {
+              "settlement_suite/test_settlement.py::test_concurrent_replays_and_conflicts_post_one_whole_batch": {
+                "status": "failed",
+                "type": "AssertionFailure",
+                "line": 109
+              }
+            }
+          }
+        }
+      },
+      "live-balance": {
+        "settlement_suite/test_settlement.py::test_nested_export_is_historical_and_reconcile_repairs_damage": {
+          "healthy": {
+            "child_exit": 0,
+            "leader_seconds": 4.01,
+            "passed": 1,
+            "nonpass": {}
+          },
+          "fault": {
+            "child_exit": 1,
+            "leader_seconds": 3.41,
+            "passed": 0,
+            "nonpass": {
+              "settlement_suite/test_settlement.py::test_nested_export_is_historical_and_reconcile_repairs_damage": {
+                "status": "failed",
+                "type": "AssertionFailure",
+                "line": 239
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

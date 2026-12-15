@@ -1,0 +1,169 @@
+"""Loopback HTTP boundary for authenticated tenant operations."""
+
+import hmac
+import json
+import re
+import sqlite3
+
+from flask import Flask, Response, abort, g, jsonify, request
+from werkzeug.exceptions import HTTPException
+
+from .config import ID, KEY, MAX_INPUT, TENANTS, amounts_valid
+from .jobs import nudge
+from .report import POSTINGS, read_report, report_path
+from .store import database, submit
+
+app = Flask(__name__, static_folder=None)
+app.config["MAX_CONTENT_LENGTH"] = MAX_INPUT
+TOKENS = {
+    f"{tenant}-{role}-demo".encode(): (tenant, role == "writer")
+    for tenant in TENANTS
+    for role in ("writer", "reader")
+}
+
+
+@app.before_request
+def authenticate() -> Response | None:
+    scheme, _, value = request.headers.get("Authorization", "").partition(" ")
+    if scheme.lower() == "bearer":
+        token = value.encode()
+        for expected, (tenant, writable) in TOKENS.items():
+            if hmac.compare_digest(token, expected):
+                g.tenant = tenant
+                g.writable = writable
+                return None
+    response = jsonify(error="Valid bearer token required")
+    response.status_code = 401
+    response.headers["WWW-Authenticate"] = "Bearer"
+    return response
+
+
+@app.after_request
+def no_cache(response: Response) -> Response:
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@app.errorhandler(HTTPException)
+def http_error(exc: HTTPException) -> Response:
+    response = exc.get_response()
+    response.set_data(json.dumps({"error": exc.description}))
+    response.mimetype = "application/json"
+    return response
+
+
+@app.errorhandler(sqlite3.OperationalError)
+@app.errorhandler(OSError)
+def unavailable(exc: Exception) -> tuple[Response, int]:
+    app.logger.error("Storage operation failed", exc_info=exc)
+    return jsonify(error="Storage temporarily unavailable"), 503
+
+
+@app.post("/v1/batches")
+def submit_batch() -> tuple[Response, int]:
+    if not g.writable:
+        abort(403, "This token cannot submit batches")
+    key = request.headers.get("Idempotency-Key", "")
+    if not KEY.fullmatch(key):
+        abort(400, "Idempotency-Key must match [A-Za-z0-9][A-Za-z0-9_-]{0,63}")
+    body = request.get_json()
+    if (
+        not isinstance(body, dict)
+        or body.keys() != {"amounts"}
+        or not amounts_valid(body["amounts"])
+    ):
+        abort(
+            400, 'Expected {"amounts": [1–100 nonzero integers within ±10000000 cents]}'
+        )
+    with database(write=True) as db:
+        outcome, batch_id, status = submit(db, g.tenant, key, body["amounts"])
+    if outcome != "conflict":
+        nudge(batch_id, status)
+    code = {"accepted": 202, "replay": 200, "conflict": 409}[outcome]
+    response = jsonify(outcome=outcome, batch_id=batch_id)
+    response.headers["Location"] = f"/v1/batches/{batch_id}"
+    return response, code
+
+
+def find_batch(batch_id: str) -> sqlite3.Row:
+    if not ID.fullmatch(batch_id):
+        abort(404, "Batch not found")
+    with database() as db:
+        row = db.execute(
+            "SELECT * FROM batches WHERE tenant=? AND id=?", (g.tenant, batch_id)
+        ).fetchone()
+    if row is None:
+        abort(404, "Batch not found")
+    return row
+
+
+@app.get("/v1/batches/<batch_id>")
+def batch_status(batch_id: str) -> Response:
+    row = find_batch(batch_id)
+    amounts = json.loads(row["amounts"])
+    return jsonify(
+        batch_id=batch_id,
+        idempotency_key=row["idem_key"],
+        status=row["status"],
+        created_at=row["created_at"],
+        count=len(amounts),
+        net_cents=sum(amounts),
+    )
+
+
+@app.get("/v1/batches/<batch_id>/export")
+def download(batch_id: str) -> Response:
+    row = find_batch(batch_id)
+    if row["status"] != "exported":
+        abort(409, "Export not ready")
+    data = read_report(report_path(g.tenant, batch_id), row["report_hash"])
+    if data is None:
+        abort(503, "Export unavailable; run reconcile to restore it")
+    return Response(
+        data,
+        mimetype="text/csv",
+        headers={
+            "Content-Disposition": f'attachment; filename="{batch_id}.csv"',
+        },
+    )
+
+
+@app.get("/v1/account")
+def account() -> Response:
+    with database() as db:
+        row = db.execute(
+            "SELECT * FROM accounts WHERE tenant=?", (g.tenant,)
+        ).fetchone()
+    return jsonify(currency="USD", **dict(row))
+
+
+@app.get("/v1/ledger")
+def ledger() -> Response:
+    after = request.args.get("after", "0")
+    if not re.fullmatch(r"[0-9]{1,19}", after) or int(after) > 2**63 - 1:
+        abort(400, "after must be a nonnegative SQLite integer")
+    with database() as db:
+        rows = db.execute(
+            f"SELECT {POSTINGS} FROM ledger WHERE tenant=? AND sequence>? "
+            "ORDER BY sequence LIMIT 101",
+            (g.tenant, int(after)),
+        ).fetchall()
+    return jsonify(
+        entries=[dict(row) for row in rows[:100]],
+        next_after=rows[99]["sequence"] if len(rows) > 100 else None,
+    )
+
+
+@app.get("/v1/drops/<delivery_id>")
+def drop_receipt(delivery_id: str) -> Response:
+    if not ID.fullmatch(delivery_id):
+        abort(404, "Drop receipt not found")
+    with database() as db:
+        row = db.execute(
+            "SELECT delivery_id, idempotency_key, outcome, batch_id, error FROM drops "
+            "WHERE tenant=? AND delivery_id=?",
+            (g.tenant, delivery_id),
+        ).fetchone()
+    if row is None:
+        abort(404, "Drop receipt not found")
+    return jsonify(dict(row))

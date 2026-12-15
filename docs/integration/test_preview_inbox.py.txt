@@ -1,0 +1,70 @@
+"""Exercise file moves and missed-notification recovery without a watcher."""
+
+lazy import asyncio
+
+lazy from snektest import temporary_directory, test
+
+lazy from .preview_inbox import PreviewInbox, deliver
+
+
+@test(mark="medium")
+async def test_move_enqueues_but_does_not_publish() -> None:
+    inbox = PreviewInbox(temporary_directory())
+    staging = inbox.incoming / "memo.part"
+    _ = staging.write_text("Travel plan\nDetails below\n", encoding="utf-8")
+    accepted_staging = inbox.file_arrived(staging)
+    assert accepted_staging is False
+    submitted_staging = inbox.scan_once()
+    assert submitted_staging == ()
+    final = staging.replace(inbox.incoming / "memo.txt")
+
+    accepted_final = inbox.file_arrived(final)
+    assert accepted_final is True
+    output = inbox.published / "memo.txt"
+    assert not output.exists()  # Accepted, but no worker has processed the job.
+    async with asyncio.timeout(5), asyncio.TaskGroup() as workers:
+        job = workers.create_task(inbox.work_once())
+        review = await inbox.reviews.get()
+        assert (review.name, review.preview) == ("memo.txt", "Travel plan")
+        assert not output.exists()  # Prepared, but not approved.
+        review.approval.set()
+        published = await job
+        assert published == "memo.txt"
+        assert output.read_text(encoding="utf-8") == "Travel plan\n"
+
+
+@test(mark="medium")
+async def test_scan_recovers_missed_move_without_duplicate_work() -> None:
+    inbox = PreviewInbox(temporary_directory())
+    _ = deliver(inbox.incoming / "lost.txt", "Recovered\nMore text\n")
+    # No watcher callback was delivered for this real file move.
+    recovered = inbox.scan_once()
+    assert recovered == ("lost.txt",)
+    lost_preview = inbox.published / "lost.txt"
+    assert not lost_preview.exists()
+
+    async with asyncio.timeout(5), asyncio.TaskGroup() as workers:
+        first = workers.create_task(inbox.work_once())
+        held = await inbox.reviews.get()  # Dequeued and read; still awaiting approval.
+        assert (held.name, held.preview) == ("lost.txt", "Recovered")
+
+        _ = deliver(inbox.incoming / "fresh.txt", "New arrival\nMore text\n")
+        submitted = inbox.scan_once()
+        assert submitted == ("fresh.txt",)  # Must not enqueue lost.txt again.
+        second = workers.create_task(inbox.work_once())
+        ready = await inbox.reviews.get()
+        assert (ready.name, ready.preview) == ("fresh.txt", "New arrival")
+        ready.approval.set()
+        published = await second
+        assert published == "fresh.txt"
+        fresh_preview = inbox.published / "fresh.txt"
+        assert fresh_preview.read_text(encoding="utf-8") == "New arrival\n"
+        assert not lost_preview.exists()
+
+        held.approval.set()
+        published = await first
+        assert published == "lost.txt"
+        assert lost_preview.read_text(encoding="utf-8") == "Recovered\n"
+
+    remaining = inbox.scan_once()
+    assert remaining == ()  # Completed files are not enqueued again either.

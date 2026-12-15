@@ -1,0 +1,35 @@
+"""Copy to a disposable project; one named case intentionally fails."""
+
+lazy from pathlib import Path
+
+lazy from snektest import assert_eq, cases, test
+
+
+@test(mark="fast")
+def test_plain() -> None:
+    print(f"plain capture from {Path.cwd().name}")
+    assert_eq(len("snakes"), 6)
+
+
+def _not_a_test() -> None:
+    pass  # no nearest-test fallback in a helper
+
+
+@cases(mark="fast")
+def test_price(actual: int, *, expected: int) -> None:
+    print(f"price capture: {actual}")
+    assert_eq(actual, expected)
+
+
+test_price.case("small", 5, expected=5)
+test_price.case('odd :: "quote" \' $; \\ λ', 17, expected=19)
+
+
+@cases(mark="fast")
+def test_square(value: int, *, expected: int) -> None:
+    print(f"square capture: {value}")
+    assert_eq(value * value, expected)
+
+
+for value, expected in ((2, 4), (3, 9)):
+    test_square.case(f"row {value}", value, expected=expected)

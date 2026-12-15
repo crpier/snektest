@@ -1,0 +1,13 @@
+--- a/settlement/report.py
++++ b/settlement/report.py
+@@ -63,7 +63,9 @@
+         raise ValueError("Invalid batch ID")
+     with database() as db:
+         rows = db.execute(
+-            f"SELECT {POSTINGS} FROM ledger WHERE batch_id=? ORDER BY position LIMIT ?",
++            "SELECT l.batch_id, l.position, l.sequence, l.amount_cents, a.balance_cents "
++            "FROM ledger AS l JOIN accounts AS a ON a.tenant=l.tenant "
++            "WHERE l.batch_id=? ORDER BY l.position LIMIT ?",
+             (batch_id, MAX_ROWS + 1),
+         ).fetchall()
+     if not 1 <= len(rows) <= MAX_ROWS:

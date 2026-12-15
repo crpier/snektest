@@ -1,0 +1,337 @@
+"""Synthetic consumer probes: serial state and the process/external split."""
+
+lazy import logging
+lazy import json
+lazy import os
+lazy import signal
+lazy import sqlite3
+lazy import time
+lazy from collections.abc import Generator
+lazy from contextlib import closing, contextmanager
+lazy from pathlib import Path
+
+lazy from snektest import capture_logs, fixture, test
+
+ROOT = Path(os.environ["ISOLATION_WORK"]).resolve()
+KEY = "SNEK_ISOLATION_DISPLAY"
+_CACHE: dict[str, str] = {}
+
+
+def observe(**fields: object) -> None:
+    print("OBS", json.dumps({"pid": os.getpid(), **fields}))
+
+
+def title(record: str) -> str:
+    # Deliberate consumer defect: an uncached record should display its title.
+    return _CACHE.get(record, "untitled")
+
+
+@contextmanager
+def saved_env() -> Generator[None]:
+    previous = os.environ.get(KEY)
+    try:
+        yield
+    finally:
+        if previous is None:
+            os.environ.pop(KEY, None)
+        else:
+            os.environ[KEY] = previous
+
+
+@fixture(scope="session")
+def session_env() -> Generator[None]:
+    with saved_env():
+        yield
+
+
+@test
+def test_env_producer() -> None:
+    session_env()
+    os.environ[KEY] = "redacted"
+    observe(display=os.environ[KEY])
+
+
+@test
+def test_env_victim() -> None:
+    display = os.environ.get(KEY, "full")
+    observe(display=display)
+    assert display == "full"
+
+
+@fixture
+def redacted_setup() -> Generator[str]:
+    with saved_env():
+        os.environ[KEY] = "redacted"
+        display = os.environ[KEY]
+        if display != "full":
+            raise ValueError(f"cannot start display: {display}")
+        yield display
+
+
+@test
+def test_env_fixed_failed_setup() -> None:
+    _ = redacted_setup()
+
+
+@contextmanager
+def in_archive() -> Generator[None]:
+    initial = Path.cwd()
+    os.chdir(ROOT / "archive")
+    try:
+        yield
+    finally:
+        os.chdir(initial)
+
+
+@fixture(scope="session")
+def session_cwd() -> Generator[None]:
+    initial = Path.cwd()
+    try:
+        yield
+    finally:
+        os.chdir(initial)
+
+
+@test(mark="medium")
+def test_cwd_producer() -> None:
+    session_cwd()
+    os.chdir(ROOT / "archive")
+    observe(cwd=str(Path.cwd()))
+    assert Path("catalog.txt").read_text() == "archived"
+
+
+@test(mark="medium")
+def test_cwd_victim() -> None:
+    edition = Path("catalog.txt").read_text()
+    observe(cwd=str(Path.cwd()), edition=edition)
+    assert edition == "current"
+
+
+@test(mark="medium")
+def test_cwd_fixed_failed_body() -> None:
+    with in_archive():
+        assert Path("catalog.txt").read_text() == "bogus", (
+            "intentional archive body failure"
+        )
+
+
+@fixture(scope="session")
+def session_cache() -> Generator[None]:
+    try:
+        yield
+    finally:
+        _CACHE.clear()
+
+
+@test
+def test_cache_producer() -> None:
+    session_cache()
+    _CACHE["A"] = "Q4 summary"
+    _CACHE["B"] = "obsolete receipt"
+    observe(cached_title=title("A"), cached_receipt=title("B"))
+
+
+@test
+def test_cache_victim() -> None:
+    # Sound oracle for an unknown identifier. A previous test cached this key.
+    result = title("B")
+    observe(title=result)
+    assert result == "untitled"
+
+
+@test
+def test_cache_masks_defective_lookup() -> None:
+    # Same assertion honestly fails for the defect alone, but is green when warmed.
+    result = title("A")
+    observe(title=result)
+    assert result == "Q4 summary"
+
+
+@fixture
+def scoped_cache() -> Generator[dict[str, str]]:
+    previous = _CACHE.copy()
+    try:
+        yield _CACHE
+    finally:
+        _CACHE.clear()
+        _CACHE.update(previous)
+
+
+@test
+def test_cache_fixed_failed_body() -> None:
+    cache = scoped_cache()
+    cache["A"] = "Q4 summary"
+    cache["B"] = "obsolete receipt"
+    assert title("B") == "unrelated", "intentional cache body failure"
+
+
+LOGGER = logging.getLogger("isolation.consumer.billing")
+
+
+@contextmanager
+def billing_sink(path: Path) -> Generator[None]:
+    original = LOGGER.level
+    handler = logging.FileHandler(path)
+    try:
+        LOGGER.addHandler(handler)
+        LOGGER.setLevel(logging.INFO)
+        yield
+    finally:
+        LOGGER.removeHandler(handler)
+        LOGGER.setLevel(original)
+        handler.close()
+
+
+@fixture(scope="session")
+def session_sink() -> Generator[None]:
+    with billing_sink(ROOT / "billing.txt"):
+        yield
+
+
+@test(mark="medium")
+def test_logging_producer() -> None:
+    session_sink()
+    LOGGER.info("owner message")
+    observe(level=LOGGER.level)
+    assert (ROOT / "billing.txt").read_text() == "owner message\n"
+
+
+@test(mark="medium")
+def test_logging_victim() -> None:
+    sink = ROOT / "billing.txt"
+    before = sink.read_text() if sink.exists() else ""
+    with capture_logs(LOGGER, level=logging.INFO) as logs:
+        LOGGER.info("private message")
+        assert logs.messages == ("private message",)
+    after = sink.read_text() if sink.exists() else ""
+    observe(level=LOGGER.level, before=before, after=after)
+    assert after == before, (
+        "explicit capture is not exclusive and must not reach an old sink"
+    )
+    assert LOGGER.level == logging.NOTSET
+
+
+@test(mark="medium")
+def test_logging_fixed_failed_body() -> None:
+    with billing_sink(ROOT / "billing.txt"):
+        LOGGER.info("owner message")
+        assert (ROOT / "billing.txt").read_text() == "wrong", (
+            "intentional sink body failure"
+        )
+
+
+def ignore_usr1(_signum: int, _frame: object) -> None:
+    pass
+
+
+@fixture(scope="session")
+def session_usr1() -> Generator[None]:
+    previous = signal.signal(signal.SIGUSR1, ignore_usr1)
+    try:
+        yield
+    finally:
+        signal.signal(signal.SIGUSR1, previous)
+
+
+@test
+def test_signal_producer() -> None:
+    session_usr1()
+    observe(disposition="custom")
+    assert signal.getsignal(signal.SIGUSR1) is ignore_usr1
+
+
+@test
+def test_signal_victim() -> None:
+    # Never raise SIGUSR1 under its terminating default. Only raise in this
+    # private observational subprocess, never at the harness or a parent PID.
+    received: list[int] = []
+
+    def on_delivery(number: int, _frame: object) -> None:
+        received.append(number)
+
+    before = signal.getsignal(signal.SIGUSR1)
+    if before == signal.SIG_DFL:
+        signal.signal(signal.SIGUSR1, on_delivery)
+    try:
+        signal.raise_signal(signal.SIGUSR1)
+    finally:
+        if before == signal.SIG_DFL:
+            signal.signal(signal.SIGUSR1, before)
+    observe(initial_default=before == signal.SIG_DFL, delivered=received)
+    assert received == [int(signal.SIGUSR1)]
+
+
+@fixture
+def function_usr1() -> Generator[None]:
+    previous = signal.signal(signal.SIGUSR1, ignore_usr1)
+    try:
+        yield
+    finally:
+        signal.signal(signal.SIGUSR1, previous)
+
+
+@test
+def test_signal_fixed_failed_body() -> None:
+    function_usr1()
+    assert signal.getsignal(signal.SIGUSR1) == signal.SIG_DFL, (
+        "intentional signal body failure"
+    )
+
+
+def timeout_until(path: Path) -> None:
+    # Atomic rename supplies readiness, not a sleep used as readiness.
+    deadline = time.monotonic() + 4
+    while not path.exists():
+        if time.monotonic() >= deadline:
+            raise TimeoutError(f"missing peer token: {path.name}")
+        time.sleep(0.01)
+
+
+@test(mark="medium")
+def test_worker_split_producer() -> None:
+    ready = ROOT / "worker.ready"
+    done = ROOT / "worker.done"
+    with (
+        saved_env(),
+        closing(sqlite3.connect(ROOT / "orders.sqlite3", timeout=0)) as db,
+    ):
+        os.environ[KEY] = "redacted"
+        _ = db.execute("BEGIN IMMEDIATE")
+        _ = db.execute("INSERT INTO orders VALUES (7)")
+        assert db.execute("SELECT id FROM orders").fetchall() == [(7,)]
+        token = ROOT / "worker.token"
+        _ = token.write_text(str(os.getpid()))
+        token.replace(ready)
+        observe(display=os.environ[KEY], held_row=7)
+        timeout_until(done)
+        assert int(done.read_text()) != os.getpid()
+        db.rollback()
+
+
+@test(mark="medium")
+def test_worker_split_victim() -> None:
+    ready = ROOT / "worker.ready"
+    timeout_until(ready)
+    producer_pid = int(ready.read_text())
+    try:
+        display = os.environ.get(KEY, "full")
+        with closing(sqlite3.connect(ROOT / "orders.sqlite3", timeout=0)) as db:
+            rows = db.execute("SELECT id FROM orders").fetchall()
+            try:
+                _ = db.execute("BEGIN IMMEDIATE")
+            except sqlite3.OperationalError as error:
+                lock_code = error.sqlite_errorname
+            else:
+                lock_code = "no lock"
+                db.rollback()
+        observe(
+            producer_pid=producer_pid, display=display, visible=rows, write=lock_code
+        )
+        assert producer_pid != os.getpid()
+        assert display == "full"
+        assert rows == []
+        assert lock_code == "SQLITE_BUSY"
+    finally:
+        token = ROOT / "worker.done.tmp"
+        _ = token.write_text(str(os.getpid()))
+        token.replace(ROOT / "worker.done")

@@ -138,11 +138,17 @@ async def _teardown_async_fixture(
 ) -> None:
     """Advance async teardown and distinguish its own timeout from user errors."""
     cancel_scope = runtime_timeout(cleanup_timeout)
+    application_timeout = False
     try:
         async with cancel_scope:
-            await anext(generator)
-    except TimeoutError:
-        if cancel_scope.expired():
+            try:
+                await anext(generator)
+            except TimeoutError:
+                application_timeout = True
+                raise
+    except StopAsyncIteration, TimeoutError:
+        # StopAsyncIteration is the generator's successful teardown result.
+        if not application_timeout and cancel_scope.expired():
             raise FixtureTeardownTimeoutError(fixture_name, cleanup_timeout) from None
         raise
 

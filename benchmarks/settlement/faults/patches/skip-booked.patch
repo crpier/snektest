@@ -1,0 +1,15 @@
+--- a/settlement/jobs.py
++++ b/settlement/jobs.py
+@@ -124,9 +124,9 @@
+     sent = 0
+     for row in rows:
+         batch_id, tenant, status, digest = row
+-        if (
+-            status != "exported"
+-            or read_report(report_path(tenant, batch_id), digest) is None
++        if status == "pending" or (
++            status == "exported"
++            and read_report(report_path(tenant, batch_id), digest) is None
+         ):
+             dispatch(batch_id, status)
+             sent += 1

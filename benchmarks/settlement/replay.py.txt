@@ -1,0 +1,332 @@
+#!/usr/bin/env python3
+"""Verify, stage and replay the settlement benchmark; no model or external service."""
+
+import argparse
+import hashlib
+import importlib.metadata
+import importlib.util
+import json
+import os
+import re
+import shutil
+import signal
+import stat
+import subprocess
+import sys
+import sysconfig
+import tempfile
+from pathlib import Path
+from zipfile import ZipFile
+
+
+ROOT = Path(__file__).resolve().parent
+EVIDENCE = ROOT / "evidence/historical.json"
+SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def sha(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def checksums(path):
+    return {name.removeprefix("./"): digest for digest, name in
+            (line.split("  ", 1) for line in path.read_text().splitlines())}
+
+
+def verify_files(base, expected):
+    for name, digest in expected.items():
+        path = base / name
+        require(path.is_file() and sha(path) == digest, f"input checksum mismatch: {name}")
+
+
+def verify_tree(base, expected):
+    entries = {p.relative_to(base).as_posix() for p in base.rglob("*") if not p.is_dir()}
+    require(entries == expected.keys(), f"unexpected or missing files in {base.name}")
+    verify_files(base, expected)
+
+
+def copy_inert(source, dest):
+    for path in source.glob("*.py.txt"):
+        shutil.copyfile(path, dest / path.stem)
+
+
+def patch(base, path, env):
+    with path.open("rb") as stream:
+        proc = subprocess.run(
+            ["/usr/bin/patch", "-p1", "--batch", "--forward", "--fuzz=0",
+             "--no-backup-if-mismatch"], cwd=base, env=env, stdin=stream,
+            capture_output=True, timeout=10, check=False,
+        )
+    require(proc.returncode == 0, f"could not apply {path.name}")
+
+
+def stage(lab, manifest, env):
+    reference = lab / "reference"
+    (reference / "settlement").mkdir(parents=True)
+    copy_inert(ROOT / "frozen/settlement", reference / "settlement")
+    expected_app = manifest["baseline_files"]
+    verify_tree(reference, expected_app)
+    for fault in manifest["faults"]:
+        slug, changed = fault["slug"], fault["changed_path"]
+        target = lab / slug
+        require(expected_app[changed] == fault["original_sha256"], f"wrong base for {slug}")
+        diff = ROOT / "faults" / fault["patch"]
+        require(sha(diff) == fault["patch_sha256"], f"wrong patch for {slug}")
+        shutil.copytree(reference, target)
+        patch(target, diff, env)
+        verify_tree(target, expected_app | {changed: fault["changed_sha256"]})
+
+    first, combined = lab / "first", lab / "combined"
+    (first / "settlement_suite").mkdir(parents=True)
+    copy_inert(ROOT / "first/settlement_suite", first / "settlement_suite")
+    shutil.copyfile(ROOT / "first/ty.toml", first / "ty.toml")
+    first_lock = checksums(ROOT / "first/source.sha256")
+    verify_tree(first, {name: digest for name, digest in first_lock.items() if name != "README.md"})
+    shutil.copytree(first, combined)
+    for diff in sorted((ROOT / "combined").glob("*.patch")):
+        patch(combined, diff, env)
+    copy_inert(ROOT / "combined/settlement_suite", combined / "settlement_suite")
+    verify_tree(combined, checksums(ROOT / "combined/source.sha256"))
+    replay_lock = checksums(ROOT / "replay-support.sha256")
+    for suite in (first, combined):
+        patch(suite, ROOT / "replay-cleanup.patch", env)
+        verify_files(suite, {"settlement_suite/support.py": replay_lock[f"{suite.name}-support.py"]})
+        # Stop any ancestor project defaults before collection. Not consumer source.
+        (suite / "pyproject.toml").touch()
+
+
+def private_env(lab):
+    result = {"LC_ALL": "C.UTF-8", "PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1"}
+    for key, name in (("HOME", "h"), ("XDG_CACHE_HOME", "c"), ("XDG_CONFIG_HOME", "f"),
+                      ("XDG_DATA_HOME", "d"), ("XDG_STATE_HOME", "s"), ("XDG_RUNTIME_DIR", "r"),
+                      ("TMPDIR", "t")):
+        path = lab / name
+        path.mkdir(mode=0o700)
+        result[key] = str(path)
+    return result
+
+
+def verify_environment(wheel, redis, env):
+    require(sys.flags.isolated and sys.flags.dont_write_bytecode,
+            "run with the explicit prepared environment's python -IB")
+    require(sys.platform == "linux" and sys.implementation.name == "cpython"
+            and sys.version_info[:2] == (3, 15) and not sysconfig.get_config_var("Py_GIL_DISABLED"),
+            "require Linux and GIL-enabled CPython 3.15")
+    require(sys.prefix != sys.base_prefix, "use a dedicated Python virtual environment")
+    for pin in (ROOT / "dependencies.txt").read_text().splitlines():
+        name, version = pin.split("==")
+        require(importlib.metadata.version(name) == version, f"expected {pin}")
+    package = importlib.metadata.distribution("snektest")
+    version = package.version
+    require(re.fullmatch(r"(?:0\.17\.0|0\.17\.\d+\.dev\d+)", version),
+            "expected Snektest 0.17.0 or a 0.17.x development wheel")
+    require(wheel.name == f"snektest-{version}-py3-none-any.whl", "wheel filename disagrees with installation")
+    spec = importlib.util.find_spec("snektest")
+    installed = package.locate_file("snektest").resolve()
+    require(spec and spec.origin and Path(spec.origin).resolve() == installed / "__init__.py"
+            and installed.is_relative_to(Path(sys.prefix).resolve()),
+            "Snektest must resolve to the installed wheel in the dedicated environment")
+    with ZipFile(wheel) as archive:
+        files = {name for name in archive.namelist() if name.startswith("snektest/") and not name.endswith("/")}
+        local = {p.relative_to(installed.parent).as_posix() for p in installed.rglob("*")
+                 if p.is_file() and "__pycache__" not in p.parts}
+        require(files and files == local, "installed package file set differs from wheel")
+        for name in sorted(files):
+            require(archive.read(name) == (installed.parent / name).read_bytes(),
+                    f"installed file differs from wheel: {name}")
+    proc = subprocess.run([redis, "--version"], env=env, stdin=subprocess.DEVNULL,
+                          capture_output=True, text=True, timeout=5, check=False)
+    require(proc.returncode == 0 and re.search(r"\bRedis server v=7\.4\.12\b", proc.stdout),
+            "expected Redis server 7.4.12")
+    return version, {"python": sys.version.split()[0], "snektest": version, "wheel_sha256": sha(wheel),
+                     "redis": "7.4.12", "redis_sha256": sha(redis)}
+
+
+class Replay:
+    def __init__(self, lab, options, evidence, env, version):
+        self.lab, self.options, self.evidence = lab, options, evidence
+        self.env, self.version = env, version
+        self.index = 0
+        self.active = None
+        self.interrupted = None
+        self.keep_lab = False
+
+    def stop(self, signum, _frame):
+        self.interrupted = signum
+        if self.active is not None:
+            self.active.send_signal(signum)
+
+    def invoke(self, mode, app, selectors, filters, *, expected=None):
+        require(not self.interrupted, "replay interrupted")
+        self.index += 1
+        out = self.lab / f"o{self.index}"
+        flags = ["--workers", "2"] if mode == "workers" else []
+        if expected is None:
+            flags.append("--collect-only")
+        command = [sys.executable, "-IB", str(ROOT / "supervise.py.txt"),
+                   "--lab", str(self.lab), "--suite", str(self.lab / self.options.suite),
+                   "--app", str(self.lab / app), "--redis", str(self.options.redis),
+                   "--out", str(out), "--", *flags, *filters]
+        # The supervisor owns the command deadline and descendant cleanup.
+        self.keep_lab = True
+        self.active = subprocess.Popen(command, env=self.env, cwd=self.lab,
+                                       stdin=subprocess.DEVNULL, start_new_session=True)
+        if self.interrupted:
+            self.active.send_signal(self.interrupted)
+        code = self.active.wait()
+        self.active = None
+        record = json.loads((out / "summary.json").read_bytes())
+        self.keep_lab = bool(record["remaining_pids"] or record["unremoved_temp_paths"])
+        require(code == 0 and not record["issues"] and record["tree_drained"]
+                and not record["cleanup_pids"] and not self.keep_lab,
+                f"supervisor failed for {mode} {app}: {', '.join(record['issues']) or code}")
+        report = record["report"]
+        require(report["framework_version"] == self.version, "child used another Snektest version")
+        require([row["selector"] for row in report["tests"]] == selectors, "selector/order mismatch")
+        if expected is None:
+            require(report["kind"] == "collection" and record["child_exit_code"] == 0, "bad preview")
+        else:
+            require(report["kind"] == "test_run" and not report["stopped_early"]
+                    and report["selected_tests"] == len(selectors), "incomplete execution")
+            require(not any(report["counts"][f"{scope}_teardown_failed"] for scope in ("fixture", "session", "run"))
+                    and not report.get("retained_directories") and not any(
+                        row.get("background_failures") or row.get("retained_directories")
+                        for row in report["tests"]), "unexpected teardown or background diagnostics")
+            actual = {}
+            for row in report["tests"]:
+                if row["status"] != "passed":
+                    entry = {"status": row["status"], "type": row.get("exception", {}).get("type")}
+                    if row["status"] == "failed":
+                        entry["line"] = row.get("assertion_line")
+                    actual[row["selector"]] = entry
+            require(actual == expected and record["child_exit_code"] == int(bool(expected)),
+                    f"outcome mismatch for {mode} {app}: expected {expected}, observed {actual}")
+            print(json.dumps({"suite": self.options.suite, "mode": mode, "app": app,
+                              "selection": filters, "leader_seconds": round(record["wall_seconds"], 2),
+                              "child_exit": record["child_exit_code"], "passed": report["counts"]["passed"],
+                              "nonpass": actual, "audit": "clean"}), flush=True)
+
+    def contrast(self, mode, comparisons, selectors, filters):
+        for app, _ in comparisons:
+            self.invoke(mode, app, selectors, filters)
+        for app, expected in comparisons:
+            self.invoke(mode, app, selectors, filters, expected=expected)
+
+    def run(self, faults):
+        opts = self.options
+        modes = ("local", "workers") if opts.mode == "both" else (opts.mode,)
+        for mode in modes:
+            if opts.shape in ("full", "both"):
+                selectors = self.evidence["selectors"]
+                flags = ["."]
+                if opts.reverse:
+                    selectors = list(reversed(selectors))
+                    flags.insert(0, "--reverse")
+                comparisons = [("reference", {})] + [
+                    (slug, self.evidence["fault_full"][slug]["nonpass"]) for slug in faults
+                ]
+                self.contrast(mode, comparisons, selectors, flags)
+            if opts.shape in ("exact", "both"):
+                if opts.selector:
+                    self.contrast(mode, [("reference", {})], [opts.selector], [opts.selector])
+                for slug in faults:
+                    for selector, outcomes in self.evidence["exact"].get(slug, {}).items():
+                        self.contrast(mode, [("reference", {}), (slug, outcomes["fault"]["nonpass"])],
+                                      [selector], [selector])
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    for name in ("scratch", "wheel", "redis"):
+        parser.add_argument(f"--{name}", type=Path, required=True)
+    parser.add_argument("--ty", type=Path, help="optionally check both staged suites with this ty binary")
+    parser.add_argument("--verify-only", action="store_true", help="stage and verify inputs, but don't collect or run")
+    parser.add_argument("--suite", choices=("first", "combined"), default="combined")
+    parser.add_argument("--mode", choices=("local", "workers", "both"), default="both")
+    parser.add_argument("--shape", choices=("full", "exact", "both"), default="full")
+    parser.add_argument("--fault", action="append", default=[], help="fault slug (repeatable), or all")
+    parser.add_argument("--selector", help="run a healthy exact selector (without --fault)")
+    parser.add_argument("--reverse", action="store_true", help="reverse the full local plan")
+    opts = parser.parse_args()
+
+    verify_files(ROOT, checksums(ROOT / "portable-inputs.sha256"))
+    verify_files(ROOT, checksums(ROOT / "faults/inputs.sha256"))
+    manifest = json.loads((ROOT / "faults/manifest.json").read_bytes())
+    slugs = [fault["slug"] for fault in manifest["faults"]]
+    faults = slugs if opts.fault == ["all"] else opts.fault
+    if not set(faults) <= set(slugs) or len(set(faults)) != len(faults):
+        parser.error(f"use distinct fault slugs ({', '.join(slugs)}) or --fault all")
+    evidence = json.loads(EVIDENCE.read_bytes())[opts.suite]
+    if opts.reverse and (opts.mode != "local" or opts.shape != "full"):
+        parser.error("--reverse requires --mode local --shape full")
+    if opts.selector and (faults or opts.shape == "full" or opts.selector not in evidence["selectors"]):
+        parser.error("--selector needs a recorded selector, exact/both shape, and no --fault")
+    if opts.shape in ("exact", "both") and not (faults or opts.selector):
+        parser.error("exact replay needs --fault or --selector")
+    if opts.shape == "exact" and faults and not set(faults).intersection(evidence["exact"]):
+        parser.error("no historical exact contrasts for the selected first-pass survivors; use full mode")
+
+    paths = [opts.scratch, opts.wheel, opts.redis] + ([opts.ty] if opts.ty else [])
+    require(all(p.is_absolute() for p in paths), "use absolute paths for all supplied inputs")
+    opts.scratch, opts.wheel, opts.redis = (p.resolve(strict=True) for p in paths[:3])
+    if opts.ty:
+        opts.ty = opts.ty.resolve(strict=True)
+    scratch_stat = opts.scratch.stat()
+    require(stat.S_ISDIR(scratch_stat.st_mode) and scratch_stat.st_uid == os.getuid()
+            and not scratch_stat.st_mode & 0o077, "--scratch must be a private owner-only directory")
+    require(not opts.scratch.is_relative_to(ROOT) and not any(
+        (parent / ".git").exists() for parent in (opts.scratch, *opts.scratch.parents)
+    ), "--scratch must be outside the archive and any checkout")
+    socket_path = opts.scratch / "q12345678/p12345678/run/suite/s-12345678/r.sock"
+    require(len(os.fsencode(socket_path)) <= 107 and re.fullmatch(r"[A-Za-z0-9/_.-]+", str(socket_path)),
+            "--scratch needs a shorter socket-safe path (e.g. a private /tmp/snek.XXXXXX)")
+
+    lab = Path(tempfile.mkdtemp(prefix="q", dir=opts.scratch))
+    replay = None
+    interrupted = []
+
+    def stop(signum, frame):
+        interrupted.append(signum)
+        if replay is not None:
+            replay.stop(signum, frame)
+
+    saved = {sig: signal.signal(sig, stop) for sig in SIGNALS}
+    try:
+        env = private_env(lab)
+        stage(lab, manifest, env)
+        version, provenance = verify_environment(opts.wheel, opts.redis, env)
+        print(json.dumps({"provenance": provenance, "inputs": "verified"}), flush=True)
+        if opts.ty:
+            for suite in ("first", "combined"):
+                checked = subprocess.run([opts.ty, "check", "--python", sys.executable],
+                                         cwd=lab / suite, env=env, timeout=45, capture_output=True)
+                require(checked.returncode == 0, f"strict ty failed for {suite}:\n"
+                        f"{checked.stdout.decode(errors='replace')}{checked.stderr.decode(errors='replace')}")
+            print(json.dumps({"strict_ty": ["first", "combined"]}), flush=True)
+        require(not interrupted, "replay interrupted")
+        if not opts.verify_only:
+            replay = Replay(lab, opts, evidence, env, version)
+            replay.run(faults)
+        require(not interrupted, "replay interrupted")
+    finally:
+        try:
+            if replay is not None and replay.keep_lab:
+                print(f"Incomplete supervisor audit; private files retained in {lab}", file=sys.stderr)
+            else:
+                shutil.rmtree(lab)
+        finally:
+            for sig, old in saved.items():
+                signal.signal(sig, old)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
+        sys.exit(f"settlement replay: {error}")

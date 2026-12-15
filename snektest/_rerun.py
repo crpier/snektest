@@ -74,6 +74,11 @@ class RerunInvocation:
     argv: tuple[str, ...] = ("snektest",)
 
     def command(self, selector: str) -> str:
+        """Quote an exact selector, or advise when it cannot be shown safely."""
+        # Shell quoting alone cannot stop console rendering from changing tabs
+        # or breaking the command across lines.
+        if any(arg and not arg.isprintable() for arg in (*self.argv, selector)):
+            return "[rerun manually: nonprintable arguments]"
         return selector_command(self.argv, selector)
 
 
