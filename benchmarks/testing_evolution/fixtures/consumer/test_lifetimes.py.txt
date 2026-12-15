@@ -1,0 +1,192 @@
+"""Context continuity, exception-sensitive rollback and short lifetimes."""
+
+import sqlite3
+from collections.abc import AsyncGenerator, Generator
+from contextlib import ExitStack, closing, contextmanager
+from contextvars import ContextVar
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from snektest import assert_eq, assert_raises, assert_true, fixture, test
+
+from .resources import lease, trace
+
+
+binding = ContextVar("branch-label", default="unset")
+
+
+@fixture
+def raw_function_binding() -> Generator[str]:
+    token = binding.set("function-inline")
+    try:
+        yield binding.get()
+    finally:
+        trace("raw-function-reset-attempt", binding.get())
+        binding.reset(token)
+
+
+@fixture(scope="session")
+def raw_session_binding() -> Generator[str]:
+    token = binding.set("session-inline")
+    try:
+        yield binding.get()
+    finally:
+        trace("raw-session-reset-attempt", binding.get())
+        binding.reset(token)
+
+
+@fixture
+async def owned_function_binding() -> AsyncGenerator[str]:
+    with binding.set("async-function"):
+        yield binding.get()
+    trace("async-function-restored", binding.get())
+
+
+@fixture(scope="session")
+async def owned_session_binding() -> AsyncGenerator[str]:
+    with binding.set("async-session"):
+        yield binding.get()
+    trace("async-session-restored", binding.get())
+
+
+@fixture(scope="session")
+def branch_label() -> Generator[str]:
+    # No ContextVar mutation in managed sync setup: lend a value instead.
+    yield "branch-a"
+
+
+@contextmanager
+def bound_branch() -> Generator[None]:
+    with binding.set(branch_label()):
+        yield
+
+
+class Reject(ValueError):
+    pass
+
+
+@test
+async def test_inline_function_binding() -> None:
+    assert_eq(raw_function_binding(), "function-inline")
+    assert_eq(binding.get(), "function-inline")
+
+
+@test
+def test_inline_session_binding() -> None:
+    assert_eq(raw_session_binding(), "session-inline")
+    trace("raw-session-consumer", binding.get())
+    assert_eq(binding.get(), "session-inline")
+
+
+@test
+def test_baseline_following_binding() -> None:
+    # A probe, not a requirement that all host tasks/runtimes expose this.
+    trace("after-inline-case", binding.get())
+
+
+@test
+async def test_async_binding_is_fixture_local() -> None:
+    with binding.set("caller"):
+        assert_eq(await owned_function_binding(), "async-function")
+        assert_eq(await owned_session_binding(), "async-session")
+        assert_eq(binding.get(), "caller")
+    assert_eq(binding.get(), "unset")
+
+
+@test
+async def test_lexical_binding_is_visible_then_restored() -> None:
+    with binding.set("outer"):
+        with assert_raises(Reject, match="declined"), bound_branch():
+            assert_eq(binding.get(), "branch-a")
+            raise Reject("declined")
+        assert_eq(binding.get(), "outer")
+        with bound_branch():
+            assert_eq(binding.get(), "branch-a")
+        assert_eq(binding.get(), "outer")
+    assert_eq(binding.get(), "unset")
+
+
+@fixture
+def case_dir() -> Generator[Path]:
+    with TemporaryDirectory(prefix="settlement-case-") as path:
+        yield Path(path)
+
+
+@fixture
+def request_lease(directory: Path) -> Generator[Path]:
+    with lease(directory / "request.lock", "managed-request") as path:
+        yield path
+
+
+@test(mark="medium")
+def test_short_operations_can_reacquire_one_path() -> None:
+    directory = case_dir()
+    for _i in range(3):
+        with lease(directory / "request.lock", "short-operation") as path:
+            assert_eq(path.read_text(encoding="utf-8"), "held\n")
+        assert_true(not path.exists())
+    path = request_lease(directory)
+    with assert_raises(FileExistsError):
+        _ = request_lease(directory)
+    assert_eq(path.read_text(encoding="utf-8"), "held\n")
+
+
+@test(mark="medium")
+def test_exitstack_releases_on_second_acquisition_failure() -> None:
+    directory = case_dir()
+    first = directory / "request.lock"
+    with assert_raises(FileNotFoundError), ExitStack() as stack:
+        _ = stack.enter_context(lease(first, "partial-operation"))
+        _ = stack.enter_context((directory / "missing.csv").open(encoding="utf-8"))
+    assert_true(not first.exists())
+    with lease(first, "partial-retry") as path:
+        assert_true(path.is_file())
+    assert_true(not first.exists())
+
+
+@fixture
+def order_db() -> Generator[Path]:
+    path = case_dir() / "orders.sqlite"
+    with closing(sqlite3.connect(path, timeout=0.25)) as db, db:
+        _ = db.execute("CREATE TABLE orders (id INTEGER PRIMARY KEY)")
+    yield path
+
+
+def order_ids(path: Path) -> list[int]:
+    with closing(sqlite3.connect(path, timeout=0.25)) as db:
+        return [int(row[0]) for row in db.execute("SELECT id FROM orders ORDER BY id")]
+
+
+@contextmanager
+def committing_order(path: Path) -> Generator[sqlite3.Connection]:
+    with closing(sqlite3.connect(path, timeout=0.25)) as db, db:
+        yield db
+
+
+@fixture
+def managed_committing_order(path: Path) -> Generator[sqlite3.Connection]:
+    with committing_order(path) as db:
+        yield db
+    trace("managed-visible-orders", str(len(order_ids(path))))
+
+
+@test(mark="medium")
+def test_lexical_order_rolls_back_rejection() -> None:
+    path = order_db()
+    with assert_raises(Reject, match="bad order"), committing_order(path) as db:
+        _ = db.execute("INSERT INTO orders VALUES (19)")
+        assert_eq(order_ids(path), [])  # a fresh reader sees no uncommitted write
+        raise Reject("bad order")
+    assert_eq(order_ids(path), [])
+    with committing_order(path) as db:
+        _ = db.execute("INSERT INTO orders VALUES (23)")
+    assert_eq(order_ids(path), [23])
+
+
+@test(mark="medium")
+def test_managed_order_cleanup_does_not_receive_body_error() -> None:
+    path = order_db()
+    db = managed_committing_order(path)
+    _ = db.execute("INSERT INTO orders VALUES (19)")
+    assert_eq(order_ids(path), [])
+    raise Reject("bad order")  # intentionally unhandled; look at post-cleanup trace

@@ -8,6 +8,7 @@ Choose the question first:
 - **What can pass despite an actual failure?** Replay the [green-run audit](green_runs/README.md) with its paired healthy and failing controls. It distinguishes runner gaps, reporting semantics and weak expectations.
 - **What carries over between cases?** Run the [isolation matrix](isolation/README.md) to distinguish leak detection, cleanup, process isolation and order-dependent false passes.
 - **Can a suite catch lost work and incorrect effects across processes?** Replay the [settlement benchmark](settlement/README.md) with a frozen application, two suites and nine individual defects.
+- **What happens when the application changes or a run fails?** Follow the [testing evolution studies](testing_evolution/README.md) for suite maintenance, fixture lifetimes, cross-process evidence and diagnosis in Neovim.
 - **Does controlled delivery expose ordering bugs that real workers miss?** Read the [Flask/Celery investigation](controlled-delivery.md) and run its [isolated Redis reproduction](controlled_delivery/README.md).
 - **Can maintainers diagnose and repair a failing application?** The [diagnosis and repair pilot](diagnosis_repair/README.md) separates CI-only observations from root causes and checks each repair against both public suites and hidden controls.
 - **What changed when authors extended existing tests or wrote async tests from scratch?** See the [paired product-guidance pilot](paired_pilot/README.md) for all eight submissions, isolated detections, costs and a no-model replay.

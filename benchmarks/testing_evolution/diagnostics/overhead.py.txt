@@ -1,0 +1,66 @@
+"""Illustrative pass-path and local-file failure-path microbenchmarks."""
+
+import importlib.machinery
+import importlib.util
+import json
+from pathlib import Path
+from statistics import median
+from tempfile import TemporaryDirectory
+from timeit import repeat
+
+
+source = Path(__file__).with_name("evidence_scope.py.txt")
+loader = importlib.machinery.SourceFileLoader("evidence_scope", str(source))
+spec = importlib.util.spec_from_loader(loader.name, loader)
+module = importlib.util.module_from_spec(spec)
+loader.exec_module(module)
+
+
+def observation():
+    return "first outcome: raised\ncause: IsADirectoryError"
+
+
+def project(data):
+    return "terminal exception: IsADirectoryError" if b"IsADirectoryError" in data else "unclassified"
+
+
+def main():
+    with TemporaryDirectory() as directory:
+        log = Path(directory) / "approved.log"
+        log.write_bytes(b"first attempt: IsADirectoryError\n")
+        def plain_green():
+            value = "retry"
+            assert value == "retry", observation()
+
+        def scoped_green():
+            value = "retry"
+            with module.failure_evidence("worker", observation, tail=(log, project)):
+                assert value == "retry"
+
+        def plain_red():
+            try:
+                try:
+                    raise ValueError("failure")
+                except ValueError as error:
+                    error.add_note("worker:\n" + observation())
+                    error.add_note("worker tail:\n" + module.file_tail(log, project))
+                    raise
+            except ValueError:
+                pass
+
+        def scoped_red():
+            try:
+                with module.failure_evidence("worker", observation, tail=(log, project)):
+                    raise ValueError("failure")
+            except ValueError:
+                pass
+
+        for fn, n in ((plain_green, 250_000), (scoped_green, 250_000),
+                      (plain_red, 10_000), (scoped_red, 10_000)):
+            samples = [round(sec / n * 1_000_000, 3) for sec in repeat(fn, number=n, repeat=5)]
+            print(json.dumps({"case": fn.__name__, "loops": n, "unit": "us/call",
+                              "median": median(samples), "samples": samples}))
+
+
+if __name__ == "__main__":
+    main()

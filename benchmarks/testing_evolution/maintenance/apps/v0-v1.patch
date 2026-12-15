@@ -1,0 +1,58 @@
+--- a/settlement/http.py
++++ b/settlement/http.py
+@@ -16,9 +16,9 @@
+ app = Flask(__name__, static_folder=None)
+ app.config["MAX_CONTENT_LENGTH"] = MAX_INPUT
+ TOKENS = {
+-    f"{tenant}-{role}-demo".encode(): (tenant, role == "writer")
++    f"{tenant}-{role}-demo".encode(): (tenant, role)
+     for tenant in TENANTS
+-    for role in ("writer", "reader")
++    for role in ("writer", "reader", "auditor")
+ }
+ 
+ 
+@@ -27,10 +27,10 @@
+     scheme, _, value = request.headers.get("Authorization", "").partition(" ")
+     if scheme.lower() == "bearer":
+         token = value.encode()
+-        for expected, (tenant, writable) in TOKENS.items():
++        for expected, (tenant, role) in TOKENS.items():
+             if hmac.compare_digest(token, expected):
+                 g.tenant = tenant
+-                g.writable = writable
++                g.role = role
+                 return None
+     response = jsonify(error="Valid bearer token required")
+     response.status_code = 401
+@@ -61,7 +61,7 @@
+ 
+ @app.post("/v1/batches")
+ def submit_batch() -> tuple[Response, int]:
+-    if not g.writable:
++    if g.role != "writer":
+         abort(403, "This token cannot submit batches")
+     key = request.headers.get("Idempotency-Key", "")
+     if not KEY.fullmatch(key):
+@@ -85,7 +85,13 @@
+     return response, code
+ 
+ 
++def require_detail_access() -> None:
++    if g.role == "auditor":
++        abort(403, "This token cannot read batch details or drop receipts")
++
++
+ def find_batch(batch_id: str) -> sqlite3.Row:
++    require_detail_access()
+     if not ID.fullmatch(batch_id):
+         abort(404, "Batch not found")
+     with database() as db:
+@@ -156,6 +162,7 @@
+ 
+ @app.get("/v1/drops/<delivery_id>")
+ def drop_receipt(delivery_id: str) -> Response:
++    require_detail_access()
+     if not ID.fullmatch(delivery_id):
+         abort(404, "Drop receipt not found")
+     with database() as db:

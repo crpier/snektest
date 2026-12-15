@@ -67,13 +67,12 @@ copy if the application commits or uses multiple connections.
   A handler crash returns `500` here. Scoped `capture_logs` also checks that the
   rejected request did not log an unexpected exception. That capture sees the
   handler thread in the same process, not a separate service's logs.
-- **Check rollback before closing the writer.** Let the SQLite transaction
-  context see the rejection before `assert_raises` catches it. Query the same
-  connection while it's still open; closing it could otherwise hide a missing
-  rollback. `with db:` manages the transaction, not the connection. For a test
-  that needs only disposable writes on one connection, a fixture can roll them
-  back in `finally`; that is isolation, not a test of commit visibility. Print
-  `uv run --locked snektest --example transactions` for that fixture pattern.
+- **Check rollback before closing the writer.** Put `with db:` inside the test
+  so it sees the rejection before `assert_raises` catches it. Read back through
+  the open writer; closing it could hide a missing rollback. Across fixture
+  `yield`, commit-on-normal-exit can commit despite a body error. Roll back in
+  `finally` for fixture isolation, not to prove commit visibility. See
+  `snektest --example transactions` and the [fixture ownership study](../../benchmarks/testing_evolution/fixtures/README.md#what-was-exercised).
 - **Interrupt the transport at a known point.** Send one of two declared bytes
   and half-close the TCP connection. The real server receives EOF, rejects the
   incomplete request, and leaves stock unchanged. Send a complete request on a

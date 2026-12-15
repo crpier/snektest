@@ -1,0 +1,28 @@
+"""A real failing product CLI; setup attribution control, not an archived mutant."""
+
+import sys
+from collections.abc import Generator
+from subprocess import run
+
+from snektest import fixture, test
+
+from .evidence_scope import failure_evidence
+from .support import lab
+
+
+@test(mark="slow")
+def test_product_report_child_failure_is_an_error() -> None:
+    report_child()
+
+
+@fixture
+def report_child() -> Generator[None]:
+    service = lab("cli")
+    with failure_evidence(
+        "report CLI", lambda: "standalone child; deliberately invalid synthetic batch ID",
+    ):
+        _ = run(
+            [sys.executable, "-B", "-m", "settlement.report", "invalid"],
+            cwd=service.app, env=service.env, capture_output=True, check=True, timeout=4,
+        )
+    yield

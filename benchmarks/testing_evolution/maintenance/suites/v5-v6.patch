@@ -1,0 +1,168 @@
+--- a/settlement_suite/support.py
++++ b/settlement_suite/support.py
+@@ -110,10 +110,12 @@
+         brokers: list[Child],
+         jobs: list[Child],
+         intake: list[Child],
++        *,
++        app: Path | None = None,
+     ) -> None:
+         self.state, self.logs = state, logs
+         self.brokers, self.jobs, self.intake = brokers, jobs, intake
+-        self.app = Path(os.environ["SETTLEMENT_APP_DIR"])
++        self.app = app if app is not None else Path(os.environ["SETTLEMENT_APP_DIR"])
+         self.redis_bin = Path(os.environ["SETTLEMENT_REDIS_BIN"])
+         if not self.app.is_absolute() or not self.redis_bin.is_absolute():
+             raise ValueError(
+@@ -291,7 +293,7 @@
+ 
+ 
+ @fixture
+-def lab(label: str) -> Generator[Lab]:
++def lab(label: str, *, app: Path | None = None) -> Generator[Lab]:
+     RUN.mkdir(mode=0o700, parents=True, exist_ok=True)
+     logs = Path(mkdtemp(prefix=f"{label}-", dir=RUN))
+     with (
+@@ -300,7 +302,7 @@
+         children() as jobs,
+         children() as intake,
+     ):
+-        service = Lab(Path(state), logs, brokers, jobs, intake)
++        service = Lab(Path(state), logs, brokers, jobs, intake, app=app)
+         service.command("init")
+         service.serve()
+         yield service
+--- /dev/null
++++ b/settlement_suite/test_migration.py
+@@ -0,0 +1,131 @@
++"""Upgrade a genuinely used v5 state root across an offline init and cold restart."""
++
++import os
++from pathlib import Path
++
++from snektest import assert_eq, assert_in, assert_isinstance, test
++
++from .support import lab
++from .test_refunds import assert_unclaimed, owner
++from .test_settlement import dispatched_batches, rows
++
++
++@test(mark="slow")
++def test_offline_v5_upgrade_preserves_reports_receipts_postings_and_reservations() -> None:
++    current = Path(os.environ["SETTLEMENT_APP_DIR"])
++    service = lab("upgrade", app=current.parent / "v5")
++    book, export = service.workers("book", "export")
++    source_amounts = [600, 200, -50]
++    source = owner(service.submit("Migration-Source", source_amounts), 202, "accepted")
++    assert_eq(service.status(source, "exported")["status"], "exported")
++    booked_refund = owner(service.refund(source, "Booked-Refund", 1, 150), 202, "accepted")
++    assert_eq(service.status(booked_refund, "exported")["status"], "exported")
++
++    report_csv = {
++        source: (
++            "batch_id,position,sequence,amount_cents,balance_cents,currency\n"
++            f"{source},1,1,600,600,USD\n{source},2,2,200,800,USD\n{source},3,3,-50,750,USD\n"
++        ).encode(),
++        booked_refund: (
++            "batch_id,position,sequence,amount_cents,balance_cents,currency\n"
++            f"{booked_refund},1,4,-150,600,USD\n"
++        ).encode(),
++    }
++    export_mtime: dict[str, int] = {}
++    for batch, csv in report_csv.items():
++        download = service.request(f"/v1/batches/{batch}/export")
++        assert_eq(download.status, 200)
++        assert_eq(download.body, csv)
++        path = service.report("alpha", batch)
++        assert_eq(path.read_bytes(), csv)
++        export_mtime[batch] = path.stat().st_mtime_ns
++
++    # Leave existing unprocessed amounts and an unposted reservation to migrate.
++    assert_eq(book.stop(), 0)
++    assert_eq(export.stop(), 0)
++    pending_refund = owner(service.refund(source, "Pending-Refund", 1, 430), 202, "accepted")
++    replay_id, replay_file = service.drop_path("alpha", "migration-SOURCE")
++    pending_id, pending_file = service.drop_path("alpha", "Pending-Drop")
++    replay_file.write_bytes(b"amount_cents\n600\n200\n-50\n")
++    pending_file.write_bytes(b"amount_cents\n110\n-10\n5\n")
++    service.command("scan")
++    receipts = {key: service.get_json(f"/v1/drops/{key}") for key in (replay_id, pending_id)}
++    replay_receipt = receipts[replay_id]
++    assert_eq((replay_receipt["outcome"], replay_receipt["idempotency_key"], replay_receipt["batch_id"]),
++              ("replay", "migration-SOURCE", source))
++    pending_receipt = receipts[pending_id]
++    assert_eq((pending_receipt["outcome"], pending_receipt["idempotency_key"]), ("accepted", "Pending-Drop"))
++    pending = assert_isinstance(pending_receipt["batch_id"], str)
++    before = {
++        batch: service.get_json(f"/v1/batches/{batch}")
++        for batch in (source, booked_refund, pending_refund, pending)
++    }
++    assert_eq((before[pending_refund]["status"], before[pending_refund]["net_cents"]), ("pending", -430))
++    assert_eq((before[pending]["status"], before[pending]["count"], before[pending]["net_cents"]), ("pending", 3, 105))
++    historical = rows(source, (1, 1, 600, 600), (2, 2, 200, 800), (3, 3, -50, 750)) + rows(booked_refund, (1, 4, -150, 600))
++    assert_eq(service.get_json("/v1/ledger"), {"entries": historical, "next_after": None})
++    account = {"tenant": "alpha", "currency": "USD", "balance_cents": 600, "last_sequence": 4}
++    assert_eq(service.get_json("/v1/account"), account)
++
++    for intake in service.intake:
++        _ = intake.stop()
++    assert_eq(service.broker.stop(), 0)
++    service.app = current
++    for _ in range(2):
++        service.command("init")  # First migrate, then prove a repeated offline init is safe.
++        for batch, csv in report_csv.items():
++            path = service.report("alpha", batch)
++            assert_eq(path.read_bytes(), csv)
++            assert_eq(path.stat().st_mtime_ns, export_mtime[batch])
++
++    service.broker = service.redis()
++    service.serve()
++    for batch, old_status in before.items():
++        assert_eq(service.get_json(f"/v1/batches/{batch}"), old_status)
++    for key, old_receipt in receipts.items():
++        assert_eq(service.get_json(f"/v1/drops/{key}"), old_receipt)
++    for batch, csv in report_csv.items():
++        download = service.request(f"/v1/batches/{batch}/export")
++        assert_eq(download.status, 200)
++        assert_eq(download.body, csv)
++    assert_eq(service.get_json("/v1/ledger"), {"entries": historical, "next_after": None})
++    assert_eq(service.get_json("/v1/account"), account)
++    assert_eq(owner(service.submit("MIGRATION-SOURCE", source_amounts), 200, "replay"), source)
++    assert_eq(owner(service.submit("migration-source", [200, 600, -50]), 409, "conflict"), source)
++    assert_eq(owner(service.submit("PENDING-DROP", [110, -10, 5]), 200, "replay"), pending)
++    assert_eq(owner(service.submit("pending-drop", [-10, 110, 5]), 409, "conflict"), pending)
++    assert_eq(owner(service.refund(source, "booked-refund", 1, 150), 200, "replay"), booked_refund)
++    assert_eq(owner(service.refund(source, "pending-refund", 1, 430), 200, "replay"), pending_refund)
++    # With neither worker running, this must include the still unposted 430 AND
++    # the already posted 150. It must not claim the key used below for the last 20.
++    assert_unclaimed(service.refund(source, "Last-Refund", 1, 21), 409)
++
++    service.command("scan")
++    for key, old_receipt in receipts.items():
++        assert_eq(service.get_json(f"/v1/drops/{key}"), old_receipt)
++    assert_eq(dispatched_batches(service.command("reconcile")), 2)
++    _ = service.workers("book", "export")
++    for batch in (pending_refund, pending):
++        assert_eq(service.status(batch, "exported")["status"], "exported")
++    ledger = service.get_json("/v1/ledger")
++    entries = assert_isinstance(ledger["entries"], list)
++    assert_eq(ledger["next_after"], None)
++    assert_eq(entries[:4], historical)
++    # Commit order of the two redispatched jobs isn't part of the contract.
++    assert_in(entries[4:], (
++        rows(pending_refund, (1, 5, -430, 170)) + rows(pending, (1, 6, 110, 280), (2, 7, -10, 270), (3, 8, 5, 275)),
++        rows(pending, (1, 5, 110, 710), (2, 6, -10, 700), (3, 7, 5, 705)) + rows(pending_refund, (1, 8, -430, 275)),
++    ))
++
++    last = owner(service.refund(source, "Last-Refund", 1, 20), 202, "accepted")
++    assert_eq(service.status(last, "exported")["status"], "exported")
++    assert_eq(owner(service.refund(source, "last-refund", 1, 20), 200, "replay"), last)
++    assert_unclaimed(service.refund(source, "overflow", 1, 1), 409)
++    further = owner(service.submit("After-Upgrade", [40, -5]), 202, "accepted")
++    assert_eq(service.status(further, "exported")["status"], "exported")
++    assert_eq(service.get_json("/v1/ledger"), {
++        "entries": entries + rows(last, (1, 9, -20, 255))
++        + rows(further, (1, 10, 40, 295), (2, 11, -5, 290)),
++        "next_after": None,
++    })
++    assert_eq(service.get_json("/v1/account"), {**account, "balance_cents": 290, "last_sequence": 11})

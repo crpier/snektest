@@ -1,0 +1,198 @@
+--- a/settlement_suite/support.py
++++ b/settlement_suite/support.py
+@@ -234,14 +234,14 @@
+         path: str,
+         *,
+         token: str | None = "alpha-reader-demo",
+-        payload: list[int] | None = None,
++        payload: list[int] | Json | None = None,
+         key: str = "",
+     ) -> Reply:
+         headers = {} if token is None else {"Authorization": f"Bearer {token}"}
+         body = None
+         if payload is not None:
+             headers.update({"Idempotency-Key": key, "Content-Type": "application/json"})
+-            body = dumps({"amounts": payload}).encode()
++            body = dumps({"amounts": payload} if isinstance(payload, list) else payload).encode()
+         with closing(HTTPConnection("127.0.0.1", self.port, timeout=1.5)) as conn:
+             conn.request(
+                 "GET" if body is None else "POST", path, body=body, headers=headers
+@@ -258,6 +258,15 @@
+         self, key: str, amounts: list[int], token: str = "alpha-writer-demo"
+     ) -> Reply:
+         return self.request("/v1/batches", token=token, payload=amounts, key=key)
++
++    def refund(
++        self, source: str, key: str, position: int, amount_cents: int,
++        token: str = "alpha-writer-demo",
++    ) -> Reply:
++        return self.request(
++            f"/v1/batches/{source}/refunds", token=token, key=key,
++            payload={"position": position, "amount_cents": amount_cents},
++        )
+ 
+     def get_json(self, path: str, token: str = "alpha-reader-demo") -> Json:
+         reply = self.request(path, token=token)
+--- /dev/null
++++ b/settlement_suite/test_refunds.py
+@@ -0,0 +1,160 @@
++"""Refunds are new postings with a durable reservation on one source position."""
++
++from concurrent.futures import ThreadPoolExecutor
++from threading import Barrier
++
++from snektest import assert_eq, assert_isinstance, assert_is_none, assert_ne, test
++
++from .support import Json, Reply, lab, observe
++from .test_settlement import rows
++
++
++def owner(reply: Reply, status: int, outcome: str) -> str:
++    assert_eq(reply.status, status)
++    body = reply.json()
++    assert_eq(body["outcome"], outcome)
++    batch = assert_isinstance(body["batch_id"], str)
++    assert_eq(reply.headers.get("location"), f"/v1/batches/{batch}")
++    return batch
++
++
++def assert_unclaimed(reply: Reply, status: int) -> None:
++    assert_eq(reply.status, status)
++    assert_is_none(reply.headers.get("location"))
++    assert_is_none(reply.json().get("batch_id"))
++
++
++@test(mark="slow")
++def test_pending_refunds_reserve_per_position_and_post_once() -> None:
++    service = lab("refunds")
++    book, _ = service.workers("book", "export")
++    source = owner(service.submit("source", [500, 120, -20]), 202, "accepted")
++    original = service.status(source, "exported")
++    assert_eq(original["status"], "exported")
++    original_postings = rows(source, (1, 1, 500, 500), (2, 2, 120, 620), (3, 3, -20, 600))
++    _ = book.stop()
++
++    first = owner(service.refund(source, "partial", 1, 300), 202, "accepted")
++    assert_ne(first, source)
++    assert_unclaimed(service.refund(source, "remaining", 1, 201), 409)
++    # The 300 is still pending. Two attempts try to reserve the remaining 200.
++    gate = Barrier(2, timeout=3)
++
++    def compete(key: str) -> Reply:
++        _ = gate.wait()
++        return service.refund(source, key, 1, 200)
++
++    with ThreadPoolExecutor(max_workers=2) as threads:
++        keys = ("remaining", "competing")
++        attempts = [threads.submit(compete, key) for key in keys]
++        replies = [attempt.result(timeout=5) for attempt in attempts]
++    assert_eq(sorted(reply.status for reply in replies), [202, 409])
++    winner, loser = (0, 1) if replies[0].status == 202 else (1, 0)
++    second = owner(replies[winner], 202, "accepted")
++    assert_unclaimed(replies[loser], 409)
++    # A replay doesn't need room. Reuse the loser's key on an independent position.
++    assert_eq(owner(service.refund(source, "partial", 1, 300), 200, "replay"), first)
++    assert_unclaimed(service.refund(source, "over-limit", 1, 1), 409)
++    third = owner(service.refund(source, keys[loser], 2, 120), 202, "accepted")
++    assert_eq(len({source, first, second, third}), 4)
++    refunds = {first: -300, second: -200, third: -120}
++    for batch, amount in refunds.items():
++        pending = service.get_json(f"/v1/batches/{batch}")
++        assert_eq((pending["status"], pending["count"], pending["net_cents"]), ("pending", 1, amount))
++    assert_eq(service.get_json("/v1/ledger"), {"entries": original_postings, "next_after": None})
++
++    _ = service.workers("book")
++    for batch in refunds:
++        assert_eq(service.status(batch, "exported")["status"], "exported")
++    ledger = service.get_json("/v1/ledger")
++    entries = assert_isinstance(ledger["entries"], list)
++    assert_eq(len(entries), 6)
++    assert_eq(entries[:3], original_postings)
++    assert_is_none(ledger["next_after"])
++    remaining = refunds.copy()
++    balance = 600
++    first_csv = b""
++    for sequence, entry in enumerate(entries[3:], start=4):
++        assert_isinstance(entry, dict)
++        batch = assert_isinstance(entry["batch_id"], str)
++        assert_eq(batch in remaining, True, msg="Each refund batch posts once")
++        amount = remaining.pop(batch)
++        balance += amount
++        assert_eq(entry, rows(batch, (1, sequence, amount, balance))[0])
++        csv = (
++            "batch_id,position,sequence,amount_cents,balance_cents,currency\n"
++            f"{batch},1,{sequence},{amount},{balance},USD\n"
++        ).encode()
++        export = service.request(f"/v1/batches/{batch}/export")
++        assert_eq(export.status, 200)
++        assert_eq(export.body, csv)
++        assert_eq(service.report("alpha", batch).read_bytes(), csv)
++        if batch == first:
++            first_csv = csv
++    assert_eq(service.get_json(f"/v1/batches/{source}"), original)
++    assert_eq(service.get_json("/v1/account"), {
++        "tenant": "alpha", "currency": "USD", "balance_cents": -20, "last_sequence": 6,
++    })
++    assert_unclaimed(service.refund(source, "over-limit", 1, 1), 409)
++    service.report("alpha", first).unlink()
++    export_url = f"/v1/batches/{first}/export"
++    assert_eq(service.request(export_url).status, 503)
++    service.command("reconcile")
++    repaired = observe(lambda: service.request(export_url), lambda reply: reply.status != 503)
++    assert_eq(repaired.status, 200)
++    assert_eq(repaired.body, first_csv)
++    assert_eq(service.get_json("/v1/ledger"), ledger)
++
++
++@test(mark="slow")
++def test_refund_validation_and_shared_intake_keys() -> None:
++    service = lab("refund-keys")
++    source = owner(service.submit("source", [900, 200, -30]), 202, "accepted")
++    other = owner(service.submit("other", [300]), 202, "accepted")
++    foreign = owner(service.submit("source", [100], "beta-writer-demo"), 202, "accepted")
++    url = f"/v1/batches/{source}/refunds"
++    key = "refund-key"
++    assert_unclaimed(service.refund(source, key, 1, 200), 409)
++    _ = service.workers("book")
++    assert_eq(service.status(source, "booked")["status"], "booked")
++    assert_eq(service.status(other, "booked")["status"], "booked")
++    assert_eq(service.status(foreign, "booked", "beta-reader-demo")["status"], "booked")
++
++    for token in ("alpha-reader-demo", "alpha-auditor-demo"):
++        assert_unclaimed(service.refund(source, key, 1, 200, token), 403)
++    for invalid_source in (foreign, "0" * 32):
++        assert_unclaimed(service.refund(invalid_source, key, 1, 200), 404)
++    for position in (0, 3, 4):  # Zero, a negative posting, and a missing posting.
++        assert_unclaimed(service.refund(source, key, position, 200), 400)
++    invalid_payloads: tuple[Json, ...] = (
++        {"position": 1},
++        {"position": True, "amount_cents": 1},
++        {"position": 1, "amount_cents": True},
++        {"position": 1, "amount_cents": 1.0},
++        {"position": 1, "amount_cents": "1"},
++        {"position": 1, "amount_cents": 0},
++        {"position": 1, "amount_cents": -1},
++        {"position": 1, "amount_cents": 1, "extra": 1},
++    )
++    for payload in invalid_payloads:
++        response = service.request(url, token="alpha-writer-demo", payload=payload, key=key)
++        assert_unclaimed(response, 400)
++
++    refund = owner(service.refund(source, key, 1, 200), 202, "accepted")
++    assert_eq(owner(service.refund(source, key, 1, 200), 200, "replay"), refund)
++    for batch, position, amount in ((other, 1, 200), (source, 2, 200), (source, 1, 201)):
++        assert_eq(owner(service.refund(batch, key, position, amount), 409, "conflict"), refund)
++    assert_eq(owner(service.submit(key, [-200]), 409, "conflict"), refund)
++    ordinary = owner(service.submit("ordinary", [-200]), 202, "accepted")
++    assert_eq(owner(service.refund(source, "ordinary", 1, 200), 409, "conflict"), ordinary)
++
++    conflict, conflict_file = service.drop_path("alpha", key)
++    accepted, accepted_file = service.drop_path("alpha", "csv-owner")
++    for path in (conflict_file, accepted_file):
++        path.write_bytes(b"amount_cents\n-200\n")
++    service.command("scan")
++    receipt = service.get_json(f"/v1/drops/{conflict}")
++    assert_eq((receipt["outcome"], receipt["batch_id"]), ("conflict", refund))
++    receipt = service.get_json(f"/v1/drops/{accepted}")
++    assert_eq(receipt["outcome"], "accepted")
++    assert_eq(owner(service.refund(source, "csv-owner", 1, 200), 409, "conflict"), receipt["batch_id"])

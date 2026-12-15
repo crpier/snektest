@@ -1,0 +1,23 @@
+--- a/settlement/report.py
++++ b/settlement/report.py
+@@ -12,8 +12,9 @@
+ from .files import NotRegularFile, read_regular
+ from .store import database
+ 
+-COLUMNS = ("batch_id", "position", "sequence", "amount_cents", "balance_cents")
+-POSTINGS = ", ".join(COLUMNS)
++POSTING_COLUMNS = ("batch_id", "position", "sequence", "amount_cents", "balance_cents")
++POSTINGS = ", ".join(POSTING_COLUMNS)
++COLUMNS = (*POSTING_COLUMNS, "currency")
+ 
+ 
+ def report_path(tenant: str, batch_id: str) -> Path:
+@@ -71,7 +72,7 @@
+     output = io.StringIO(newline="")
+     writer = csv.writer(output, lineterminator="\n")
+     writer.writerow(COLUMNS)
+-    writer.writerows(rows)
++    writer.writerows((*row, "USD") for row in rows)
+     sys.stdout.buffer.write(output.getvalue().encode("utf-8"))
+ 
+ 

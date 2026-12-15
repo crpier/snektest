@@ -1,0 +1,13 @@
+--- a/settlement/store.py
++++ b/settlement/store.py
+@@ -152,6 +152,10 @@
+            FROM batches AS b, json_each(b.amounts) AS j"""
+     )
+     db.execute("ALTER TABLE batches DROP COLUMN amounts")
++    db.execute(
++        "DELETE FROM refunds "
++        "WHERE batch_id IN (SELECT id FROM batches WHERE status='pending')"
++    )
+     if db.execute("PRAGMA foreign_key_check").fetchone() is not None:
+         raise ValueError("Invalid foreign key in migrated settlement database")
+ 

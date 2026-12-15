@@ -1,0 +1,343 @@
+--- /dev/null
++++ b/settlement/exports.py
+@@ -0,0 +1,94 @@
++"""Generate and durably publish a report from the export worker."""
++
++import hashlib
++import os
++import subprocess
++import sys
++import tempfile
++from pathlib import Path
++
++from .config import ID, MAX_REPORT, TENANTS, settings
++from .files import NotRegularFile, read_regular
++from .store import database
++
++
++def report_path(tenant: str, batch_id: str) -> Path:
++    if tenant not in TENANTS or not ID.fullmatch(batch_id):
++        raise ValueError("Invalid report identity")
++    return settings().root / "exports" / tenant / f"{batch_id}.csv"
++
++
++def read_report(path: Path, digest: str | None) -> bytes | None:
++    if digest is None:
++        return None
++    try:
++        data = read_regular(path, MAX_REPORT + 1)
++    except (FileNotFoundError, NotRegularFile):
++        return None
++    return (
++        data
++        if len(data) <= MAX_REPORT and hashlib.sha256(data).hexdigest() == digest
++        else None
++    )
++
++
++def _generate(batch_id: str, directory: Path) -> bytes:
++    # The child writes to a private spool rather than an accumulating stdout pipe.
++    # It runs outside the SQLite writer lock and never sees the publication path.
++    with tempfile.TemporaryFile(dir=directory) as spool:
++        subprocess.run(
++            [sys.executable, "-m", "settlement.report", batch_id],
++            check=True,
++            stdin=subprocess.DEVNULL,
++            stdout=spool,
++            timeout=15,
++        )
++        spool.seek(0)
++        data = spool.read(MAX_REPORT + 1)
++    if not 0 < len(data) <= MAX_REPORT:
++        raise ValueError("Report subprocess returned an invalid size")
++    return data
++
++
++def _publish(path: Path, data: bytes) -> None:
++    """Called under the database writer lock, also used by staging cleanup."""
++    fd, name = tempfile.mkstemp(dir=path.parent, prefix=".stage-", suffix=".tmp")
++    stage = Path(name)
++    try:
++        with os.fdopen(fd, "wb") as stream:
++            stream.write(data)
++            stream.flush()
++            os.fsync(stream.fileno())
++        stage.replace(path)
++    finally:
++        stage.unlink(missing_ok=True)
++
++
++def _sync_directory(path: Path) -> None:
++    fd = os.open(path, os.O_DIRECTORY | os.O_RDONLY)
++    try:
++        os.fsync(fd)
++    finally:
++        os.close(fd)
++
++
++def export_report(batch_id: str) -> None:
++    with database() as db:
++        row = db.execute(
++            "SELECT tenant, status, report_hash FROM batches WHERE id=?", (batch_id,)
++        ).fetchone()
++    if row is None or row["status"] == "pending":
++        return
++    path = report_path(row["tenant"], batch_id)
++    if read_report(path, row["report_hash"]) is not None:
++        return
++    data = _generate(batch_id, path.parent)
++    digest = hashlib.sha256(data).hexdigest()
++    with database(write=True) as db:
++        if read_report(path, digest) is None:
++            _publish(path, data)
++        _sync_directory(path.parent)  # also covers an attempt that died after rename
++        db.execute(
++            "UPDATE batches SET status='exported', report_hash=? WHERE id=?",
++            (digest, batch_id),
++        )
+--- a/settlement/http.py
++++ b/settlement/http.py
+@@ -9,9 +9,9 @@
+ from werkzeug.exceptions import HTTPException
+ 
+ from .config import ID, KEY, MAX_INPUT, TENANTS, amounts_valid
++from .exports import read_report, report_path
+ from .jobs import nudge
+-from .report import POSTINGS, read_report, report_path
+-from .store import RefundRejected, Submission, database, submit, submit_refund
++from .store import POSTINGS, RefundRejected, Submission, database, submit, submit_refund
+ 
+ app = Flask(__name__, static_folder=None)
+ app.config["MAX_CONTENT_LENGTH"] = MAX_INPUT
+--- a/settlement/jobs.py
++++ b/settlement/jobs.py
+@@ -1,21 +1,21 @@
+ """Broker handoffs are hints: reconciliation derives outstanding work from disk."""
+ 
+-import hashlib
+ import logging
+ import sqlite3
+ import subprocess
+-import sys
+ 
+ from celery import Celery
+ from kombu.exceptions import OperationalError
+ from redis.exceptions import ConnectionError as RedisConnectionError
+ from redis.exceptions import TimeoutError as RedisTimeoutError
+ 
+-from .config import ID, MAX_REPORT, TENANTS, settings
+-from .report import publish_report, read_report, report_path, sync_directory
++from .config import ID, TENANTS, settings
++from .exports import export_report, read_report, report_path
+ from .store import book, database
+ 
+ log = logging.getLogger(__name__)
++BOOK_TASK = "settlement.book"
++EXPORT_TASK = "settlement.export"
+ celery = Celery(
+     "settlement", broker=f"redis+socket://{settings().socket}", backend=None
+ )
+@@ -27,8 +27,8 @@
+     task_publish_retry=False,
+     task_default_queue="book",
+     task_routes={
+-        "settlement.book": {"queue": "book"},
+-        "settlement.export": {"queue": "export"},
++        BOOK_TASK: {"queue": "book"},
++        EXPORT_TASK: {"queue": "export"},
+     },
+     broker_transport_options={
+         "socket_timeout": 3,
+@@ -53,50 +53,21 @@
+ )
+ 
+ 
+-@celery.task(name="settlement.book", **RETRY)
++def dispatch(batch_id: str, status: str) -> None:
++    name = BOOK_TASK if status == "pending" else EXPORT_TASK
++    celery.send_task(name, args=(batch_id,), ignore_result=True)
++
++
++@celery.task(name=BOOK_TASK, **RETRY)
+ def book_task(batch_id: str) -> None:
+     if ID.fullmatch(batch_id) and book(batch_id) == "booked":
+-        export_task.delay(batch_id)  # real broker send, after SQLite commits
++        dispatch(batch_id, "booked")  # real broker send, after SQLite commits
+ 
+ 
+-@celery.task(name="settlement.export", **RETRY)
++@celery.task(name=EXPORT_TASK, **RETRY)
+ def export_task(batch_id: str) -> None:
+-    if not ID.fullmatch(batch_id):
+-        return
+-    with database() as db:
+-        row = db.execute(
+-            "SELECT tenant, status, report_hash FROM batches WHERE id=?", (batch_id,)
+-        ).fetchone()
+-    if row is None or row["status"] == "pending":
+-        return
+-    path = report_path(row["tenant"], batch_id)
+-    if read_report(path, row["report_hash"]) is not None:
+-        return
+-    child = subprocess.run(
+-        [sys.executable, "-m", "settlement.report", batch_id],
+-        check=True,
+-        stdin=subprocess.DEVNULL,
+-        stdout=subprocess.PIPE,
+-        timeout=15,
+-    )
+-    data = child.stdout
+-    if not 0 < len(data) <= MAX_REPORT:
+-        raise ValueError("Report subprocess returned an invalid size")
+-    digest = hashlib.sha256(data).hexdigest()
+-    with database(write=True) as db:
+-        if read_report(path, digest) is None:
+-            publish_report(path, data)
+-        sync_directory(
+-            path.parent
+-        )  # also covers a previous attempt that died after rename
+-        db.execute(
+-            "UPDATE batches SET status='exported', report_hash=? WHERE id=?",
+-            (digest, batch_id),
+-        )
+-
+-
+-def dispatch(batch_id: str, status: str) -> None:
+-    (book_task if status == "pending" else export_task).delay(batch_id)
++    if ID.fullmatch(batch_id):
++        export_report(batch_id)
+ 
+ 
+ def nudge(batch_id: str, status: str) -> None:
+--- a/settlement/report.py
++++ b/settlement/report.py
+@@ -1,82 +1,41 @@
+ """The report subprocess reads only committed postings and writes CSV to stdout."""
+ 
+ import csv
+-import hashlib
+ import io
+-import os
+ import sys
+-import tempfile
+-from pathlib import Path
++from typing import TextIO
+ 
+-from .config import ID, MAX_REPORT, MAX_ROWS, TENANTS, settings
+-from .files import NotRegularFile, read_regular
+-from .store import database
++from .config import ID, MAX_ROWS
++from .store import POSTING_COLUMNS, POSTINGS, database
+ 
+-POSTING_COLUMNS = ("batch_id", "position", "sequence", "amount_cents", "balance_cents")
+-POSTINGS = ", ".join(POSTING_COLUMNS)
+ COLUMNS = (*POSTING_COLUMNS, "currency")
+ 
+ 
+-def report_path(tenant: str, batch_id: str) -> Path:
+-    if tenant not in TENANTS or not ID.fullmatch(batch_id):
+-        raise ValueError("Invalid report identity")
+-    return settings().root / "exports" / tenant / f"{batch_id}.csv"
+-
+-
+-def read_report(path: Path, digest: str | None) -> bytes | None:
+-    if digest is None:
+-        return None
+-    try:
+-        data = read_regular(path, MAX_REPORT + 1)
+-    except (FileNotFoundError, NotRegularFile):
+-        return None
+-    return (
+-        data
+-        if len(data) <= MAX_REPORT and hashlib.sha256(data).hexdigest() == digest
+-        else None
+-    )
+-
+-
+-def publish_report(path: Path, data: bytes) -> None:
+-    """Called under the database writer lock, also used by staging cleanup."""
+-    fd, name = tempfile.mkstemp(dir=path.parent, prefix=".stage-", suffix=".tmp")
+-    stage = Path(name)
+-    try:
+-        with os.fdopen(fd, "wb") as stream:
+-            stream.write(data)
+-            stream.flush()
+-            os.fsync(stream.fileno())
+-        stage.replace(path)
+-    finally:
+-        stage.unlink(missing_ok=True)
+-
+-
+-def sync_directory(path: Path) -> None:
+-    fd = os.open(path, os.O_DIRECTORY | os.O_RDONLY)
+-    try:
+-        os.fsync(fd)
+-    finally:
+-        os.close(fd)
+-
+-
+-def render(batch_id: str) -> None:
++def write_csv(batch_id: str, output: TextIO) -> None:
+     if not ID.fullmatch(batch_id):
+         raise ValueError("Invalid batch ID")
+     with database() as db:
+         rows = db.execute(
+-            f"SELECT {POSTINGS} FROM ledger WHERE batch_id=? ORDER BY position LIMIT ?",
++            f"SELECT {POSTINGS}, 'USD' AS currency FROM ledger "
++            "WHERE batch_id=? ORDER BY position LIMIT ?",
+             (batch_id, MAX_ROWS + 1),
+         ).fetchall()
+     if not 1 <= len(rows) <= MAX_ROWS:
+         raise ValueError("Invalid count of committed postings")
+-    output = io.StringIO(newline="")
+     writer = csv.writer(output, lineterminator="\n")
+     writer.writerow(COLUMNS)
+-    writer.writerows((*row, "USD") for row in rows)
+-    sys.stdout.buffer.write(output.getvalue().encode("utf-8"))
++    writer.writerows(rows)
++
++
++def main() -> None:
++    if len(sys.argv) != 2:
++        raise SystemExit("usage: python -m settlement.report BATCH_ID")
++    output = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", newline="")
++    try:
++        write_csv(sys.argv[1], output)
++    finally:
++        output.detach()  # flush without closing the process's stdout
+ 
+ 
+ if __name__ == "__main__":
+-    if len(sys.argv) != 2:
+-        raise SystemExit("usage: python -m settlement.report BATCH_ID")
+-    render(sys.argv[1])
++    main()
+--- a/settlement/store.py
++++ b/settlement/store.py
+@@ -9,7 +9,9 @@
+ 
+ from .config import TENANTS, settings
+ 
+-SCHEMA_VERSION = 4
++POSTING_COLUMNS = ("batch_id", "position", "sequence", "amount_cents", "balance_cents")
++POSTINGS = ", ".join(POSTING_COLUMNS)
++SCHEMA_VERSION = 5
+ SCHEMA = (
+     """CREATE TABLE IF NOT EXISTS accounts (
+     tenant TEXT PRIMARY KEY,
+@@ -98,13 +100,14 @@
+         db.execute("PRAGMA journal_mode=WAL")
+         db.execute("BEGIN IMMEDIATE")
+         version = db.execute("PRAGMA user_version").fetchone()[0]
+-        if version not in (0, 3, SCHEMA_VERSION):
++        if version not in (0, 3, 4, SCHEMA_VERSION):
+             raise ValueError(f"Unsupported settlement schema version: {version}")
+         if version == 0:
+             for statement in (*SCHEMA, *REFUND_SCHEMA):
+                 db.execute(statement)
+         if version < 4:
+             db.execute(KEY_INDEX)
++        if version < SCHEMA_VERSION:
+             db.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
+         db.executemany(
+             "INSERT OR IGNORE INTO accounts(tenant) VALUES (?)", [(t,) for t in TENANTS]

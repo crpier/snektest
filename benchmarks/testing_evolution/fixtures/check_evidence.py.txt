@@ -1,0 +1,222 @@
+#!/usr/bin/env python3
+"""Check a complete replay and print a portable summary (no raw report text)."""
+
+import argparse
+import json
+import shlex
+from collections import Counter
+from pathlib import Path
+
+from replay import BODY_BAD, FUNCTION_BAD, GLOBAL_BAD, GOOD, PUB_BAD, SETUP_BAD, matrix
+
+
+COUNTS = ("passed", "errors", "fixture_teardown_failed", "session_teardown_failed", "run_teardown_failed")
+RED = [*SETUP_BAD, FUNCTION_BAD, *PUB_BAD, BODY_BAD, GLOBAL_BAD]
+SETUP = [
+    "terminal (function) -> intake (function) -> readable_intake (function) -> tariff_reader (function)",
+    "intake (function) -> readable_intake (function) -> tariff_reader (function)",
+    "recoverable_route (session)",
+    "interrupted_intake (function)",
+]
+FUNCTION_RELEASES = ["second-report", "first-report"]
+
+
+def require(value, message):
+    if not value:
+        raise ValueError(message)
+
+
+def relative(selector):
+    path, marker, name = selector.partition("::")
+    return f"consumer/{Path(path).name}{marker}{name}"
+
+
+def types(node):
+    if node is None:
+        return []
+    return [node["type"], *types(node.get("cause")), *types(node.get("context"))]
+
+
+def notes(node):
+    if node is None:
+        return []
+    return [*node["notes"], *notes(node.get("cause")), *notes(node.get("context"))]
+
+
+def verify_red(report, annotated):
+    require(tuple(report[k] for k in COUNTS) == (2, 7, 2, 1, 1), "red count mismatch")
+    rows = {r["name"]: r for r in report["tests"]}
+    require(list(rows) == RED, "red selector mismatch")
+    require(not any(row.get("background_failures") or row.get("retained_directories") for row in rows.values()),
+            "unexpected background or retention diagnostic")
+    for key, chain in zip(SETUP_BAD, SETUP, strict=True):
+        data = rows[key]
+        expected = "LeaseReleaseError" if key == SETUP_BAD[-1] else "FileNotFoundError"
+        require(data["status"] == "error" and data["exception"]["type"] == expected
+                and f"Fixture setup: {chain}" in data["exception"]["notes"]
+                and not data.get("fixture_teardown_failures"), "incorrect setup attribution")
+    partial = rows[SETUP_BAD[-1]]["exception"]
+    require(partial["cause"]["type"] == "FileNotFoundError" and "pre-yield.lock" in partial["cause"]["message"]
+            and "handoff.pem" in partial["cause"]["context"]["message"], "lost setup error on partial unwind")
+    require(rows[FUNCTION_BAD]["status"] == rows[GLOBAL_BAD]["status"] == "passed", "teardown relabelled body")
+    functions = rows[FUNCTION_BAD]["fixture_teardown_failures"]
+    require(len(functions) == 2, "lost same-name release failure")
+    for item, label in zip(functions, FUNCTION_RELEASES, strict=True):
+        exc = item["exception"]
+        require(item["fixture_name"] == "report_lease" and exc["type"] == "LeaseReleaseError"
+                and f"{label}.lock" in exc["cause"]["message"]
+                and exc["notes"] == ([f"Release: {label} lease"] if annotated else []), "function teardown mismatch")
+    for scope in ("session", "run"):
+        item, = report[f"{scope}_teardown_failures"]
+        require(item["fixture_name"] == f"{scope}_lease" and item["exception"]["type"] == "LeaseReleaseError",
+                "global teardown mismatch")
+    a, b = [rows[key]["exception"] for key in PUB_BAD]
+    require(a == b and a["type"] == "FixtureError" and "dispatch.manifest" in a["message"]
+            and "pathlib" in a["notes"][0] and a["notes"][0].endswith(" in open"), "unexpected publication text")
+    require(("Acquisition: publication manifest" in a["notes"]) == annotated, "publication note mismatch")
+    require(("Acquisition: handoff certificate" in notes(partial)) == annotated, "partial setup note mismatch")
+    require(("Acquisition: tariff CSV" in notes(rows[SETUP_BAD[0]]["exception"])) == annotated, "tariff note mismatch")
+    require(rows[BODY_BAD]["exception"]["type"] == "Reject" and not rows[BODY_BAD].get("fixture_teardown_failures"),
+            "managed transaction control did not report original body error")
+
+
+def verify_trace(events, name):
+    def order(*needles):
+        prior = -1
+        for event in needles:
+            prior = events.index(event, prior + 1)
+
+    tokens = [line.split() for line in events]
+    for first, last in (("workspace-open", "workspace-close"), ("pump-open", "pump-close"),
+                        ("session-open", "session-close"), ("source-open", "source-close"),
+                        ("policy-open", "policy-close"), ("template-open", "template-close"),
+                        ("lease-open", "lease-close-attempt")):
+        require(Counter(tuple(row[1:]) for row in tokens if row[0] == first) ==
+                Counter(tuple(row[1:]) for row in tokens if row[0] == last), f"unbalanced trace: {first}")
+    for slot, *label in [row[1:] for row in tokens if row[0] == "workspace-open"]:
+        order(f"session-open {slot}", f"workspace-open {slot} {' '.join(label)}",
+              f"workspace-close {slot} {' '.join(label)}", f"session-close {slot}", "source-close")
+    if name in {"green-two", "red-two"}:
+        require(sum(event.startswith("session-open ") for event in events) == 2, "two-worker plan lacked two sessions")
+    for kind in ("pump", "template"):
+        for _, slot in [row for row in tokens if row[0] == f"{kind}-close"]:
+            order(f"{kind}-open {slot}", f"{kind}-close {slot}", f"session-close {slot}", "source-close")
+    for workspace in ("book", "pen", "recover", "async-missing", "broken-release"):
+        for _, slot, _ in [row for row in tokens if row[0] == "workspace-open" and row[-1] == workspace]:
+            order(f"workspace-open {slot} {workspace}", f"ledger-close {slot}", f"workspace-close {slot} {workspace}")
+    if name.startswith(("red-", "annotated-")) and "console" not in name:
+        require(events.count("publisher-attempt") == 1, "failed publication retried")
+        require(events.count("route-attempt slot-1") + events.count("route-attempt slot-2") == 1,
+                "missing session setup attempt")
+        order("lease-open pre-yield", "lease-close-attempt pre-yield")
+        order("lease-open first-report", "lease-open second-report", "lease-close-attempt second-report",
+              "lease-close-attempt first-report")
+        order("lease-close-attempt session", "lease-close-attempt run", "source-close")
+        require(events.index("lease-close-attempt run") > max(i for i, event in enumerate(events)
+                if event.startswith("session-close ")), "run teardown began before a worker's session closed")
+        require("managed-visible-orders 1" in events, "body error control did not commit")
+        require(not any(f"lease-closed {label}" in events for label in ["pre-yield", *FUNCTION_RELEASES, "session", "run"]),
+                "failed lease reported clean")
+    if name.startswith("green-"):
+        require(events.count("lease-open route") == 2 and events.count("lease-closed route") == 2,
+                "session recovery did not acquire and release exactly twice")
+        require(events.count("lease-closed reader") == 5, "function retry did not release all five acquisitions")
+        order("lease-open short-operation", "lease-closed short-operation", "lease-open short-operation",
+              "lease-closed short-operation", "lease-open short-operation", "lease-closed short-operation")
+        order("lease-closed partial-operation", "lease-open partial-retry", "lease-closed partial-retry")
+        require("async-function-restored caller" in events and "async-session-restored caller" in events,
+                "managed async token reset did not restore inherited value")
+
+
+def inspect(logs):
+    editors = (logs / "editor/stdout").read_text(encoding="utf-8")
+    require("Fixture references (static):" in editors and "tariff_reader (function)" in editors
+            and "inputs (session)" in editors, "editor fixture listing missing references")
+    for label, exact_source in [("Test", '@cases(mark="medium")'),
+                                ("Case", 'test_settle_and_replay.case("two-books"')]:
+        prefix = f"  {label}: consumer/test_graph.py:"
+        line = int(next(row.removeprefix(prefix) for row in editors.splitlines() if row.startswith(prefix)))
+        source = (Path(__file__).parent / "consumer/test_graph.py.txt").read_text(encoding="utf-8").splitlines()
+        require(source[line - 1].startswith(exact_source), "editor location does not navigate to source")
+        if label == "Test":
+            require(source[line].startswith("async def test_settle_and_replay("), "wrong declaration")
+    checked = 0
+    for name, variant, mode, workers, targets, exit_code in matrix((logs / "strict-ty").is_dir()):
+        row = logs / name
+        audit = json.loads((row / "audit.json").read_text(encoding="utf-8"))
+        require(audit["code"] == exit_code and audit["tree_drained"], f"{name} audit: status or child tree")
+        for field in ("cleanup_pids", "remaining_pids", "unremoved_temp_paths", "temp_entries", "issues", "signal",
+                      "timed_out", "leak_after_exit"):
+            require(not audit[field], f"{name} audit not clean: {field}")
+        events = (row / "trace.txt").read_text(encoding="utf-8").splitlines()
+        verify_trace(events, name)
+        if mode in {"collect", "editor", "ty"}:
+            require(not events, f"{name} performed fixture work")
+        if mode == "json":
+            report = json.loads((row / "stdout").read_text(encoding="utf-8"))
+            require([case["name"] for case in report["tests"]] == targets and report["schema_version"] == 1,
+                    f"{name} selector or schema mismatch")
+            if name.startswith("green-"):
+                require(tuple(report[k] for k in COUNTS) == (10, 0, 0, 0, 0), "not all green bodies passed")
+            elif name.startswith(("red-", "annotated-")):
+                verify_red(report, variant == "annotated")
+            elif name.startswith("context-"):
+                primary, probe = report["tests"]
+                require(primary["status"] == probe["status"] == "passed", "context probe body error")
+                if "function" in name:
+                    failure, = primary["fixture_teardown_failures"]
+                    scope = "function"
+                else:
+                    failure, = report["session_teardown_failures"]
+                    scope = "session"
+                require(failure["fixture_name"] == f"raw_{scope}_binding" and failure["exception"]["type"] == "ValueError"
+                        and "different Context" in failure["exception"]["message"]
+                        and f"after-inline-case {scope}-inline" in events, "context mismatch did not reproduce")
+            elif name == "exact-rerun":
+                result, = report["tests"]
+                require(result["exception"]["type"] == "FileNotFoundError"
+                        and result["exception"]["notes"] == [f"Fixture setup: {SETUP[0]}"], "exact replay differs")
+        if mode == "console":
+            text = (row / "stdout").read_text(encoding="utf-8")
+            commands = [shlex.split(line.removeprefix("Rerun: ")) for line in text.splitlines() if line.startswith("Rerun: ")]
+            require([parts[-1] for parts in commands] == [target for target in targets if target != GLOBAL_BAD],
+                    "unexpected console rerun attribution")
+            require(all(parts[:-1] == ["python", "-m", "snektest", "--timeout", "5.0", *workers, "--no-cache"]
+                        for parts in commands), "unexpected console rerun options")
+            require(("Release: second-report lease" in text) == (variant == "annotated"), "console note mismatch")
+        if mode == "embed":
+            result = json.loads((row / "stdout").read_text(encoding="utf-8"))
+            require([relative(case[0]) for case in result["collection"]] == targets, "embedded collection mismatch")
+            expected_reruns = [] if name.startswith(("embedded-global-", "embedded-green-")) else RED[:-1]
+            require(result["exit"] == exit_code and [relative(s) for s in result["rerun_selectors"]] == expected_reruns,
+                    "embedded rerun attribution differs")
+            if expected_reruns:
+                require(types(result["tests"][3][2])[:3] == ["LeaseReleaseError", "FileNotFoundError", "FileNotFoundError"],
+                        "embedding lost partial setup exception chain")
+            if exit_code:
+                require([item[0] for item in result["session"]] == ["session_lease"]
+                        and [item[0] for item in result["run"]] == ["run_lease"], "embedded global attribution differs")
+        checked += 1
+    return {
+        "matrix_rows_checked": checked,
+        "strict_ty": (logs / "strict-ty").is_dir(),
+        "clean_process_and_temp_audits": checked,
+        "healthy_body_passes_each_cli_plan": len(GOOD),
+        "red_body_and_teardown_counts_each_cli_plan": dict(zip(COUNTS, [2, 7, 2, 1, 1], strict=True)),
+        "setup_paths_verified": SETUP,
+        "function_release_attempt_order": FUNCTION_RELEASES,
+        "failed_run_publication_attempts_for_two_errors": 1,
+        "origin_of_run_publication_breadcrumb": "stdlib pathlib.open",
+        "partial_unwind_primary_and_earlier_error": ["LeaseReleaseError", "FileNotFoundError"],
+        "sync_token_reset_error_both_scopes_local_and_one_worker": "ValueError",
+        "lexical_rollback_and_successful_retry_verified": True,
+        "managed_orders_visible_after_body_error": 1,
+        "global_only_rerun_selectors": [],
+    }
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("logs", type=Path)
+    args = parser.parse_args()
+    print(json.dumps(inspect(args.logs), indent=2))

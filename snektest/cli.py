@@ -194,20 +194,12 @@ Get help and reference material:
   --output-schema-versions
                     Show supported JSON output schema versions
   --agent-docs [TOPIC]
-                    Print the quick start and topic index, one topic, or all topics
+                    Print the quick start and topic index, or one topic
+                    Full reference: snektest --agent-docs all
   --llms [TOPIC]    Alias for --agent-docs
   --examples        List bundled examples
   --example NAME    Print a bundled example
-
-Guide and example commands:
-  snektest --agent-docs
-  snektest --agent-docs cases
-  snektest --agent-docs all
-  snektest --examples
-  snektest --example async
-  snektest examples
-  snektest example async
-  python -m snektest --agent-docs
+                    To run a directory named examples, pass ./examples.
 
 Startup policy:
   Standalone startup enables context-aware warnings unless Python startup settings
@@ -834,13 +826,11 @@ def _print_system_exit(error: SystemExit) -> None:
 
 
 @contextmanager
-def _cli_observation(options: CliOptions | ParseError) -> Generator[_CliCompletion]:
+def _cli_observation(parsed: _CliOverrides | ParseError) -> Generator[_CliCompletion]:
     completion = _CliCompletion()
-    if (
-        isinstance(options, ParseError)
-        or options.action is not None
-        or options.progress_output is None
-    ):
+    # Progress is CLI-only: open it from validated flags, before loading defaults.
+    options = parsed.options if isinstance(parsed, _CliOverrides) else None
+    if options is None or options.action is not None or options.progress_output is None:
         yield completion
         return
     with observe_run(
@@ -890,7 +880,7 @@ async def _run_script(
     | None = None,
 ) -> int:
     parsed = invocation.parse()
-    with _cli_observation(invocation.configure(parsed)) as completion:
+    with _cli_observation(parsed) as completion:
         if invocation.needs_config(parsed):
             invocation.config_started = True
             invocation.config = await host_run_sync(
@@ -1290,7 +1280,7 @@ async def _run_configured_script(  # noqa: C901, PLR0911, PLR0912, PLR0915
 
 def _standalone_runner(invocation: _CliInvocation) -> int:
     parsed = invocation.parse()
-    with _cli_observation(invocation.configure(parsed)) as completion:
+    with _cli_observation(parsed) as completion:
         if invocation.needs_config(parsed):
             invocation.config_started = True
             invocation.config = load_project_config(start=Path.cwd())

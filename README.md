@@ -440,11 +440,10 @@ The example uses stdlib SQLite and a disposable database for each test:
 - **Protect partial setup.** Enter an ordinary context manager or start the
   `try/finally` as soon as the resource is acquired, before setup that might
   raise and before `yield`.
-- **Choose where rollback happens.** Use unconditional rollback in fixture
-  cleanup for isolation. A test failure or a dependent fixture's setup error
-  is not thrown back into a yielded fixture. If rollback depends on an
-  exception, wrap the work and assertions in the transaction and catch any
-  expected exception outside it.
+- **Choose where rollback happens.** Roll back unconditionally in fixtures for
+  isolation. Errors in the test or a dependent fixture aren't thrown into
+  `yield`, so a commit-on-normal-exit context can commit. Put the transaction
+  around the work in the test, and catch expected exceptions outside it.
 
 Use `snektest --example fixtures` for the basic fixture call shapes.
 
@@ -662,7 +661,9 @@ teardown; the fixture must stop it before returning. Session-owned tasks may sta
 alive between tests. Snektest reports tasks abandoned by fixture teardown against
 the responsible fixture. Tasks created by an embedding host application are not
 touched. Await tasks or use a task group to retrieve errors before the owning
-scope ends. If a tracked native asyncio task's failure is still marked
+scope ends. For asyncio cleanup deadlines and errors from forced finalizers,
+see [cancellation and fail-stop boundaries](docs/async-backends.md#cancellation-and-fail-stop-boundaries).
+If a tracked native asyncio task's failure is still marked
 unretrieved, Snektest reports it as an `ERROR` on an otherwise non-actionable
 test, a background diagnostic on an existing failure or error, or a fixture
 teardown failure. See the [asyncio observation limits](docs/async-backends.md#unretrieved-asyncio-task-exceptions).
@@ -822,7 +823,8 @@ nearest-rank p95, mean, and population standard deviation. Durations and budgets
 are seconds. GC is suspended during measured rounds by default; pass
 `disable_gc=False` to retain normal GC behavior. Benchmark contexts cannot
 overlap because concurrent regions would distort both timings and process-wide
-GC state.
+GC state. Create a fresh context for each region, even after a failed entry or
+exit. Consume `.rounds` only while the context is active.
 
 Pass `name=` when a test contains multiple timed regions. Names appear in the
 console and JSON output and give each region a stable identity for external
@@ -1223,15 +1225,16 @@ Run the complete release gate before opening a pull request:
 uv run --locked python scripts/release_check.py
 ```
 
-GitHub Actions runs this exact command on Python 3.15 under Linux, macOS, and
-Windows with a 15-minute job timeout. It checks the lock, formatting, lint, ty,
+When enabled, GitHub Actions runs this exact command on Python 3.15 under
+Linux, macOS, and Windows with a 15-minute job timeout. It checks the lock, formatting, lint, ty,
 production dependency advisories, all tests in normal and forced-lazy modes,
 90% core-package coverage, release artifact manifests, and independent wheel and source-archive installations.
 
 A release tag must exactly match `v` plus `snektest.__version__` and point to a
 pull request merged into `main`. Repository rules prevent updates or deletion of
-`v*` tags. After the same gate passes, the tag workflow publishes from the
-`pypi` environment through trusted publishing and emits PyPI attestations.
+`v*` tags. The optional tag workflow publishes through the `pypi` environment
+with trusted publishing and PyPI attestations. For local rehearsals and the
+manual path when Actions is disabled, see the [release runbook](docs/releasing.md).
 
 Collection completes before execution. Directory files are ordered by normalized
 path, test cases retain source definition order, and filters retain command-line
@@ -1324,63 +1327,42 @@ also show every routine pass as results are reported.
 Both modes report results in plan order, even with workers. Each reported
 test's failure and function-fixture teardown details appear right below its
 status line. Run-wide diagnostics and final counts stay at the end, with a short
-problem index for multiple actionable problems or an exception group.
+problem index for multiple actionable problems or an exception group. Read the
+failure details above a shortened summary for full messages and group member
+tracebacks. Nested member `2.1` is the first member inside member `2`.
 During test runs, verbosity affects passing progress lines, not structured
 reports, lifecycle progress, or exit status. With `--collect-only`, it instead
 adds [collection navigation hints](#collection-and-reports).
 
 ### Project defaults
 
-The nearest `pyproject.toml` may define daily defaults. Paths are relative to the
-project file.
+Set only the defaults your team wants to change, in the nearest `pyproject.toml`:
 
 ```toml
 [tool.snektest]
 test_paths = ["tests"]
-backend = "asyncio" # Or "trio", with the optional engine installed.
-timeout = 30 # Use false to disable the async test-body timeout.
-mark = "fast"
-capture_output = true
-json_output = false
-junit_output = "reports/snektest.xml"
 ```
 
-Explicit test filters replace `test_paths`. `--backend`, `--timeout`, `--no-timeout`,
-`--mark`, `--no-mark`, `-s`, `--capture-output`, `--json-output`,
-`--no-json-output`, `--junit-output`, and `--no-junit-output` override matching
-project values. The last `--json-output` or `--no-json-output` wins, including
-for usage errors. If neither flag is present, a valid `json_output` default
-also applies when the progress file cannot be opened. Informational commands
-bypass project configuration. Unknown keys and invalid values are configuration errors.
+Paths in this table are relative to the project file. Override a setting for
+one command without editing the project:
 
-Empty parameter-case brackets such as `test_cases[]` are invalid, even with `--allow-empty`, in local, worker, and collect-only modes.
+| Setting | Accepted value | One-command override |
+| --- | --- | --- |
+| `test_paths` | List of test paths or selectors | Positional filters |
+| `mark` | `"fast"`, `"medium"`, or `"slow"` | `--mark MARK` or `--no-mark` |
+| `backend` | `"asyncio"` or `"trio"` (requires the extra) | `--backend NAME` |
+| `timeout` | Positive finite seconds or `false` | `--timeout SECONDS` or `--no-timeout` |
+| `capture_output` | Boolean | `--capture-output` or `-s` |
+| `json_output` | Boolean | `--json-output` or `--no-json-output` |
+| `junit_output` | Report path | `--junit-output PATH` or `--no-junit-output` |
 
-Recursive directory discovery excludes files ignored by Git, including generated
-test-shaped files under ignored output directories. An explicitly named test file
-still runs. Outside a Git worktree, snektest checks every matching `test_*.py` file.
-Git ignore checks use each symlink's discovery pathname, not its target. Unexpected Git filtering failures inside a worktree are collection errors.
-
-On asyncio, errors raised while force-closing abandoned tasks are retained as `task_cleanup` background diagnostics for tests, or individual fixture teardown failures. Cleanup continues to other tasks and later tests.
-
-Broken exception message formatters cannot hide thread or unraisable failures; diagnostics use a safe fallback and still chain the previous hooks.
-
-Run-fixture setup preserves interruption instead of converting it to a publication error. Established dependencies still tear down. Worker mode stops further dispatch, drains active work, tears down worker sessions and host fixtures, then propagates the interruption.
-
-Concurrent async run-fixture loads share one in-flight request per identity. Worker connection reads are serialized, and cancelled waiters do not abandon readers: outstanding loads drain before the worker resumes command receipt.
-
-JUnit replaces XML 1.0-forbidden characters, including NUL and lone surrogates, with U+FFFD in text and attributes. JSON and programmatic results retain the original strings.
-
-Warning message formatters that raise use a safe text fallback. Capture always restores standard streams and debugger hooks even if exit-time warning rendering fails.
-
-Measurement contexts are single-use, including after failed entry or exit. Create a fresh `assert_memory` or `assert_benchmark` context for each region. Access and advance `.rounds` only while that context is active; saved iterators cannot resume after exit.
-
-Owned-task cleanup re-scans cancellation-created descendants under one deadline. Forced finalizers run in their original task context so descendants retain ownership. If tasks survive the final close/reap attempt, the command stops rather than starting another test. Unrelated embedding tasks are left alone.
-
-Human-readable summary lines are compact: exception details keep only the first
-message line and may be truncated. For a group, the summary shows up to two
-distinct member types and the first member's message detail. Read the failure
-details above it for member tracebacks, numbered by nesting (for example, `2.1`
-is the first member inside member `2`).
+For example, `snektest --no-mark --no-json-output` uses your configured test
+paths but includes unmarked tests and prints to the console. `--failed` is a
+separate selection: it uses the cache instead of configured paths and marks.
+The last JSON/console flag wins even on usage errors; without one, a valid
+configured JSON default also applies if the progress file cannot be opened.
+Informational commands bypass project configuration. Unknown keys and invalid
+values are configuration errors.
 
 ### Keyword selection
 
@@ -1419,6 +1401,11 @@ cost. There is no `pyproject.toml` keyword default. Programmatic runners accept
 
 ### Collection and reports
 
+Recursive discovery in Git worktrees skips Git-ignored paths, checking symlink
+names rather than their targets. Explicit files bypass ignores. Unexpected Git
+filtering failures are collection errors. Empty case brackets (`test_cases[]`)
+are invalid even with `--allow-empty`.
+
 `--collect-only` imports the selected modules and lists the canonical selectors
 without calling test bodies. Add `-v` / `--verbose` for navigation: `Test:` and
 `Case:` point to the declaration and row registration when available, alongside
@@ -1433,7 +1420,9 @@ find source, not to infer runtime fixture use or to filter tests.
 
 Verbose navigation does not change the selectors or their order in plain
 listings or JSON. `--json-output` emits the same versioned `collection` document
-with selectors, markers, import diagnostics, and raw uncaptured output.
+with selectors, markers, import diagnostics, and raw uncaptured output. In JSON
+v1, `tests[].name` holds the exact selector in both collection and run documents.
+The embedding API instead exposes `CollectedTest.selector` on collected tests.
 
 `--json-output` writes exactly one document to stdout for successful runs, test
 failures, argument errors, collection errors, and interruptions. Schema version
@@ -1460,8 +1449,14 @@ can still fail the run. A callback firing doesn't prove its work succeeded:
 check the delivered result, not just the signal. See the [green-run audit](benchmarks/green_runs/README.md)
 for runnable counterexamples.
 
-Use `exception.add_note(text)` to attach context. Reports read stored notes;
-they skip unsupported containers instead of calling custom properties or iterators.
+Use a lazy assertion message (`assert condition, message`) for facts you
+already know. For an escaping error, catch the specific exception, call
+`error.add_note(...)` with a short, stable, non-sensitive phase label, then
+bare `raise`. Avoid log reads that could mask the failure; omit raw logs and
+secrets. See `snektest --example transactions` for two calls to one fixture.
+Reports read stored notes without invoking custom properties or iterators.
+If a warning's message formatter raises, capture uses fallback text and still
+restores streams and debugger hooks.
 
 `--junit-output PATH` writes the same normalized run as JUnit XML. Passing tests
 keep captured output even when updating or comparing a benchmark baseline. SKIP and XFAIL
@@ -1469,8 +1464,9 @@ map to skipped cases, assertion failures and XPASS map to failures, and unexpect
 exceptions map to errors. Every fixture teardown failure gets a separate error
 case so JUnit counts use the same unit as JSON and console output. A grouped or
 chained exception keeps one error case: its details include bounded summaries
-of group members, causes, and unsuppressed contexts. Use JSON for the fuller
-structured exception tree.
+of group members, causes, and unsuppressed contexts. XML 1.0-forbidden characters
+such as NUL and lone surrogates become U+FFFD in text and attributes. JSON and
+programmatic results retain the original strings and the fuller exception tree.
 
 `-x` / `--fail-fast` stops after the first failed assertion, unexpected error,
 XPASS, or function fixture teardown failure. SKIP and XFAIL do not stop it. To
@@ -1665,7 +1661,7 @@ workers owned by the event loop's default executor and registered idle AnyIO
 workers on that loop are exempt. Existing process
 hooks are called and restored. When the body already failed or errored,
 additional background failures remain visible in console output and the JSON
-`background_failures` field.
+`background_failures` field, even when an exception's message formatter fails.
 
 Snektest reports a live raw thread but cannot cancel or join it. Such a thread may
 still delay interpreter shutdown. Timing out an `await asyncio.to_thread(...)`
@@ -1718,6 +1714,8 @@ limit too. Failed or timed-out restoration aborts the run with an infrastructure
 error. Decoder exceptions remain fixture publication failures even when their
 message formatter raises. Async run descriptors work in worker runs whether
 awaited directly by a test or loaded as a dependency of another run fixture.
+See `snektest --agent-docs workers` for cancellation, interruption, and
+shared descriptor loads.
 
 A run fixture that raises before yielding or fails descriptor serialization
 reports `FixtureError: Run fixture {name} publication failed: {original type}: {message}`.
@@ -2506,7 +2504,9 @@ unchanged, whether raised directly or as part of a group.
 — Assert on a region's memory behavior. Budgets are bytes-as-`int` (no size
 strings). At least one of `peak_below` (max transient allocation) or
 `slope_below` (per-round leak growth) is required; a budgetless call is a type
-error. Budgets are checked on exit, raising `AssertionFailure`.
+error. Budgets are checked on exit, raising `AssertionFailure`. Create a fresh
+context for each region, even after a failed entry or exit. Consume `.rounds`
+only while the context is active.
 
 For a whole-block peak budget, wrap the region directly. For leak detection,
 loop your work over `m.rounds` — a stateful iterator running `warmup + rounds`

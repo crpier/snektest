@@ -1,9 +1,8 @@
 """SQLite fixture cookbook. Save as test_transactions.py and run it with Snektest.
 
-Use a rollback-only fixture to isolate test writes. If the transaction must
-commit or roll back based on an exception, wrap the work and assertions in the
-test itself. SQLite's `with db:` manages the transaction, not the connection;
-use `closing` for ownership and savepoints for nested units of work.
+Roll back unconditionally for fixture isolation. A commit-on-normal-exit
+context around `yield` can commit despite a body error. Put `with db:` around
+the test's work to roll back on error; `closing` owns the connection.
 """
 
 lazy import sqlite3
@@ -64,10 +63,15 @@ def test_share_transaction() -> None:
     _ = writer.execute("INSERT INTO orders VALUES (1)")
     assert_eq(reader.execute("SELECT id FROM orders").fetchall(), [(1,)])
 
-    # Same fixture and arguments, but a fresh connection per call, not per test.
-    other = rollback_connection(path)
+    # Same fixture, fresh connection. Label an escaping setup error by purpose.
+    try:
+        other = rollback_connection(path)
+    except sqlite3.Error as error:
+        error.add_note("Acquisition: separate order connection")
+        raise
     assert_is_not(other, db)
-    assert_eq(other.execute("SELECT id FROM orders").fetchall(), [])
+    rows = other.execute("SELECT id FROM orders").fetchall()
+    assert rows == [], "Separate connection saw uncommitted orders"  # noqa: S101
 
 
 @test(mark="medium")

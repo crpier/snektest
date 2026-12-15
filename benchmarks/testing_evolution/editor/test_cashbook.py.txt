@@ -1,0 +1,20 @@
+"""Independent cashbooks should be safe to run in one interpreter."""
+
+from snektest import assert_eq, cases
+
+from cashbook import Cashbook
+
+
+@cases
+def test_first_post_and_replay(tenant: str, amount: int) -> None:
+    book = Cashbook()
+    accepted = book.post(tenant, key="daily-001", amount=amount)
+    assert_eq((accepted.tenant, accepted.amount), (tenant, amount))
+    assert_eq(book.balance(tenant), amount)
+    replay = book.post(tenant, key="daily-001", amount=amount)
+    assert_eq(replay, accepted)
+    assert_eq(book.balance(tenant), amount)
+
+
+test_first_post_and_replay.case("alpha", "alpha", 40)
+test_first_post_and_replay.case("beta", "beta", 65)

@@ -1,0 +1,45 @@
+"""Round-trip absolute discovery selectors through the public runner."""
+
+import argparse
+import asyncio
+import json
+from pathlib import Path
+
+from snektest import ExceptionDiagnostic, collect, run
+
+
+def diagnostic(exc: ExceptionDiagnostic | None) -> object:
+    if exc is None:
+        return None
+    return {
+        "type": exc.type_name, "message": exc.message, "notes": exc.notes,
+        "frames": [(Path(frame.filename).name, frame.function_name, frame.lineno) for frame in exc.frames],
+        "cause": diagnostic(exc.cause),
+        "context": diagnostic(exc.context) if not exc.suppress_context else None,
+    }
+
+
+async def main(targets: list[str], workers: int | None) -> int:
+    snapshot = await collect(targets)
+    results = await run(snapshot.selectors, workers=workers, timeout=5.0)
+    if snapshot.selectors != tuple(case.selector for case in results.test_results):
+        raise ValueError("exact collected selectors did not round-trip")
+    print(json.dumps({
+        "exit": results.exit_code,
+        "rerun_selectors": results.rerun_selectors,
+        "collection": [(test.selector, test.path.name, test.line, test.registration_line) for test in snapshot.tests],
+        "tests": [(case.selector, case.status, diagnostic(case.exception),
+                   [(row.fixture_name, diagnostic(row.exception)) for row in case.fixture_teardown_failures])
+                  for case in results.test_results],
+        "session": [(row.fixture_name, diagnostic(row.exception)) for row in results.session_teardown_failures],
+        "run": [(row.fixture_name, diagnostic(row.exception)) for row in results.run_teardown_failures],
+    }))
+    return results.exit_code
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    _ = parser.add_argument("--workers", type=int)
+    _ = parser.add_argument("targets", nargs="+")
+    options = parser.parse_args()
+    raise SystemExit(asyncio.run(main(options.targets, options.workers)))

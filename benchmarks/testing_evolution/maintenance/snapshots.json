@@ -1,0 +1,100 @@
+{
+  "apps": {
+    "v0": "f2f824ff42cdc97c8046301a7a7225a7d89bcee4774b94fc1c1220723f46fd03",
+    "v1": "2ddf87b14e739c8de33e78a91cfe66b9768d9e9e8d58975a9671a1bd71fede1a",
+    "v2": "ffd95c7a28064f93553172e1fdd29bc263cb6eaa820ad114af69d6425d1c9a32",
+    "v3": "f225ade38d57c49b14483f0edf1a009920ea8819a0b2b6a3a64334a9709b8857",
+    "v4": "1192a9fb470def01e8429a1cc9b2f02c07b2887eed11e3bea3e42fb784ef03cf",
+    "v5": "747c5af4b5921be6b968c7697503798439d8eb8e7c20ab6de5ba7a73dc0d5d71",
+    "v6": "7cb86646fb753b90269c5af5bada3f1d5a7ad6548a8c4b96cf65c27accd1d63f"
+  },
+  "suites": {
+    "v0": "e454c9be88c857b723ab2149e7a722cfcfd366777de96a019f4d16c4b68e8a5a",
+    "v1": "b01c1d36deb777a4e5912345a5338a8ee31d8bb1707808251344159bd7a9dad9",
+    "v2": "a99c6bf40ff23cda3be9faaf4cd598d308194ddfc0736eee06fc977af6a88a8b",
+    "v3": "f66239cd108d15125f38b721a5fe78d25746879ff6f29f7b429af05ac95de33c",
+    "v4": "a1c0ee25d37c8aa11f81ca306d0fd881ec2fe2a62ba4f0d478ebb94d2de62c36",
+    "v5": "a1c0ee25d37c8aa11f81ca306d0fd881ec2fe2a62ba4f0d478ebb94d2de62c36",
+    "v6": "bced2a73a6fa3238d90f900f7f896c56d5c05e66887e568d4b71d5593cc67832",
+    "witness": "7fcd45a846e2895f53c14d357c7cf17b12f82e12ff4505eb0055303c8959ca25"
+  },
+  "faults": {
+    "reader-status": {
+      "port": "semantic",
+      "file": "settlement/http.py",
+      "sha256": "9bbd2643009ac24b691fbc05d5495e20b909d85cc5c4e05bd1ee645e57710141"
+    },
+    "order-replay": {
+      "port": "semantic",
+      "file": "settlement/store.py",
+      "sha256": "6300e31a12a420adaa826d4b5e07c9f04709a842682fed618941da236bd2e4fd"
+    },
+    "cursor-gap": {
+      "port": "exact",
+      "file": "settlement/http.py",
+      "sha256": "f66aa3b5256dbabb12de5a810a912ce43f7fbe318b9868ce3faac8b73aad781e"
+    },
+    "live-balance": {
+      "port": "semantic",
+      "file": "settlement/report.py",
+      "sha256": "5519a6d5e7918f43c787260e408ab4b77710ee7f96c4fb6ccefda0cf4fa4ed99"
+    },
+    "file-retry": {
+      "port": "exact",
+      "file": "settlement/jobs.py",
+      "sha256": "b3bf062f4b7e150285b408b9f26f6f092557d21f735776100e6fc299424bbd21"
+    },
+    "unpaired-move": {
+      "port": "exact",
+      "file": "settlement/drops.py",
+      "sha256": "6b01a01666b79ac4a0c6bf50dd6bb67f5bd6e9b735453abfda2f779f083cede7"
+    },
+    "trim-drop": {
+      "port": "exact",
+      "file": "settlement/drops.py",
+      "sha256": "5baadb28e63fb6367b5a7dcd54cff3a9d2fa9e34d649d21b96ade46597ebe32f"
+    },
+    "skip-booked": {
+      "port": "exact",
+      "file": "settlement/jobs.py",
+      "sha256": "e4651e3ec99d4ab17f2b3d62b674f019c84cf88905c581c25d2cfac7efdc1c4e"
+    },
+    "presence-repair": {
+      "port": "exact",
+      "file": "settlement/jobs.py",
+      "sha256": "43a99c4be2b107904ad5bb3475b104db039d2611c28757f0e430a059f845b6f2"
+    },
+    "auditor-detail": {
+      "port": "new",
+      "file": "settlement/http.py",
+      "sha256": "201c697baf4942714db7183abae3a5ad0bce14b3e8860f8f9aa9281f3dad8e6b"
+    },
+    "csv-currency": {
+      "port": "new",
+      "file": "settlement/report.py",
+      "sha256": "88cc1857288a7a45ee245b12477dd3adb54892d1ad250904fbc66571fe6201ee"
+    },
+    "pending-refund": {
+      "port": "new",
+      "file": "settlement/store.py",
+      "sha256": "1a7bf0a4719c24ae3804a6734a66b2ef44cd43897c679d5d374aa5de150150dc"
+    },
+    "key-case-sensitive": {
+      "port": "new",
+      "file": "settlement/store.py",
+      "sha256": "519f891fa4393dd46368d107c9d7afb54ba51e5a2f47ab5df5ad6af7a4ce39e7"
+    },
+    "migration-lost-reservation": {
+      "port": "new",
+      "file": "settlement/store.py",
+      "sha256": "6a3673ec15df79a7c3391433ecab1f8d5ae94c094deb1531312f0ad3aa5ad9ec"
+    }
+  },
+  "runtime": {
+    "python": "3.15.0",
+    "snektest": "0.17.1.dev0",
+    "wheel_sha256": "2e571ee75607d87d5642ec16718dbf2705cd9db549706c27a780d6aeb85c9ad3",
+    "redis": "7.4.12",
+    "redis_sha256": "97153f403af34c1ca9ece7fd3eef23f8ada4cc087fcf3fbc0edf0b09eec03c39"
+  }
+}

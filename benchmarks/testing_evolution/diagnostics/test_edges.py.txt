@@ -1,0 +1,105 @@
+"""Prototype-specific controls; not settlement fault witnesses."""
+
+import os
+from collections.abc import Generator
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from snektest import assert_raises, fixture, test
+
+from .evidence_scope import failure_evidence, file_tail
+
+
+def approved_bytes(data: bytes) -> str:
+    # This file is written solely by the fixture below. In a real consumer use
+    # a positive, structured projection. Never reuse this decoder on service logs.
+    return data.decode("utf-8", errors="replace")
+
+
+@test(mark="medium")
+def test_pass_silence_and_unavailable_sources() -> None:
+    touched: list[str] = []
+
+    def observe() -> str:
+        touched.append("observed")
+        return "must not run on a pass"
+
+    def project(_: bytes) -> str:
+        touched.append("file read")
+        return "must not run on a pass"
+
+    with TemporaryDirectory() as directory:
+        root = Path(directory)
+        owned = root / "owned.txt"
+        _ = owned.write_text("approved, but not needed on a pass")
+        with failure_evidence("silent", observe, tail=(owned, project)):
+            assert owned.is_file()
+        assert touched == []
+        fifo = root / "fifo"
+        os.mkfifo(fifo)
+        link = root / "link"
+        link.symlink_to(owned)
+        assert file_tail(fifo, project) == "(not a regular file)"
+        assert file_tail(link, project) == "(tail unavailable)"
+        assert touched == []
+    assert not root.exists()
+
+
+def broken_observation() -> str:
+    raise ValueError("unreported callback detail")
+
+
+@test(mark="medium")
+def test_original_exception_and_control_flow_survive() -> None:
+    original = ValueError("original failure")
+    cause = RuntimeError("original cause")
+    with assert_raises(ValueError) as caught:
+        with failure_evidence("observation", broken_observation):
+            raise original from cause
+    assert caught.exception is original
+    assert caught.exception.__cause__ is cause
+    assert original.__notes__ == ["observation:\n(observation unavailable)"]
+    control = KeyboardInterrupt()
+    with assert_raises(KeyboardInterrupt) as caught_control:
+        with failure_evidence("untouched", broken_observation):
+            raise control
+    assert caught_control.exception is control
+    assert not hasattr(control, "__notes__")
+
+
+@test(mark="medium")
+def test_missing_tail_does_not_replace_failure() -> None:
+    with TemporaryDirectory() as directory:
+        with failure_evidence(
+            "missing sample", lambda: "expected a durable sample",
+            tail=(Path(directory) / "absent", approved_bytes),
+        ):
+            assert False, "primary evidence assertion"
+
+
+@fixture
+def binary_diagnostics() -> Generator[Path]:
+    with TemporaryDirectory() as directory:
+        path = Path(directory) / "approved.txt"
+        with path.open("wb") as stream:
+            _ = stream.write(b"DISALLOWED_PREFIX_SENTINEL\n")
+            for _ in range(256):
+                _ = stream.write(b"." * 4096)
+            _ = stream.write(b"[red] approved line\nraw controls:\x1b\x00\xff\n" + b"z" * 800)
+        yield path
+        try:
+            raise LookupError("inner observation")
+        except LookupError as leaf:
+            leaf.add_note("leaf note\nsecond line")
+            with failure_evidence(
+                "closing binary resource", lambda: "owner finalizer\nbody already passed",
+                tail=(path, approved_bytes),
+            ):
+                raise ExceptionGroup("teardown group", [ValueError("outer member"), ExceptionGroup("nested member", [leaf])]) from None
+
+
+@test(mark="medium")
+def test_group_notes_are_attributed_to_fixture_teardown() -> None:
+    path = binary_diagnostics()
+    assert path.is_file()
+"""End of prototype-specific controls."""

@@ -1,0 +1,35 @@
+"""Synthetic cashbook. Receipt keys are scoped to one cashbook and tenant.
+
+A same-key replay returns the original receipt without changing the balance.
+Submitting a different amount for the same key and tenant raises ValueError.
+"""
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Receipt:
+    tenant: str
+    key: str
+    amount: int
+
+
+class Cashbook:
+    def __init__(self) -> None:
+        self._balances: dict[str, int] = {}
+        self._receipts: dict[tuple[str, str], Receipt] = {}
+
+    def balance(self, tenant: str) -> int:
+        return self._balances.get(tenant, 0)
+
+    def post(self, tenant: str, *, key: str, amount: int) -> Receipt:
+        receipt_key = (tenant, key)
+        prior = self._receipts.get(receipt_key)
+        if prior is not None:
+            if prior.amount != amount:
+                raise ValueError("idempotency key already has a different amount")
+            return prior
+        receipt = Receipt(tenant, key, amount)
+        self._receipts[receipt_key] = receipt
+        self._balances[tenant] = self.balance(tenant) + amount
+        return receipt

@@ -83,7 +83,14 @@ left after that checkpoint as a baseline, without clearing it. A later explicit
 who requested cancellation or recover a request the body consumed or manually
 balanced. See the [isolation replay](../benchmarks/isolation/README.md).
 
-Asyncio retains its existing budgeted cleanup and resistant-coroutine closure.
+Asyncio cleanup re-scans for descendants created during cancellation under the
+same deadline. It force-closes resistant suspended coroutines in their original
+task context so descendants keep their ownership. Errors from finalizers become
+`task_cleanup` diagnostics for tests or individual fixture teardown failures.
+Cleanup continues to other owned tasks; if work survives the final close/reap
+attempt, the runner stops rather than starting another case. Unrelated embedding
+tasks are left alone.
+
 **Trio never force-closes a coroutine from another task or mutates task
 internals.** Managed task cancellation/fixture cleanup gets the configured
 budget (60 seconds when body limits are disabled). If owned work remains alive,

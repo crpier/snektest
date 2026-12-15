@@ -1,0 +1,479 @@
+{
+  "provenance": {
+    "python": "3.15.0",
+    "snektest": "0.17.1.dev0",
+    "wheel_sha256": "2e571ee75607d87d5642ec16718dbf2705cd9db549706c27a780d6aeb85c9ad3",
+    "redis": "7.4.12",
+    "redis_sha256": "97153f403af34c1ca9ece7fd3eef23f8ada4cc087fcf3fbc0edf0b09eec03c39"
+  },
+  "original_replay": [
+    {
+      "suite": "combined",
+      "mode": "workers",
+      "app": "reference",
+      "selection": [
+        "settlement_suite/test_settlement.py::test_rest_permissions_and_tenant_isolation"
+      ],
+      "leader_seconds": 3.05,
+      "child_exit": 0,
+      "passed": 1,
+      "nonpass": {},
+      "audit": "clean"
+    },
+    {
+      "suite": "combined",
+      "mode": "workers",
+      "app": "reader-status",
+      "selection": [
+        "settlement_suite/test_settlement.py::test_rest_permissions_and_tenant_isolation"
+      ],
+      "leader_seconds": 2.95,
+      "child_exit": 1,
+      "passed": 0,
+      "nonpass": {
+        "settlement_suite/test_settlement.py::test_rest_permissions_and_tenant_isolation": {
+          "status": "failed",
+          "type": "AssertionFailure",
+          "line": 71
+        }
+      },
+      "audit": "clean"
+    },
+    {
+      "suite": "combined",
+      "mode": "workers",
+      "app": "reference",
+      "selection": [
+        "settlement_suite/test_settlement.py::test_concurrent_replays_and_conflicts_post_one_whole_batch"
+      ],
+      "leader_seconds": 2.85,
+      "child_exit": 0,
+      "passed": 1,
+      "nonpass": {},
+      "audit": "clean"
+    },
+    {
+      "suite": "combined",
+      "mode": "workers",
+      "app": "order-replay",
+      "selection": [
+        "settlement_suite/test_settlement.py::test_concurrent_replays_and_conflicts_post_one_whole_batch"
+      ],
+      "leader_seconds": 1.16,
+      "child_exit": 1,
+      "passed": 0,
+      "nonpass": {
+        "settlement_suite/test_settlement.py::test_concurrent_replays_and_conflicts_post_one_whole_batch": {
+          "status": "failed",
+          "type": "AssertionFailure",
+          "line": 109
+        }
+      },
+      "audit": "clean"
+    },
+    {
+      "suite": "combined",
+      "mode": "workers",
+      "app": "reference",
+      "selection": [
+        "settlement_suite/test_settlement.py::test_ledger_cursor_resumes_at_first_unseen_posting"
+      ],
+      "leader_seconds": 2.95,
+      "child_exit": 0,
+      "passed": 1,
+      "nonpass": {},
+      "audit": "clean"
+    },
+    {
+      "suite": "combined",
+      "mode": "workers",
+      "app": "cursor-gap",
+      "selection": [
+        "settlement_suite/test_settlement.py::test_ledger_cursor_resumes_at_first_unseen_posting"
+      ],
+      "leader_seconds": 2.95,
+      "child_exit": 1,
+      "passed": 0,
+      "nonpass": {
+        "settlement_suite/test_settlement.py::test_ledger_cursor_resumes_at_first_unseen_posting": {
+          "status": "failed",
+          "type": "AssertionFailure",
+          "line": 181
+        }
+      },
+      "audit": "clean"
+    },
+    {
+      "suite": "combined",
+      "mode": "workers",
+      "app": "reference",
+      "selection": [
+        "settlement_suite/test_settlement.py::test_nested_export_is_historical_and_reconcile_repairs_damage"
+      ],
+      "leader_seconds": 4.27,
+      "child_exit": 0,
+      "passed": 1,
+      "nonpass": {},
+      "audit": "clean"
+    },
+    {
+      "suite": "combined",
+      "mode": "workers",
+      "app": "live-balance",
+      "selection": [
+        "settlement_suite/test_settlement.py::test_nested_export_is_historical_and_reconcile_repairs_damage"
+      ],
+      "leader_seconds": 3.75,
+      "child_exit": 1,
+      "passed": 0,
+      "nonpass": {
+        "settlement_suite/test_settlement.py::test_nested_export_is_historical_and_reconcile_repairs_damage": {
+          "status": "failed",
+          "type": "AssertionFailure",
+          "line": 239
+        }
+      },
+      "audit": "clean"
+    },
+    {
+      "suite": "combined",
+      "mode": "workers",
+      "app": "reference",
+      "selection": [
+        "settlement_suite/test_settlement.py::test_export_retries_after_filesystem_obstruction_is_removed"
+      ],
+      "leader_seconds": 3.65,
+      "child_exit": 0,
+      "passed": 1,
+      "nonpass": {},
+      "audit": "clean"
+    },
+    {
+      "suite": "combined",
+      "mode": "workers",
+      "app": "file-retry",
+      "selection": [
+        "settlement_suite/test_settlement.py::test_export_retries_after_filesystem_obstruction_is_removed"
+      ],
+      "leader_seconds": 3.55,
+      "child_exit": 1,
+      "passed": 0,
+      "nonpass": {
+        "settlement_suite/test_settlement.py::test_export_retries_after_filesystem_obstruction_is_removed": {
+          "status": "failed",
+          "type": "AssertionFailure",
+          "line": 286
+        }
+      },
+      "audit": "clean"
+    },
+    {
+      "suite": "combined",
+      "mode": "workers",
+      "app": "reference",
+      "selection": [
+        "settlement_suite/test_settlement.py::test_rename_watcher_and_offline_scan_share_durable_receipts"
+      ],
+      "leader_seconds": 4.46,
+      "child_exit": 0,
+      "passed": 1,
+      "nonpass": {},
+      "audit": "clean"
+    },
+    {
+      "suite": "combined",
+      "mode": "workers",
+      "app": "unpaired-move",
+      "selection": [
+        "settlement_suite/test_settlement.py::test_rename_watcher_and_offline_scan_share_durable_receipts"
+      ],
+      "leader_seconds": 3.36,
+      "child_exit": 1,
+      "passed": 0,
+      "nonpass": {
+        "settlement_suite/test_settlement.py::test_rename_watcher_and_offline_scan_share_durable_receipts": {
+          "status": "failed",
+          "type": "AssertionFailure",
+          "line": 389
+        }
+      },
+      "audit": "clean"
+    },
+    {
+      "suite": "combined",
+      "mode": "workers",
+      "app": "reference",
+      "selection": [
+        "settlement_suite/test_settlement.py::test_rename_watcher_and_offline_scan_share_durable_receipts"
+      ],
+      "leader_seconds": 4.46,
+      "child_exit": 0,
+      "passed": 1,
+      "nonpass": {},
+      "audit": "clean"
+    },
+    {
+      "suite": "combined",
+      "mode": "workers",
+      "app": "trim-drop",
+      "selection": [
+        "settlement_suite/test_settlement.py::test_rename_watcher_and_offline_scan_share_durable_receipts"
+      ],
+      "leader_seconds": 3.95,
+      "child_exit": 1,
+      "passed": 0,
+      "nonpass": {
+        "settlement_suite/test_settlement.py::test_rename_watcher_and_offline_scan_share_durable_receipts": {
+          "status": "failed",
+          "type": "AssertionFailure",
+          "line": 428
+        }
+      },
+      "audit": "clean"
+    },
+    {
+      "suite": "combined",
+      "mode": "workers",
+      "app": "reference",
+      "selection": [
+        "settlement_suite/test_settlement.py::test_killed_export_worker_and_empty_broker_recover_unfinished_batches"
+      ],
+      "leader_seconds": 6.76,
+      "child_exit": 0,
+      "passed": 1,
+      "nonpass": {},
+      "audit": "clean"
+    },
+    {
+      "suite": "combined",
+      "mode": "workers",
+      "app": "skip-booked",
+      "selection": [
+        "settlement_suite/test_settlement.py::test_killed_export_worker_and_empty_broker_recover_unfinished_batches"
+      ],
+      "leader_seconds": 4.46,
+      "child_exit": 1,
+      "passed": 0,
+      "nonpass": {
+        "settlement_suite/test_settlement.py::test_killed_export_worker_and_empty_broker_recover_unfinished_batches": {
+          "status": "failed",
+          "type": "AssertionFailure",
+          "line": 530
+        }
+      },
+      "audit": "clean"
+    },
+    {
+      "suite": "combined",
+      "mode": "workers",
+      "app": "reference",
+      "selection": [
+        "settlement_suite/test_inflight.py::test_killed_inflight_export_recovers_after_cold_broker_restart"
+      ],
+      "leader_seconds": 6.36,
+      "child_exit": 0,
+      "passed": 1,
+      "nonpass": {},
+      "audit": "clean"
+    },
+    {
+      "suite": "combined",
+      "mode": "workers",
+      "app": "skip-booked",
+      "selection": [
+        "settlement_suite/test_inflight.py::test_killed_inflight_export_recovers_after_cold_broker_restart"
+      ],
+      "leader_seconds": 4.15,
+      "child_exit": 1,
+      "passed": 0,
+      "nonpass": {
+        "settlement_suite/test_inflight.py::test_killed_inflight_export_recovers_after_cold_broker_restart": {
+          "status": "failed",
+          "type": "AssertionFailure",
+          "line": 141
+        }
+      },
+      "audit": "clean"
+    },
+    {
+      "suite": "combined",
+      "mode": "workers",
+      "app": "reference",
+      "selection": [
+        "settlement_suite/test_settlement.py::test_nested_export_is_historical_and_reconcile_repairs_damage"
+      ],
+      "leader_seconds": 4.26,
+      "child_exit": 0,
+      "passed": 1,
+      "nonpass": {},
+      "audit": "clean"
+    },
+    {
+      "suite": "combined",
+      "mode": "workers",
+      "app": "presence-repair",
+      "selection": [
+        "settlement_suite/test_settlement.py::test_nested_export_is_historical_and_reconcile_repairs_damage"
+      ],
+      "leader_seconds": 4.15,
+      "child_exit": 1,
+      "passed": 0,
+      "nonpass": {
+        "settlement_suite/test_settlement.py::test_nested_export_is_historical_and_reconcile_repairs_damage": {
+          "status": "failed",
+          "type": "AssertionFailure",
+          "line": 249
+        }
+      },
+      "audit": "clean"
+    }
+  ],
+  "final_replay": {
+    "supervisor_commands": 66,
+    "audit": "clean",
+    "full": [
+      {
+        "mode": "local",
+        "passed": 14,
+        "seconds": 57.59
+      },
+      {
+        "mode": "workers",
+        "passed": 14,
+        "seconds": 30.11
+      },
+      {
+        "mode": "reverse",
+        "passed": 14,
+        "seconds": 57.3
+      }
+    ],
+    "exact_workers": {
+      "each_healthy": "passed",
+      "each_fault": "failed: AssertionFailure",
+      "line": "outer test frame",
+      "pairs": [
+        {
+          "fault": "reader-status",
+          "selector": "settlement_suite/test_settlement.py::test_rest_permissions_and_tenant_isolation",
+          "v0_assertion_line": 71,
+          "v6_assertion_line": 71,
+          "healthy_seconds": 2.95,
+          "fault_seconds": 2.95
+        },
+        {
+          "fault": "order-replay",
+          "selector": "settlement_suite/test_settlement.py::test_concurrent_replays_and_conflicts_post_one_whole_batch",
+          "v0_assertion_line": 109,
+          "v6_assertion_line": 109,
+          "healthy_seconds": 2.85,
+          "fault_seconds": 1.14
+        },
+        {
+          "fault": "cursor-gap",
+          "selector": "settlement_suite/test_settlement.py::test_ledger_cursor_resumes_at_first_unseen_posting",
+          "v0_assertion_line": 181,
+          "v6_assertion_line": 181,
+          "healthy_seconds": 2.95,
+          "fault_seconds": 2.85
+        },
+        {
+          "fault": "live-balance",
+          "selector": "settlement_suite/test_settlement.py::test_nested_export_is_historical_and_reconcile_repairs_damage",
+          "v0_assertion_line": 239,
+          "v6_assertion_line": 239,
+          "healthy_seconds": 4.16,
+          "fault_seconds": 3.65
+        },
+        {
+          "fault": "file-retry",
+          "selector": "settlement_suite/test_settlement.py::test_export_retries_after_filesystem_obstruction_is_removed",
+          "v0_assertion_line": 286,
+          "v6_assertion_line": 286,
+          "healthy_seconds": 4.55,
+          "fault_seconds": 3.55
+        },
+        {
+          "fault": "unpaired-move",
+          "selector": "settlement_suite/test_settlement.py::test_rename_watcher_and_offline_scan_share_durable_receipts",
+          "v0_assertion_line": 389,
+          "v6_assertion_line": 389,
+          "healthy_seconds": 4.46,
+          "fault_seconds": 3.25
+        },
+        {
+          "fault": "trim-drop",
+          "selector": "settlement_suite/test_settlement.py::test_rename_watcher_and_offline_scan_share_durable_receipts",
+          "v0_assertion_line": 428,
+          "v6_assertion_line": 428,
+          "healthy_seconds": 4.36,
+          "fault_seconds": 3.96
+        },
+        {
+          "fault": "skip-booked",
+          "selector": "settlement_suite/test_settlement.py::test_killed_export_worker_and_empty_broker_recover_unfinished_batches",
+          "v0_assertion_line": 530,
+          "v6_assertion_line": 530,
+          "healthy_seconds": 6.67,
+          "fault_seconds": 4.36
+        },
+        {
+          "fault": "skip-booked",
+          "selector": "settlement_suite/test_inflight.py::test_killed_inflight_export_recovers_after_cold_broker_restart",
+          "v0_assertion_line": 141,
+          "v6_assertion_line": 141,
+          "healthy_seconds": 6.28,
+          "fault_seconds": 4.05
+        },
+        {
+          "fault": "presence-repair",
+          "selector": "settlement_suite/test_settlement.py::test_nested_export_is_historical_and_reconcile_repairs_damage",
+          "v0_assertion_line": 249,
+          "v6_assertion_line": 249,
+          "healthy_seconds": 4.16,
+          "fault_seconds": 4.15
+        },
+        {
+          "fault": "auditor-detail",
+          "selector": "settlement_suite/test_auditors.py::test_auditors_see_only_own_account_and_ledger",
+          "v0_assertion_line": null,
+          "v6_assertion_line": 47,
+          "healthy_seconds": 3.57,
+          "fault_seconds": 3.47
+        },
+        {
+          "fault": "csv-currency",
+          "selector": "settlement_suite/test_settlement.py::test_nested_export_is_historical_and_reconcile_repairs_damage",
+          "v0_assertion_line": null,
+          "v6_assertion_line": 239,
+          "healthy_seconds": 4.16,
+          "fault_seconds": 3.75
+        },
+        {
+          "fault": "pending-refund",
+          "selector": "settlement_suite/test_refunds.py::test_pending_refunds_reserve_per_position_and_post_once",
+          "v0_assertion_line": null,
+          "v6_assertion_line": 39,
+          "healthy_seconds": 5.36,
+          "fault_seconds": 3.95
+        },
+        {
+          "fault": "key-case-sensitive",
+          "selector": "settlement_suite/test_key_folding.py::test_folded_http_and_csv_keys_preserve_owner_and_receipt_spelling",
+          "v0_assertion_line": null,
+          "v6_assertion_line": 14,
+          "healthy_seconds": 4.25,
+          "fault_seconds": 1.15
+        },
+        {
+          "fault": "migration-lost-reservation",
+          "selector": "settlement_suite/test_migration.py::test_offline_v5_upgrade_preserves_reports_receipts_postings_and_reservations",
+          "v0_assertion_line": null,
+          "v6_assertion_line": 98,
+          "healthy_seconds": 7.39,
+          "fault_seconds": 4.48
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,22 @@
+--- a/settlement/store.py
++++ b/settlement/store.py
+@@ -58,9 +58,8 @@
+     "CREATE INDEX refunds_by_posting ON refunds(source_id, source_position)",
+ )
+ 
+-# KEY permits ASCII only. SQLite NOCASE folds exactly the letters it accepts.
+ KEY_INDEX = """CREATE UNIQUE INDEX batches_tenant_key_nocase
+-               ON batches(tenant, idem_key COLLATE NOCASE)"""
++               ON batches(tenant, idem_key COLLATE BINARY)"""
+ 
+ LINES_SCHEMA = f"""CREATE TABLE batch_lines (
+     batch_id TEXT NOT NULL REFERENCES batches(id),
+@@ -161,7 +160,7 @@
+         """SELECT b.id, b.status, r.source_id, r.source_position,
+                   r.amount_cents AS refunded_cents
+            FROM batches AS b LEFT JOIN refunds AS r ON r.batch_id=b.id
+-           WHERE b.tenant=? AND b.idem_key=? COLLATE NOCASE""",
++           WHERE b.tenant=? AND b.idem_key=? COLLATE BINARY""",
+         (tenant, key),
+     ).fetchone()
+ 

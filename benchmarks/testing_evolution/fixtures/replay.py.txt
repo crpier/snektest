@@ -1,0 +1,259 @@
+#!/usr/bin/env python3
+"""Replay the isolated fixture consumer with settlement's staging and Linux supervisor."""
+
+import argparse
+import importlib.machinery
+import importlib.util
+import json
+import os
+import shutil
+import signal
+import stat
+import subprocess
+import sys
+import sysconfig
+import tempfile
+import time
+from pathlib import Path
+from zipfile import ZipFile
+
+
+SELF = Path(__file__).resolve().parent
+GRAPH = "consumer/test_graph.py::test_"
+LIFE = "consumer/test_lifetimes.py::test_"
+GOOD = [GRAPH + name for name in (
+    "settle_and_replay[two-books]", "settle_and_replay[five-pens]", "rejected_then_accept",
+    "cached_session_retries_partial_setup", "repeated_failing_function_acquisition",
+)] + [LIFE + name for name in (
+    "async_binding_is_fixture_local", "lexical_binding_is_visible_then_restored",
+    "short_operations_can_reacquire_one_path", "exitstack_releases_on_second_acquisition_failure",
+    "lexical_order_rolls_back_rejection",
+)]
+SETUP_BAD = [GRAPH + name for name in (
+    "async_setup_missing", "sync_setup_missing", "session_setup_missing", "partial_cleanup_masks_setup",
+)]
+FUNCTION_BAD = GRAPH + "two_function_release_failures"
+GLOBAL_BAD = GRAPH + "global_release_failures"
+PUB_BAD = [GRAPH + "failed_publication[fresh]", GRAPH + "failed_publication[cached]"]
+BODY_BAD = LIFE + "managed_order_cleanup_does_not_receive_body_error"
+CONTEXT_PROBE = LIFE + "baseline_following_binding"
+CONTEXT_FN = LIFE + "inline_function_binding"
+CONTEXT_SESSION = LIFE + "inline_session_binding"
+TIMEOUT = ["--timeout", "5"]
+
+
+def require(value, message):
+    if not value:
+        raise ValueError(message)
+
+
+def script(path, name):
+    loader = importlib.machinery.SourceFileLoader(name, str(path))
+    spec = importlib.util.spec_from_loader(name, loader)
+    module = importlib.util.module_from_spec(spec)
+    loader.exec_module(module)
+    return module
+
+
+def verify(wheel):
+    require(sys.flags.isolated and sys.flags.dont_write_bytecode, "invoke the wheel's Python with -IB")
+    require(sys.platform == "linux" and sys.implementation.name == "cpython"
+            and sys.version_info[:2] == (3, 15) and not sysconfig.get_config_var("Py_GIL_DISABLED"),
+            "require Linux and GIL-enabled CPython 3.15")
+    spec = importlib.util.find_spec("snektest")
+    require(spec and spec.origin and sys.prefix != sys.base_prefix, "use a dedicated prepared wheel environment")
+    package = Path(spec.origin).parent
+    require(package.resolve().is_relative_to(Path(sys.prefix).resolve()), "package is outside the virtualenv")
+    require(wheel.name == "snektest-0.17.1.dev0-py3-none-any.whl", "wrong baseline wheel")
+    with ZipFile(wheel) as archive:
+        names = {name for name in archive.namelist() if name.startswith("snektest/") and not name.endswith("/")}
+        local = {p.relative_to(package.parent).as_posix() for p in package.rglob("*")
+                 if p.is_file() and "__pycache__" not in p.parts}
+        require(names == local, "installed package file set differs from wheel")
+        require(all(archive.read(name) == (package.parent / name).read_bytes() for name in names),
+                "installed package content differs from wheel")
+
+
+def matrix(ty):
+    bad = [*SETUP_BAD, FUNCTION_BAD, *PUB_BAD, BODY_BAD, GLOBAL_BAD]
+    yield "collect-exact", "base", "collect", [], GOOD + bad, 0
+    yield "editor", "base", "editor", [], [GOOD[0], *SETUP_BAD, FUNCTION_BAD], 0
+    yield "exact-rerun", "base", "json", ["--workers", "2"], [SETUP_BAD[0]], 1
+    if ty:
+        yield "strict-ty", "base", "ty", [], [], 0
+    for label, workers in [("local", []), ("one", ["--workers", "1"]), ("two", ["--workers", "2"])]:
+        yield f"green-{label}", "base", "json", workers, GOOD, 0
+        yield f"red-{label}", "base", "json", workers, bad, 1
+    yield "green-reverse", "base", "json", [], GOOD[::-1], 0
+    for label, workers in [("local", []), ("two", ["--workers", "2"])]:
+        yield f"console-{label}", "base", "console", workers, bad, 1
+        yield f"annotated-{label}", "annotated", "json", workers, bad, 1
+        yield f"annotated-console-{label}", "annotated", "console", workers, [SETUP_BAD[0], FUNCTION_BAD], 1
+        yield f"embedded-{label}", "base", "embed", workers, bad, 1
+        yield f"embedded-global-{label}", "base", "embed", workers, [GLOBAL_BAD], 1
+        yield f"embedded-green-{label}", "base", "embed", workers, [GOOD[0], GOOD[0], GOOD[3]], 0
+    for label, workers in [("local", []), ("one", ["--workers", "1"])]:
+        for scope, selector in [("function", CONTEXT_FN), ("session", CONTEXT_SESSION)]:
+            yield f"context-{scope}-{label}", "base", "json", workers, [selector, CONTEXT_PROBE], 1
+
+
+def command(mode, opts, workers, targets):
+    python = [sys.executable, "-sB"]
+    if mode == "ty":
+        return [str(opts.ty), "check", "--error", "all", "--python", sys.executable, "consumer"]
+    if mode == "embed":
+        return [*python, "-m", "consumer.embed", *workers, *targets]
+    flags = {"collect": ["--collect-only", "--json-output"], "editor": ["--collect-only", "-v"],
+             "json": ["--json-output"], "console": ["-v"]}[mode]
+    return [*python, "-m", "snektest", "--no-cache", *TIMEOUT, *flags, *workers, *targets]
+
+
+def invoke(sup, staging, opts, workbase, sources, name, variant, mode, workers, targets, expected):
+    out = opts.logs / name
+    out.mkdir(mode=0o700)
+    work = Path(tempfile.mkdtemp(prefix="run-", dir=workbase))
+    audit = {"signal": None, "timed_out": False, "tree_drained": None, "leak_after_exit": False,
+             "initial_child_pids": [], "cleanup_pids": [], "remaining_pids": [],
+             "unremoved_temp_paths": [str(work)], "issues": {}}
+    cmd = command(mode, opts, workers, targets)
+    source = sources[variant]
+    suite = work / "suite"
+    proc, failure = None, None
+    caught = []
+
+    def stop(sig, _frame):
+        audit["signal"] = audit["signal"] or sig
+        caught.append(sig)
+
+    old = {sig: signal.signal(sig, stop) for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)}
+    try:
+        cached = work / "uv"
+        cached.mkdir(mode=0o700)
+        env = {"UV_CACHE_DIR": str(cached), **staging.private_env(work)}
+        env["FIXTURE_STUDY_TRACE"] = str(work / "trace.txt")
+        trace = work / "trace.txt"
+        trace.touch(mode=0o600)
+        shutil.copytree(source, suite)
+        before = sup.digest(source)
+        require(before == sup.digest(suite), "staged copy mismatch")
+        with (out / "stdout").open("xb") as stdout, (out / "stderr").open("xb") as stderr:
+            require(not caught, "replay interrupted before child launch")
+            proc = subprocess.Popen(cmd, cwd=suite, env=env, stdin=subprocess.DEVNULL,
+                                    stdout=stdout, stderr=stderr, start_new_session=True)
+            deadline = time.monotonic() + (30 if mode == "ty" else 16)
+            try:
+                while proc.poll() is None and not caught:
+                    left = deadline - time.monotonic()
+                    if left <= 0:
+                        audit["timed_out"] = True
+                        break
+                    time.sleep(min(sup.TICK, left))
+            finally:
+                sup.clean_tree(proc, audit)
+        audit["code"] = proc.returncode
+        require(not caught and not audit["timed_out"], "replay interrupted or timed out")
+        require(audit["tree_drained"] and not audit["cleanup_pids"] and not audit["issues"], "process audit failed")
+        require(before == sup.digest(source) == sup.digest(suite), "inputs changed")
+        shutil.copyfile(trace, out / "trace.txt")
+        audit["temp_entries"] = sorted(path.name for path in (work / "t").iterdir())
+        require(not audit["temp_entries"], "consumer left temporary state")
+        require(proc.returncode == expected, f"expected exit {expected}, got {proc.returncode}")
+        if mode in {"collect", "json"}:
+            report = sup.read_report(out / "stdout", proc.returncode)
+            require(report["kind"] == ("collection" if mode == "collect" else "test_run"), "not a complete report")
+            require([row["selector"] for row in report["tests"]] == targets, "unexpected selectors/order")
+            (out / "normalized.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    except BaseException as exc:
+        failure = exc
+    finally:
+        try:
+            if proc is None or audit["tree_drained"]:
+                sup.remove_temp(work, audit)
+            audit["command"] = cmd
+            (out / "audit.json").write_text(json.dumps(audit, indent=2) + "\n", encoding="utf-8")
+        finally:
+            for sig, prior in old.items():
+                signal.signal(sig, prior)
+    if caught:
+        raise KeyboardInterrupt("replay interrupted; see cleanup audit")
+    if failure:
+        raise failure
+    require(not audit["unremoved_temp_paths"] and not audit["remaining_pids"] and not audit["issues"],
+            "final cleanup audit failed")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for key in ("settlement", "wheel", "scratch", "logs"):
+        parser.add_argument(f"--{key}", type=Path, required=True)
+    parser.add_argument("--ty", type=Path)
+    parser.add_argument("--only", action="append", default=[])
+    opts = parser.parse_args()
+    require(all(p.is_absolute() for p in (opts.settlement, opts.wheel, opts.scratch, opts.logs))
+            and (opts.ty is None or opts.ty.is_absolute()), "pass absolute paths")
+    opts.scratch = opts.scratch.resolve(strict=True)
+    opts.logs = opts.logs.resolve()
+    require(opts.logs != opts.scratch and opts.logs.is_relative_to(opts.scratch), "logs must be inside scratch")
+    require(not opts.scratch.is_relative_to(SELF) and not any((path / marker).exists()
+            for path in (opts.scratch, *opts.scratch.parents) for marker in (".git", "pyproject.toml", "ty.toml")),
+            "scratch must be outside archive, checkouts, and inherited project configuration")
+    permissions = opts.scratch.stat()
+    require(stat.S_ISDIR(permissions.st_mode) and permissions.st_uid == os.getuid()
+            and permissions.st_mode & 0o077 == 0, "scratch must be owner-only")
+    os.umask(0o077)
+    opts.logs.mkdir(mode=0o700)
+    sup = script(opts.settlement / "supervise.py.txt", "settlement_supervisor")
+    stage = script(opts.settlement / "replay.py.txt", "settlement_staging")
+    verify(opts.wheel)
+    sup.subreaper()
+    stop_requested = []
+
+    def stop(sig, _frame):
+        stop_requested.append(sig)
+
+    old = {sig: signal.signal(sig, stop) for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)}
+    lab = None
+    failures = []
+    try:
+        lab = Path(tempfile.mkdtemp(prefix="lab-", dir=opts.scratch))
+        base = lab / "base"
+        package = base / "consumer"
+        package.mkdir(parents=True)
+        stage.copy_inert(SELF / "consumer", package)
+        annotated = lab / "annotated"
+        shutil.copytree(base, annotated)
+        module = annotated / "consumer/resources.py"
+        text = module.read_text(encoding="utf-8")
+        require(text.count("ANNOTATE = False") == 1, "annotation switch not unique")
+        _ = module.write_text(text.replace("ANNOTATE = False", "ANNOTATE = True"), encoding="utf-8")
+        rows = list(matrix(opts.ty))
+        require(set(opts.only).issubset({name for name, *_ in rows}), "unknown --only row")
+        for row in rows:
+            require(not stop_requested, "replay interrupted")
+            if opts.only and row[0] not in opts.only:
+                continue
+            try:
+                invoke(sup, stage, opts, lab, {"base": base, "annotated": annotated}, *row)
+            except (OSError, ValueError, subprocess.SubprocessError) as exc:
+                failures.append(row[0])
+                print(f"{row[0]}: {exc}", file=sys.stderr, flush=True)
+                if sup.children() or list(lab.glob("run-*")):
+                    raise ValueError("stopping after incomplete cleanup") from exc
+            else:
+                print(f"{row[0]}: observed exit {row[-1]}; cleanup clean", flush=True)
+    finally:
+        try:
+            if lab is not None and not sup.children() and not list(lab.glob("run-*")):
+                shutil.rmtree(lab)
+        finally:
+            for sig, prior in old.items():
+                signal.signal(sig, prior)
+    require(not stop_requested, "replay interrupted")
+    require(not failures, "replay mismatch: " + ", ".join(failures))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        sys.exit(f"fixture replay: {error}")

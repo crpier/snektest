@@ -1,0 +1,269 @@
+--- a/settlement/http.py
++++ b/settlement/http.py
+@@ -11,7 +11,15 @@
+ from .config import ID, KEY, MAX_INPUT, TENANTS, amounts_valid
+ from .exports import read_report, report_path
+ from .jobs import nudge
+-from .store import POSTINGS, RefundRejected, Submission, database, submit, submit_refund
++from .store import (
++    POSTINGS,
++    RefundRejected,
++    Submission,
++    batch_details,
++    database,
++    submit,
++    submit_refund,
++)
+ 
+ app = Flask(__name__, static_folder=None)
+ app.config["MAX_CONTENT_LENGTH"] = MAX_INPUT
+@@ -130,9 +138,7 @@
+     if not ID.fullmatch(batch_id):
+         abort(404, "Batch not found")
+     with database() as db:
+-        row = db.execute(
+-            "SELECT * FROM batches WHERE tenant=? AND id=?", (g.tenant, batch_id)
+-        ).fetchone()
++        row = batch_details(db, g.tenant, batch_id)
+     if row is None:
+         abort(404, "Batch not found")
+     return row
+@@ -141,14 +147,13 @@
+ @app.get("/v1/batches/<batch_id>")
+ def batch_status(batch_id: str) -> Response:
+     row = find_batch(batch_id)
+-    amounts = json.loads(row["amounts"])
+     return jsonify(
+         batch_id=batch_id,
+         idempotency_key=row["idem_key"],
+         status=row["status"],
+         created_at=row["created_at"],
+-        count=len(amounts),
+-        net_cents=sum(amounts),
++        count=row["count"],
++        net_cents=row["net_cents"],
+     )
+ 
+ 
+--- a/settlement/store.py
++++ b/settlement/store.py
+@@ -1,17 +1,16 @@
+ """SQLite is the source of truth; neither receipts nor ledger entries live in Redis."""
+ 
+-import json
+ import sqlite3
+ from collections.abc import Iterator
+ from contextlib import closing, contextmanager
+ from typing import Literal
+ from uuid import uuid4
+ 
+-from .config import TENANTS, settings
++from .config import MAX_CENTS, MAX_ROWS, TENANTS, settings
+ 
+ POSTING_COLUMNS = ("batch_id", "position", "sequence", "amount_cents", "balance_cents")
+ POSTINGS = ", ".join(POSTING_COLUMNS)
+-SCHEMA_VERSION = 5
++SCHEMA_VERSION = 6
+ SCHEMA = (
+     """CREATE TABLE IF NOT EXISTS accounts (
+     tenant TEXT PRIMARY KEY,
+@@ -22,7 +21,6 @@
+     id TEXT PRIMARY KEY,
+     tenant TEXT NOT NULL REFERENCES accounts(tenant),
+     idem_key TEXT NOT NULL,
+-    amounts TEXT NOT NULL,
+     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+     status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','booked','exported')),
+     report_hash TEXT,
+@@ -63,6 +61,14 @@
+ # KEY permits ASCII only. SQLite NOCASE folds exactly the letters it accepts.
+ KEY_INDEX = """CREATE UNIQUE INDEX batches_tenant_key_nocase
+                ON batches(tenant, idem_key COLLATE NOCASE)"""
++
++LINES_SCHEMA = f"""CREATE TABLE batch_lines (
++    batch_id TEXT NOT NULL REFERENCES batches(id),
++    position INTEGER NOT NULL CHECK (position BETWEEN 1 AND {MAX_ROWS}),
++    amount_cents INTEGER NOT NULL
++        CHECK (amount_cents BETWEEN {-MAX_CENTS} AND {MAX_CENTS} AND amount_cents != 0),
++    PRIMARY KEY (batch_id, position)
++) STRICT, WITHOUT ROWID"""
+ 
+ Submission = tuple[str, str, str]
+ 
+@@ -85,6 +91,10 @@
+         db.row_factory = sqlite3.Row
+         db.execute("PRAGMA foreign_keys=ON")
+         db.execute("PRAGMA synchronous=FULL")
++        if not create and _schema_version(db) != SCHEMA_VERSION:
++            raise sqlite3.OperationalError(
++                "Settlement schema is not v6; run settlement init"
++            )
+         with db:
+             if write:
+                 db.execute("BEGIN IMMEDIATE")
+@@ -99,24 +109,56 @@
+     with database(create=True) as db:
+         db.execute("PRAGMA journal_mode=WAL")
+         db.execute("BEGIN IMMEDIATE")
+-        version = db.execute("PRAGMA user_version").fetchone()[0]
+-        if version not in (0, 3, 4, SCHEMA_VERSION):
+-            raise ValueError(f"Unsupported settlement schema version: {version}")
+-        if version == 0:
+-            for statement in (*SCHEMA, *REFUND_SCHEMA):
++        version = _schema_version(db)
++        if version == SCHEMA_VERSION:
++            return
++        if (
++            version == 0
++            and db.execute("SELECT 1 FROM sqlite_schema LIMIT 1").fetchone() is None
++        ):
++            for statement in (*SCHEMA, *REFUND_SCHEMA, KEY_INDEX, LINES_SCHEMA):
+                 db.execute(statement)
+-        if version < 4:
+-            db.execute(KEY_INDEX)
+-        if version < SCHEMA_VERSION:
+-            db.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
+-        db.executemany(
+-            "INSERT OR IGNORE INTO accounts(tenant) VALUES (?)", [(t,) for t in TENANTS]
+-        )
++            db.executemany(
++                "INSERT INTO accounts(tenant) VALUES (?)", [(t,) for t in TENANTS]
++            )
++        elif version == 5:
++            _migrate_v5(db)
++        else:
++            raise ValueError(
++                f"Unsupported settlement schema version: {version}; upgrade to v5 first"
++            )
++        db.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
++
++
++def _schema_version(db: sqlite3.Connection) -> int:
++    return db.execute("PRAGMA user_version").fetchone()[0]
++
++
++def _migrate_v5(db: sqlite3.Connection) -> None:
++    """Normalize every submitted amount, including work not yet booked."""
++    if (
++        db.execute(
++            "SELECT 1 FROM batches WHERE json_type(amounts) != 'array' "
++            "OR json_array_length(amounts) NOT BETWEEN 1 AND ? LIMIT 1",
++            (MAX_ROWS,),
++        ).fetchone()
++        is not None
++    ):
++        raise ValueError("Invalid batch amounts in v5 database")
++    db.execute(LINES_SCHEMA)
++    db.execute(
++        """INSERT INTO batch_lines(batch_id, position, amount_cents)
++           SELECT b.id, j.key + 1, CASE WHEN j.type='integer' THEN j.value END
++           FROM batches AS b, json_each(b.amounts) AS j"""
++    )
++    db.execute("ALTER TABLE batches DROP COLUMN amounts")
++    if db.execute("PRAGMA foreign_key_check").fetchone() is not None:
++        raise ValueError("Invalid foreign key in migrated settlement database")
+ 
+ 
+ def _key_owner(db: sqlite3.Connection, tenant: str, key: str) -> sqlite3.Row | None:
+     return db.execute(
+-        """SELECT b.id, b.amounts, b.status, r.source_id, r.source_position,
++        """SELECT b.id, b.status, r.source_id, r.source_position,
+                   r.amount_cents AS refunded_cents
+            FROM batches AS b LEFT JOIN refunds AS r ON r.batch_id=b.id
+            WHERE b.tenant=? AND b.idem_key=? COLLATE NOCASE""",
+@@ -128,11 +170,39 @@
+     return "replay" if matches else "conflict", owner["id"], owner["status"]
+ 
+ 
+-def _insert_batch(db: sqlite3.Connection, tenant: str, key: str, payload: str) -> str:
++def batch_details(
++    db: sqlite3.Connection, tenant: str, batch_id: str
++) -> sqlite3.Row | None:
++    return db.execute(
++        """SELECT b.*,
++                  (SELECT count(*) FROM batch_lines WHERE batch_id=b.id) AS count,
++                  (SELECT sum(amount_cents) FROM batch_lines WHERE batch_id=b.id) AS net_cents
++           FROM batches AS b WHERE tenant=? AND id=?""",
++        (tenant, batch_id),
++    ).fetchone()
++
++
++def _batch_amounts(db: sqlite3.Connection, batch_id: str) -> list[int]:
++    return [
++        row[0]
++        for row in db.execute(
++            "SELECT amount_cents FROM batch_lines WHERE batch_id=? ORDER BY position",
++            (batch_id,),
++        )
++    ]
++
++
++def _insert_batch(
++    db: sqlite3.Connection, tenant: str, key: str, amounts: list[int]
++) -> str:
+     batch_id = uuid4().hex
+     db.execute(
+-        "INSERT INTO batches(id, tenant, idem_key, amounts) VALUES (?, ?, ?, ?)",
+-        (batch_id, tenant, key, payload),
++        "INSERT INTO batches(id, tenant, idem_key) VALUES (?, ?, ?)",
++        (batch_id, tenant, key),
++    )
++    db.executemany(
++        "INSERT INTO batch_lines(batch_id, position, amount_cents) VALUES (?, ?, ?)",
++        ((batch_id, position, amount) for position, amount in enumerate(amounts, 1)),
+     )
+     return batch_id
+ 
+@@ -141,13 +211,13 @@
+     db: sqlite3.Connection, tenant: str, key: str, amounts: list[int]
+ ) -> Submission:
+     """Resolve identity inside the caller's write transaction."""
+-    payload = json.dumps(amounts, separators=(",", ":"))
+     owner = _key_owner(db, tenant, key)
+     if owner is not None:
+         return _repeat(
+-            owner, owner["source_id"] is None and owner["amounts"] == payload
++            owner,
++            owner["source_id"] is None and _batch_amounts(db, owner["id"]) == amounts,
+         )
+-    return "accepted", _insert_batch(db, tenant, key, payload), "pending"
++    return "accepted", _insert_batch(db, tenant, key, amounts), "pending"
+ 
+ 
+ def submit_refund(
+@@ -160,12 +230,12 @@
+ ) -> Submission:
+     """Claim the key and reserve the posting's remaining room in the same write."""
+     source = db.execute(
+-        "SELECT amounts, status FROM batches WHERE tenant=? AND id=?",
++        "SELECT status FROM batches WHERE tenant=? AND id=?",
+         (tenant, source_id),
+     ).fetchone()
+     if source is None:
+         raise RefundRejected(404, "Batch not found")
+-    amounts = json.loads(source["amounts"])
++    amounts = _batch_amounts(db, source_id)
+     if not 1 <= position <= len(amounts):
+         raise RefundRejected(400, "Position is not in the source batch")
+     if amount <= 0:
+@@ -196,7 +266,7 @@
+     ).fetchone()[0]
+     if amount > posting["amount_cents"] - reserved:
+         raise RefundRejected(409, "Refund exceeds the remaining amount")
+-    batch_id = _insert_batch(db, tenant, key, json.dumps([-amount]))
++    batch_id = _insert_batch(db, tenant, key, [-amount])
+     db.execute(
+         "INSERT INTO refunds(batch_id, source_id, source_position, amount_cents) "
+         "VALUES (?, ?, ?, ?)",
+@@ -215,7 +285,10 @@
+             "SELECT * FROM accounts WHERE tenant=?", (tenant,)
+         ).fetchone()
+         sequence, balance = account["last_sequence"], account["balance_cents"]
+-        for position, amount in enumerate(json.loads(batch["amounts"]), 1):
++        for position, amount in db.execute(
++            "SELECT position, amount_cents FROM batch_lines WHERE batch_id=? ORDER BY position",
++            (batch_id,),
++        ):
+             sequence += 1
+             balance += amount
+             db.execute(

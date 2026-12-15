@@ -1,0 +1,63 @@
+--- a/settlement_suite/test_inflight.py
++++ b/settlement_suite/test_inflight.py
+@@ -155,8 +155,8 @@
+     assert (
+         published.body
+         == (
+-            "batch_id,position,sequence,amount_cents,balance_cents\n"
+-            f"{batch},1,1,440,440\n{batch},2,2,-60,380\n"
++            "batch_id,position,sequence,amount_cents,balance_cents,currency\n"
++            f"{batch},1,1,440,440,USD\n{batch},2,2,-60,380,USD\n"
+         ).encode()
+     )
+     assert report.read_bytes() == published.body
+--- a/settlement_suite/test_settlement.py
++++ b/settlement_suite/test_settlement.py
+@@ -227,11 +227,11 @@
+     for batch_id in (batch, later):
+         status = service.status(batch_id, "exported")
+         assert status["status"] == "exported"
+-    header = "batch_id,position,sequence,amount_cents,balance_cents\n"
++    header = "batch_id,position,sequence,amount_cents,balance_cents,currency\n"
+     first_csv = (
+-        header + f"{batch},1,1,600,600\n{batch},2,2,-175,425\n{batch},3,3,30,455\n"
++        header + f"{batch},1,1,600,600,USD\n{batch},2,2,-175,425,USD\n{batch},3,3,30,455,USD\n"
+     ).encode()
+-    second_csv = (header + f"{later},1,4,-25,430\n").encode()
++    second_csv = (header + f"{later},1,4,-25,430,USD\n").encode()
+     for batch_id, csv in ((batch, first_csv), (later, second_csv)):
+         report = service.request(f"/v1/batches/{batch_id}/export")
+         assert report.status == 200
+@@ -301,8 +301,8 @@
+     assert (
+         published.body
+         == (
+-            "batch_id,position,sequence,amount_cents,balance_cents\n"
+-            f"{batch},1,1,410,410\n{batch},2,2,-10,400\n"
++            "batch_id,position,sequence,amount_cents,balance_cents,currency\n"
++            f"{batch},1,1,410,410,USD\n{batch},2,2,-10,400,USD\n"
+         ).encode()
+     )
+     assert final.read_bytes() == published.body
+@@ -484,8 +484,8 @@
+     assert service.status(first, "exported")["status"] == "exported"
+     first_report = service.request(f"/v1/batches/{first}/export")
+     assert first_report.status == 200
+-    header = "batch_id,position,sequence,amount_cents,balance_cents\n"
+-    assert first_report.body == (header + f"{first},1,1,75,75\n").encode()
++    header = "batch_id,position,sequence,amount_cents,balance_cents,currency\n"
++    assert first_report.body == (header + f"{first},1,1,75,75,USD\n").encode()
+ 
+     # Stop the proven live exporter before submitting the target: queued, not in-flight.
+     export.proc.send_signal(signal.SIGSTOP)
+@@ -532,8 +532,8 @@
+         )
+     _ = service.workers("book", "export")
+     for batch_id, csv in (
+-        (booked, f"{booked},1,2,440,515\n{booked},2,3,-60,455\n"),
+-        (pending, f"{pending},1,4,-9,446\n"),
++        (booked, f"{booked},1,2,440,515,USD\n{booked},2,3,-60,455,USD\n"),
++        (pending, f"{pending},1,4,-9,446,USD\n"),
+     ):
+         assert service.status(batch_id, "exported")["status"] == "exported"
+         report = service.request(f"/v1/batches/{batch_id}/export")

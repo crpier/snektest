@@ -14,7 +14,8 @@ Notable user-facing changes are recorded here.
 - Defer loading Python's debugger until needed by a breakpoint or post-mortem
   session, reducing startup work during ordinary collection and execution.
 - Start the README with one test and two commands that select it. Group
-  `--help` by task, with common run and selection commands first.
+  `--help` by task, with common run and selection commands first. Document how
+  to override each project default and run a directory named `examples`.
 - Show guidance instead of a copyable `Rerun:` command if nonprintable
   arguments could break the line or change the selected test on paste.
 
