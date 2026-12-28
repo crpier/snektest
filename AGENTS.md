@@ -151,7 +151,7 @@ User-facing changes belong in `CHANGELOG.md`; private security reports follow
 ### Test Collection & Execution Flow
 
 1. **CLI Entry** (`_bootstrap.py:main`): Establish standalone startup policy before
-   calling `cli.py:main` to parse args, create filters, and start the event loop.
+   calling `cli.py:_standalone_main` to parse args, create filters, and start the event loop.
    Executable and module entry points default context-aware warnings to enabled;
    opt out with `-X context_aware_warnings=0` or
    `PYTHON_CONTEXT_AWARE_WARNINGS=0`, with Python's normal precedence and `-E`/`-I`
@@ -824,8 +824,13 @@ errors. It retains framework version, exit code, every status, output, warnings,
 markers, measurements, and bounded exception tracebacks. A command-level file
 descriptor guard quarantines uncaptured stdout/stderr, child output, and direct
 descriptor writes as `uncaptured_output`; malformed UTF-8 uses replacement
-characters. `--junit-output PATH` maps the same `RunResult` to JUnit XML and emits
-one synthetic error case per fixture teardown failure. JUnit replaces XML 1.0-forbidden characters, including NUL and lone surrogates, with U+FFFD in text and attributes. JSON and programmatic results retain the original strings.
+characters. Only standalone JSON commands retire stdout before interpreter
+shutdown; direct `cli.main()` calls must preserve the host descriptor.
+Use filesystem bytes for path hashes even with surrogateescaped argv.
+`--junit-output PATH` maps the same `RunResult` to JUnit XML and emits
+one synthetic error case per fixture teardown failure. Number duplicate synthetic names per classname after XML sanitization.
+Escape CR in text so XML parsers preserve it. Replace XML 1.0-forbidden characters,
+including NUL and lone surrogates, with U+FFFD in text and attributes. JSON and programmatic results retain the original strings.
 
 `--collect-only` lists canonical selectors without executing bodies and emits a
 versioned `collection` document with `--json-output`. `_collection_listing.py`

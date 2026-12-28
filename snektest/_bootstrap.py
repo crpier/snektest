@@ -4,7 +4,7 @@ lazy import os
 lazy import subprocess
 lazy import sys
 
-lazy from snektest.cli import main as cli_main
+lazy from snektest.cli import _standalone_main
 
 
 def main() -> None:
@@ -38,4 +38,4 @@ def main() -> None:
                     continue
         raise SystemExit(status)
 
-    cli_main()
+    _standalone_main()

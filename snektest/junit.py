@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+lazy from collections import Counter
 lazy from collections.abc import Iterator
 lazy from re import sub
 lazy from xml.etree.ElementTree import Element, SubElement, indent, tostring
@@ -77,11 +78,18 @@ def _diagnostic_text(exception: ExceptionDiagnostic) -> str:
 
 def _append_teardown_case(
     suite: Element,
+    occurrences: Counter[tuple[str, str]],
     *,
     classname: str,
     name: str,
     teardown_failure: TeardownFailure,
 ) -> None:
+    # Count the names XML consumers see, even when sanitization merges them.
+    name = sub(_XML_FORBIDDEN, "\ufffd", name)
+    key = classname, name
+    occurrences[key] += 1
+    if occurrences[key] > 1:
+        name = f"{name} #{occurrences[key]}"
     test_case = SubElement(
         suite,
         "testcase",
@@ -95,7 +103,9 @@ def _append_teardown_case(
     ).text = _diagnostic_text(exception)
 
 
-def _append_test_case(suite: Element, test_result: TestResult) -> None:
+def _append_test_case(
+    suite: Element, test_result: TestResult, occurrences: Counter[tuple[str, str]]
+) -> None:
     test_case = SubElement(
         suite,
         "testcase",
@@ -148,6 +158,7 @@ def _append_test_case(suite: Element, test_result: TestResult) -> None:
     for teardown_failure in test_result.fixture_teardown_failures:
         _append_teardown_case(
             suite,
+            occurrences,
             classname="snektest.function_teardown",
             name=f"{test_result.name}::teardown[{teardown_failure.fixture_name}]",
             teardown_failure=teardown_failure,
@@ -193,11 +204,13 @@ def build_junit_xml(run_result: RunResult) -> str:
         "property",
         {"name": "snektest.stopped_early", "value": str(run_result.stopped_early)},
     )
+    occurrences: Counter[tuple[str, str]] = Counter()
     for test_result in run_result.test_results:
-        _append_test_case(suite, test_result)
+        _append_test_case(suite, test_result, occurrences)
     for teardown_failure in run_result.session_teardown_failures:
         _append_teardown_case(
             suite,
+            occurrences,
             classname="snektest.session_teardown",
             name=f"session teardown[{teardown_failure.fixture_name}]",
             teardown_failure=teardown_failure,
@@ -205,6 +218,7 @@ def build_junit_xml(run_result: RunResult) -> str:
     for teardown_failure in run_result.run_teardown_failures:
         _append_teardown_case(
             suite,
+            occurrences,
             classname="snektest.run_teardown",
             name=f"run teardown[{teardown_failure.fixture_name}]",
             teardown_failure=teardown_failure,
@@ -223,10 +237,13 @@ def build_junit_xml(run_result: RunResult) -> str:
         SubElement(suite, "system-err").text = "\n".join(run_result.warnings)
 
     indent(suite)
+    # XML parsers normalize literal CR and CRLF in text; references survive.
     return sub(
         _XML_FORBIDDEN,
         "\ufffd",
-        tostring(suite, encoding="unicode", xml_declaration=True),
+        tostring(suite, encoding="unicode", xml_declaration=True).replace(
+            "\r", "&#13;"
+        ),
     )
 
 

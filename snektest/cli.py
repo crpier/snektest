@@ -1,4 +1,5 @@
 lazy import asyncio
+lazy import os
 lazy import sys
 lazy from collections.abc import Callable, Coroutine, Generator
 lazy from contextlib import closing, contextmanager, nullcontext, suppress
@@ -1298,6 +1299,18 @@ def _standalone_runner(invocation: _CliInvocation) -> int:
         return completion.finish(
             run(lambda: _execute_cli(invocation, options), backend=options.backend)
         )
+
+
+def _standalone_main() -> Never:
+    invocation = _CliInvocation(sys.argv[1:])
+    status = _main_inner(invocation)
+    if invocation.json_output():
+        # Only the standalone process owns stdout through interpreter shutdown.
+        # Neither atexit nor module finalizers can add to a published document.
+        sys.stdout.flush()
+        with Path(os.devnull).open("wb") as sink:
+            os.dup2(sink.fileno(), 1)
+    sys.exit(status)
 
 
 def main() -> None:

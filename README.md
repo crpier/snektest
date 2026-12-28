@@ -1447,6 +1447,9 @@ traceback where applicable. Function, session, and run teardown records include
 fixture names, output, warnings, and exceptions. With `-s`, Python output, raw
 descriptor writes, and inherited child-process stdout move to
 `uncaptured_output`; invalid UTF-8 bytes use the replacement character.
+The standalone CLI discards stdout from coordinator shutdown hooks (including
+`atexit`) after reporting. Use fixture teardown for output you need in the
+report. Direct calls to `snektest.cli.main()` leave stdout with the host.
 
 An interruption is not a completed run. When `SystemExit` reaches the CLI,
 console and JSON preserve integer codes (including an explicit 0); no argument,
@@ -1475,7 +1478,9 @@ restores streams and debugger hooks.
 keep captured output even when updating or comparing a benchmark baseline. SKIP and XFAIL
 map to skipped cases, assertion failures and XPASS map to failures, and unexpected
 exceptions map to errors. Every fixture teardown failure gets a separate error
-case so JUnit counts use the same unit as JSON and console output. A grouped or
+case so JUnit counts use the same unit as JSON and console output. Repeated
+teardown names within a scope get ` #2`, ` #3`, etc. in report order, not
+worker IDs. Carriage returns survive XML parsing, including in CRLF. A grouped or
 chained exception keeps one error case: its details include bounded summaries
 of group members, causes, and unsuppressed contexts. XML 1.0-forbidden characters
 such as NUL and lone surrogates become U+FFFD in text and attributes. JSON and

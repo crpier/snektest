@@ -823,7 +823,9 @@ including version, exit code, duration, counts, collection diagnostics,
 captured output, warnings, markers, benchmarks/measurements, exception
 tracebacks, and function/session/run teardown details. `-s --json-output`
 quarantines uncaptured stdout/stderr, inherited child output, and descriptor
-writes as `uncaptured_output`. Collect-only emits a versioned `collection`
+writes as `uncaptured_output`. The standalone CLI discards coordinator stdout
+at interpreter shutdown. Use fixture teardown instead of `atexit` for reported
+output. Collect-only emits a versioned `collection`
 document. Copy `tests[].name` as the exact selector from either JSON v1
 collection or run documents; embedded collection uses `CollectedTest.selector`.
 List supported versions with `--output-schema-versions`.
@@ -841,7 +843,10 @@ that could mask the failure; omit raw logs and secrets. See
 `snektest --example transactions` for two calls to the same fixture.
 
 `--junit-output PATH` retains captured passing output even with benchmark
-baseline flags. It emits one synthetic error case per fixture teardown failure. Group members, causes, and unsuppressed contexts are bounded summaries
+baseline flags. It emits one synthetic error case per fixture teardown failure.
+Repeated teardown names within a scope get occurrence suffixes (` #2`, ` #3`,
+not worker IDs). XML text preserves carriage returns after parsing.
+Group members, causes, and unsuppressed contexts are bounded summaries
 within their case. XML 1.0-forbidden characters (including NUL and lone
 surrogates) are replaced with U+FFFD in text and attributes. JSON and
 programmatic results keep the original strings.

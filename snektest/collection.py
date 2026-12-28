@@ -77,7 +77,7 @@ class _CollectionModuleLoader:
 
     @staticmethod
     def _namespace(root: Path) -> str:
-        digest = sha256(str(root).encode()).hexdigest()[:16]
+        digest = sha256(os.fsencode(root)).hexdigest()[:16]
         return f"_snektest_collection_{digest}"
 
     def _initialize_root(self, root: Path, namespace: str) -> None:
@@ -137,7 +137,7 @@ class _CollectionModuleLoader:
                 self._cache[canonical_file_path] = existing_module
                 return existing_module
         else:
-            leaf_digest = sha256(str(canonical_file_path).encode()).hexdigest()[:16]
+            leaf_digest = sha256(os.fsencode(canonical_file_path)).hexdigest()[:16]
             module_name = f"{namespace}._test_{leaf_digest}"
         spec = spec_loader(module_name, canonical_file_path)
         if not isinstance(spec, ModuleSpec):
