@@ -3,6 +3,7 @@
 Snektest owns setup and teardown; use a context manager for standalone setup.
 Function fixtures can take arguments. Session and run fixtures take none;
 run fixtures yield a pickleable descriptor rather than the live resource.
+Keep decoding deterministic: a failed publication is cached for the run.
 
 See `snektest --agent-docs fixtures` for lifetimes, dependencies, and cleanup.
 """

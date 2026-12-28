@@ -889,8 +889,9 @@ Replacement workers get fresh copies of published descriptors and cached
 publication failures before taking new work, without repeating host setup.
 Each descriptor restoration uses `--timeout`; `--no-timeout` disables that
 limit. Failed or timed-out restoration aborts with an infrastructure error.
-Decoder errors remain fixture publication failures even if their message
-formatter raises.
+If initial decoding fails, local and worker runs cache the failure even if
+its message formatter raises. Later loads raise `FixtureError` without
+retrying the decoder.
 
 Setup and serialization failures stay `FixtureError` on fresh and cached loads.
 Look for bounded notes with the original failure site, exception notes, and any

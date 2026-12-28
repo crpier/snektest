@@ -293,7 +293,9 @@ context parameter.
   round-trip through stdlib pickle in at most 1 MiB. Publication stages an
   independent decoded copy in every worker before commit; the host retains the
   original for teardown after worker sessions. Local mode enforces the same
-  descriptor-copy contract. Async worker requests and host-side dependency loads
+  descriptor-copy contract. Cache initial decode failures as `FixtureError`
+  even for concurrent local waiters; retain the original teardown slot.
+  Async worker requests and host-side dependency loads
   must both await descriptor retrieval, including cached payloads.
   Run-fixture setup preserves interruption instead of converting it to a
   publication error. Established dependencies still tear down. Worker mode stops

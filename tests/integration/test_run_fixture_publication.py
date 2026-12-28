@@ -271,3 +271,84 @@ async def test_cross_loading_a_released_batch_preserves_worker_caches() -> None:
     assert_eq(result["returncode"], 0, msg=result["stdout"] + result["stderr"])
     assert_eq(result["passed"], 3)
     assert_eq(result["stderr"], "")
+
+
+@test(mark="slow")
+async def test_local_decode_failure_is_shared_without_retry() -> None:
+    """Even waiters already holding descriptor bytes must see the same rejection."""
+    directory = tmp_dir_fixture()
+    test_file = await asyncio.to_thread(
+        create_test_file,
+        directory,
+        dedent("""\
+            import asyncio
+            from pathlib import Path
+            from snektest import FixtureError, fixture, test
+
+            def decode(name):
+                marker = Path(__file__).with_suffix('.' + name)
+                if marker.exists():
+                    return 'unexpected retry'
+                marker.touch()
+                raise ValueError('first read failed')
+
+            class Descriptor:
+                def __init__(self, name):
+                    self.name = name
+
+                def __reduce__(self):
+                    return decode, (self.name,)
+
+            def record_cleanup(name):
+                with Path(__file__).with_suffix('.log').open('a') as log:
+                    print(name, file=log)
+
+            @fixture(scope='run')
+            def sync_value():
+                yield Descriptor('sync')
+                record_cleanup('sync')
+
+            @fixture(scope='run')
+            async def async_value():
+                yield Descriptor('async')
+                record_cleanup('async')
+
+            @test
+            def test_first():
+                sync_value()
+
+            @test
+            def test_again():
+                sync_value()
+
+            @test
+            async def test_waiters():
+                results = await asyncio.gather(async_value(), async_value(), return_exceptions=True)
+                for error in results:
+                    assert isinstance(error, FixtureError)
+                    assert str(error) == 'Run fixture async_value publication failed: ValueError: first read failed'
+
+            @test
+            async def test_later():
+                await async_value()
+        """),
+    )
+    result = await asyncio.to_thread(run_test_subprocess, test_file, "--no-cache")
+    assert_eq(result["returncode"], 1, msg=result["stdout"])
+    assert_eq(
+        [case["status"] for case in result["tests"]],
+        ["error", "error", "passed", "error"],
+    )
+    first, again, _, later = result["tests"]
+    for case, name in (
+        (first, "sync_value"),
+        (again, "sync_value"),
+        (later, "async_value"),
+    ):
+        assert_eq(case["exception"]["type"], "FixtureError")
+        assert_eq(
+            case["exception"]["message"],
+            f"Run fixture {name} publication failed: ValueError: first read failed",
+        )
+    cleanup = await asyncio.to_thread(test_file.with_suffix(".log").read_text)
+    assert_eq(cleanup.splitlines(), ["async", "sync"])

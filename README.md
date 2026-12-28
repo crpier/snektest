@@ -1722,8 +1722,10 @@ Cross-loading descriptors while a publication batch is released preserves each
 worker's existing copies, including local mutations.
 Restoring each descriptor is bounded by `--timeout`; `--no-timeout` disables this
 limit too. Failed or timed-out restoration aborts the run with an infrastructure
-error. Decoder exceptions remain fixture publication failures even when their
-message formatter raises. Async run descriptors work in worker runs whether
+error. If initial decoding fails, local and worker runs cache the publication
+failure. Later loads raise `FixtureError` without retrying the decoder, even
+if the original error's message formatter raises.
+Async run descriptors work in worker runs whether
 awaited directly by a test or loaded as a dependency of another run fixture.
 See `snektest --agent-docs workers` for cancellation, interruption, and
 shared descriptor loads.

@@ -618,16 +618,32 @@ class FixtureRegistry:
 
             async def decode() -> R:
                 serialized = await cast("Coroutine[bytes]", payload)
-                if handle.key in self._run_copies:
-                    return cast("R", self._run_copies[handle.key])
-                descriptor = cast("R", loads(serialized))  # noqa: S301
-                self._run_copies[handle.key] = descriptor
-                return descriptor
+                return self._decode_run_copy(handle, serialized)
 
             return cast("Coroutine[R]", decode())
-        descriptor = cast("R", loads(cast("bytes", payload)))  # noqa: S301
-        self._run_copies[handle.key] = descriptor
-        return descriptor
+        return self._decode_run_copy(handle, cast("bytes", payload))
+
+    def _decode_run_copy[R](
+        self, handle: Fixture[R] | AsyncFixture[R], payload: bytes
+    ) -> R:
+        # Another waiter may already have published or rejected these bytes.
+        if handle.key in self._run_copies:
+            return cast("R", self._run_copies[handle.key])
+        if (failure := self.run_setup_failure(handle)) is not None:
+            raise failure.to_error() from None
+        try:
+            descriptor = cast("R", loads(payload))  # noqa: S301
+        except (GeneratorExit, SystemExit, KeyboardInterrupt, *cancelled_errors()):
+            raise
+        except BaseException as exc:
+            failure = RunFixtureFailure.capture(handle.name, exc)
+            # Setup already registered teardown. Replace only its payload.
+            generator, _, name = self._run[handle.key]
+            self._run[handle.key] = (generator, failure, name)
+        else:
+            self._run_copies[handle.key] = descriptor
+            return descriptor
+        raise failure.to_error() from None
 
     def load_run_payload(self, handle: _RunFixtureHandle) -> bytes | Coroutine[bytes]:
         """Return validated descriptor bytes, through a coroutine for async fixtures."""
