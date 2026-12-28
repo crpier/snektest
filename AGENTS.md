@@ -284,6 +284,11 @@ fixture tasks without cancelling ordinary shared setup.
 
 `_teardown_fixture_attempt` records generator teardown before reaping tasks;
 keep pending setup shutdown and cache lifetime specific to each scope.
+Inside deferred registry cleanup, fixture cancellation and skip/xfail are
+teardown failures. Parent cancellation still propagates outside that boundary.
+Freeze pending dependency waits before cancelling setup; retain function edges
+lost to earlier waiter cancellation. Reap dependent tasks before dependency tasks,
+without assuming concurrent setup finalizers unwind in stack order.
 All fixture state and teardown is owned by a `FixtureRegistry` (`fixtures.py`),
 created fresh per run and reached ambiently through a `ContextVar` (set by
 `run_tests` via `use_registry`). Direct calls use this registry; tests take no
@@ -446,7 +451,9 @@ abandoned tasks produce fixture-attributed diagnostics alongside the original
 setup error. Shared async session setup remains fixture-owned after a test cancels
 its waiter, including between tests. Scope teardown cancels unfinished setup under
 the cleanup budget before tearing down dependencies. Function setup still pending
-when its test returns counts as abandoned fixture work; cooperative cancellation
+when its test returns counts as abandoned fixture work unless its waiter
+already requested cancellation. Drain that unwind without cancelling again;
+cooperative cancellation
 of unfinished cached setup is normal scope shutdown. Resistant
 setup and cancellation/finalizer errors receive fixture-attributed teardown
 diagnostics. Descendants created during forced setup finalization retain their

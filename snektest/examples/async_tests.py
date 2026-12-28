@@ -10,6 +10,8 @@ TaskGroup to retrieve their failures before the owning scope ends. Await the
 future from shield or gather too. Clean up in finally and propagate cancellation:
 returning normally after a Snektest deadline fires still counts as a timeout.
 Raising CancelledError yourself fails the case; it doesn't cancel the runner.
+In fixture teardown, an escaping CancelledError, skip() or xfail() reports a
+teardown failure. Handle expected child cancellation when joining a task.
 Test bodies can share a task. Scope ContextVar changes with `with var.set(value):`
 inside the test, not across a synchronous fixture's yield.
 See `snektest --agent-docs async` for deadlines, offloads, and cleanup; use

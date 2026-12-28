@@ -166,6 +166,7 @@ async def cancel_tasks(  # noqa: C901
     *,
     timeout: float,  # noqa: ASYNC109
     discover: Callable[[], set[Task[Any]]] | None = None,
+    already_cancelled: bool = False,
 ) -> TaskCleanup:
     """Reap owned generations under one deadline, then force-close survivors.
 
@@ -185,8 +186,10 @@ async def cancel_tasks(  # noqa: C901
         _capture_task_notes(notes, pending)
         remaining = deadline - current_time()
         if remaining > 0:
-            for task in pending:
+            # A second cancel can interrupt a cooperative async finalizer.
+            for task in () if already_cancelled else pending:
                 _ = task.cancel()
+            already_cancelled = False
             completed, pending = await wait_tasks(pending, timeout_seconds=remaining)
             for task in completed:
                 if not task.cancelled():

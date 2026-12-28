@@ -190,8 +190,10 @@ An abandoned task is cancelled at scope teardown with diagnostics separate from
 the setup error. Shared async session setup survives cancellation of one
 waiter and can be reused. Unfinished cached setup receives bounded cancellation
 at scope teardown; resistance and cleanup errors are teardown diagnostics.
-A function fixture still setting up when its test returns is abandoned work
-and is cleaned before the next test.
+Unfinished function setup counts as abandoned work unless already unwinding
+after waiter cancellation. Cleanup precedes the next test. For setups still
+waiting on dependencies at shutdown, the dependent's tasks are reaped first;
+setup finalizers themselves can run concurrently.
 
 Print `snektest --example fixtures` for basic calls or
 `snektest --example transactions` for shared SQLite connections, partial setup,
@@ -417,6 +419,9 @@ need not reveal their suspension site. Async fixture teardown and task
 cancellation use the configured timeout, or 60 seconds even without a body
 limit. Cancellation during cleanup, including repeated requests, waits for
 bounded cleanup; later fixture scopes still get teardown attempts.
+A `CancelledError` escaping fixture teardown is a teardown failure, not caller
+cancellation. Don't call `skip()` or `xfail()` during teardown: both produce
+fixture errors and cleanup continues.
 
 Put an outer process or CI timeout around the run. Local imports and collection
 are unbounded; workers bound child bootstrap, not individual imports. Sync

@@ -690,8 +690,11 @@ session fixture does not discard the earlier attempt's cleanup. Shared async
 session setup remains fixture-owned when a test cancels its waiter, so a later
 test can finish loading it. At scope teardown, cancellation of unfinished setup
 is bounded too; resistance and cleanup errors become fixture teardown diagnostics.
-Function setup left pending when its test returns counts as abandoned fixture
-work and is cleaned before the next test. Use `try`/`finally` around background-task setup as well as the
+Unfinished function setup counts as abandoned work unless it is already
+unwinding after its waiter was cancelled. Snektest waits for that cleanup
+before the next test. If dependent setups are still waiting on one another
+at shutdown, Snektest reaps the dependent's tasks first. This doesn't order
+concurrent `finally` blocks inside setup. Use `try`/`finally` around background-task setup as well as the
 fixture's `yield` to stop tasks yourself on either path.
 
 #### AnyIO and native async backends
@@ -1659,7 +1662,11 @@ cancellation. It then propagates parent cancellation. Cancellation arriving duri
 and task-cancellation attempt uses the configured `--timeout`; without one,
 including under `--no-timeout`, cleanup keeps a 60-second ceiling. A timeout or
 abandoned fixture task is attributed to its fixture, and one teardown failure
-does not skip the remaining fixtures. Synchronous teardown cannot be interrupted
+does not skip the remaining fixtures. A `CancelledError` escaping a fixture's
+teardown (for example, from awaiting an already cancelled task) is a teardown
+failure, not caller cancellation. `skip()` and `xfail()` cannot change a test's
+outcome during teardown; they produce a fixture error instead.
+Synchronous teardown cannot be interrupted
 in-process, so CI still needs an outer job timeout.
 
 Interactions to know about:
