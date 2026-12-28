@@ -1251,7 +1251,13 @@ manual path when Actions is disabled, see the [release runbook](docs/releasing.m
 Collection completes before execution. Directory files are ordered by normalized
 path, test cases retain source definition order, and filters retain command-line
 order. Absolute and relative paths resolve to the same module identity;
-package-relative imports work. A module imports once when overlapping filters
+package-relative imports work. When `test_item.py` sits beside a `test_item/`
+package with `__init__.py`, relative imports of `test_item` resolve to the
+package; Snektest can still collect the file. Use named functions: collection
+rejects a test whose `__name__` is not a Python identifier (such as `<lambda>`)
+because it cannot form an exact selector.
+
+A module imports once when overlapping filters
 select it in one run and imports fresh in a later run. Decorated functions
 imported from another module are not collected as local tests. With output
 capture enabled, JSON records import output and warnings separately from test
@@ -1848,7 +1854,11 @@ asyncio (default) or Trio (`backend="trio"`, with the Trio extra). Await calls
 serially in each process: capture and runtime hooks use process-global state.
 `collect` imports tests off the loop thread in the current process. Importing
 project code can have side effects; collection isn't a sandbox and recollection
-is not a reload of arbitrary dependencies. Neither API applies CLI project
+is not a reload of arbitrary dependencies. Each local call removes its own
+synthetic test packages from `sys.modules` after collection or execution,
+including on failure. If you cancel during import, cleanup waits for the
+import thread to finish, not necessarily before cancellation reaches you.
+Neither API applies CLI project
 settings or writes reports. Both accept `keyword`, `mark`, `allow_empty`,
 `capture_output` (default `True`), and `backend` explicitly. `run` also accepts
 `workers` (omit for local execution or specify a positive count or `"auto"` for

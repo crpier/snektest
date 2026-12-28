@@ -2,7 +2,15 @@
 
 lazy import os
 lazy import subprocess
-lazy from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+lazy from collections.abc import (
+    Callable,
+    Generator,
+    Iterable,
+    Iterator,
+    Mapping,
+    Sequence,
+)
+lazy from contextlib import contextmanager
 lazy from dataclasses import dataclass, field, replace
 lazy from hashlib import sha256
 lazy from importlib import import_module
@@ -26,7 +34,10 @@ lazy from snektest.assertion_rewrite import (
 )
 lazy from snektest.collection_errors import safe_collection_message
 lazy from snektest.declarations import CaseRegistration, unpack_case_registrar
-lazy from snektest.decorators import reset_run_fixture_catalog
+lazy from snektest.decorators import (
+    preserve_run_fixture_catalog,
+    reset_run_fixture_catalog,
+)
 lazy from snektest.fixtures import without_fixture_registry
 lazy from snektest.import_policy import initializing_imports
 lazy from snektest.keywords import KeywordExpression
@@ -62,7 +73,7 @@ class _CollectionModuleLoader:
     """Import test modules once per canonical path within one collection run."""
 
     _cache: dict[Path, ModuleType] = field(default_factory=dict)
-    _initialized_roots: set[Path] = field(default_factory=set)
+    _namespaces: dict[Path, str] = field(default_factory=dict)
     _named_module: ModuleType | None = None
     _tests_by_name: dict[str, list[_OwnedTest]] | None = None
 
@@ -80,18 +91,24 @@ class _CollectionModuleLoader:
         digest = sha256(os.fsencode(root)).hexdigest()[:16]
         return f"_snektest_collection_{digest}"
 
-    def _initialize_root(self, root: Path, namespace: str) -> None:
-        if root in self._initialized_roots:
-            return
-        for module_name in tuple(modules):
-            if module_name == namespace or module_name.startswith(f"{namespace}."):
-                modules.pop(module_name, None)
+    def _initialize_root(self, root: Path) -> str:
+        if root in self._namespaces:
+            return self._namespaces[root]
+        # A nested run must not evict an active package. Fresh spawned
+        # processes still agree on the deterministic name for publication.
+        base = self._namespace(root)
+        namespace = base
+        suffix = 0
+        while namespace in modules:
+            suffix += 1
+            namespace = f"{base}_{suffix}"
+        self._namespaces[root] = namespace
         root_module = ModuleType(namespace)
         root_module.__package__ = namespace
         root_module.__path__ = [str(root)]
         root_module.__spec__ = ModuleSpec(namespace, loader=None, is_package=True)
         modules[namespace] = root_module
-        self._initialized_roots.add(root)
+        return namespace
 
     def load(
         self,
@@ -108,8 +125,7 @@ class _CollectionModuleLoader:
             return cached
 
         root, package_parts = self._package_context(canonical_file_path)
-        namespace = self._namespace(root)
-        self._initialize_root(root, namespace)
+        namespace = self._initialize_root(root)
         with instrument_siblings(namespace, TEST_FILE_PREFIX):
             return self._import(
                 canonical_file_path, namespace, package_parts, spec_loader
@@ -125,6 +141,14 @@ class _CollectionModuleLoader:
         if package_parts:
             package_name = ".".join((namespace, *package_parts))
             _ = import_module(package_name)
+        else:
+            package_name = namespace
+        # Python gives a same-stem package the ordinary import name. Keep
+        # the shadowed file in its parent for relative imports.
+        if (
+            package_parts
+            and not (canonical_file_path.with_suffix("") / "__init__.py").is_file()
+        ):
             module_name = f"{package_name}.{canonical_file_path.stem}"
             existing_module = modules.get(module_name)
             existing_file = getattr(existing_module, "__file__", None)
@@ -138,7 +162,7 @@ class _CollectionModuleLoader:
                 return existing_module
         else:
             leaf_digest = sha256(os.fsencode(canonical_file_path)).hexdigest()[:16]
-            module_name = f"{namespace}._test_{leaf_digest}"
+            module_name = f"{package_name}._test_{leaf_digest}"
         spec = spec_loader(module_name, canonical_file_path)
         if not isinstance(spec, ModuleSpec):
             msg = f"Could not load spec from {canonical_file_path}"
@@ -278,6 +302,12 @@ def _owned_tests(module: ModuleType) -> Iterator[_OwnedTest]:
             and function.__module__ == module.__name__
             and is_test_function(value)
         ):
+            if not str.isidentifier(function.__name__):
+                msg = (
+                    f"Test name {function.__name__!r} must be a Python identifier "
+                    "for selection; use a named function"
+                )
+                raise CollectionError(msg)
             yield function, value, registrations
 
 
@@ -508,6 +538,7 @@ def _select_keyword_cases(
 def collect_tests_from_filters(
     filter_items: list[FilterItem],
     *,
+    module_loader: _CollectionModuleLoader | None = None,
     allow_empty: bool = False,
     mark: str | None = None,
     keyword: str | None = None,
@@ -516,12 +547,17 @@ def collect_tests_from_filters(
     with activity("collection"):
         _require_assertions()
         return _collect_tests_from_filters(
-            filter_items, allow_empty=allow_empty, mark=mark, keyword=keyword
+            filter_items,
+            module_loader or _CollectionModuleLoader(),
+            allow_empty=allow_empty,
+            mark=mark,
+            keyword=keyword,
         )
 
 
 def _collect_tests_from_filters(
     filter_items: list[FilterItem],
+    module_loader: _CollectionModuleLoader,
     *,
     allow_empty: bool = False,
     mark: str | None = None,
@@ -531,7 +567,6 @@ def _collect_tests_from_filters(
     expression = KeywordExpression(keyword) if keyword is not None else None
     collected_cases: list[TestCase] = []
     empty_filters: list[FilterItem] = []
-    module_loader = _CollectionModuleLoader()
     reset_run_fixture_catalog()
     active_file: str | None = None
     active_filter: str | None = None
@@ -615,9 +650,40 @@ def _collect_tests_from_filters(
     )
 
 
+@dataclass
+class LocalImports:
+    """Keep test modules through execution or a cancelled caller's late import."""
+
+    _namespaces: dict[Path, str] = field(default_factory=dict)
+    _holders: int = 0
+    _lock: Lock = field(default_factory=Lock)
+
+    @contextmanager
+    def hold(self) -> Generator[None]:
+        # The collector thread can outlive its waiter. Whichever finishes
+        # last releases the namespace; never hold a lock across user code.
+        with self._lock:
+            self._holders += 1
+        try:
+            yield
+        finally:
+            with self._lock:
+                self._holders -= 1
+                owned = set(self._namespaces.values()) if not self._holders else set()
+            if owned:
+                # Include helpers and siblings imported during execution.
+                for name in tuple(modules):
+                    if name.partition(".")[0] in owned:
+                        modules.pop(name, None)
+
+    def loader(self) -> _CollectionModuleLoader:
+        return _CollectionModuleLoader(_namespaces=self._namespaces)
+
+
 def collect_test_plan(  # noqa: PLR0913
     filter_items: list[FilterItem],
     *,
+    imports: LocalImports | None = None,
     allow_empty: bool = False,
     capture_output: bool = False,
     diagnostics: CollectionDiagnostics | None = None,
@@ -627,11 +693,13 @@ def collect_test_plan(  # noqa: PLR0913
     """Collect one complete plan under process-global import/output guards."""
     output = StringIO()
     warnings: list[str] = []
-    with _COLLECTION_LOCK:
+    imports = imports or LocalImports()
+    with _COLLECTION_LOCK, imports.hold(), preserve_run_fixture_catalog():
         try:
             with maybe_capture_output(capture_output) as (output, warnings):
                 test_cases = collect_tests_from_filters(
                     filter_items,
+                    module_loader=imports.loader(),
                     allow_empty=allow_empty,
                     mark=mark,
                     keyword=keyword,

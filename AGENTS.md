@@ -205,7 +205,11 @@ Reserve `::` in the discovery path, not case IDs or resolved symlink targets.
 Canonical collection rejects such paths after Git-ignore filtering and before
 import, even with `allow_empty`. Collect off-loop in-process and return frozen
 metadata, never a live plan. Run freshly through the canonical
-local/spawn runner in the caller's matching runtime. Keep CLI defaults, display,
+local/spawn runner in the caller's matching runtime. LocalImports keeps synthetic packages registered through teardown and
+any late collection thread. Keep same-root nested calls distinct without changing
+spawn publication names. Test same-stem file/package layouts in both orders;
+the package owns the ordinary import name. Reject non-identifier test names
+before emitting selectors. Keep CLI defaults, display,
 startup, and output writes out of this seam. Calls are serial within a process.
 Keep rerun candidates in completed occurrence order via `is_actionable_failure`;
 no deduplication, implicit retry, or session/run teardown attribution. Exercise

@@ -8,10 +8,13 @@ lazy from textwrap import dedent
 lazy from typing import Literal
 
 lazy from snektest import (
+    CollectionError,
     assert_eq,
     assert_false,
     assert_in,
+    assert_raises,
     cases,
+    collect,
     skip,
     temporary_directory,
     test,
@@ -531,3 +534,190 @@ def test_public_run_reports_actionable_occurrences(
 
 test_public_run_reports_actionable_occurrences.case("asyncio", "asyncio")
 test_public_run_reports_actionable_occurrences.case("trio", "trio")
+
+
+@test(mark="slow")
+def test_nested_collection_preserves_outer_package_and_releases_imports() -> None:
+    root = temporary_directory()
+    pkg = root / "pkg"
+    pkg.mkdir()
+    _write(pkg, "__init__.py", "")
+    _write(pkg, "helper.py", "class Marker: pass")
+    _write(pkg, "test_bad.py", 'from . import helper\nraise ValueError("bad import")')
+    _write(
+        pkg,
+        "test_outer.py",
+        """
+        import pickle
+        import sys
+        from snektest import assert_is, assert_eq, collect, fixture, run, test
+        from .helper import Marker
+
+        @fixture(scope='run')
+        def marker():
+            yield Marker()
+
+        @test
+        async def test_outer():
+            original = sys.modules[__name__]
+            selection = await collect(__file__)
+            assert_is(sys.modules[__name__], original)
+            nested = await run(selection.selectors[1])
+            assert_eq(nested.exit_code, 0)
+            assert_is(sys.modules[__name__], original)
+            assert_is(type(pickle.loads(pickle.dumps(Marker()))), Marker)
+            assert_is(type(marker()), Marker)
+
+        @test
+        def test_inner():
+            assert_is(sys.modules[__name__].Marker, Marker)
+        """,
+    )
+    _consume(
+        root,
+        """
+        import asyncio
+        import sys
+        from snektest import CollectionError, assert_eq, assert_raises, collect, run
+
+        from snektest.decorators import get_run_fixture_catalog
+
+        def namespaces():
+            return [n for n in sys.modules if n.startswith('_snektest_collection_')]
+
+        async def main():
+            result = await run('pkg/test_outer.py::test_outer')
+            assert_eq(result.exit_code, 0, msg=str(result.test_results))
+            assert_eq(namespaces(), [])
+            with assert_raises(CollectionError, match='bad import'):
+                await run('pkg/test_bad.py')
+            assert_eq(namespaces(), [])
+            snapshot = await collect('pkg/test_outer.py')
+            assert_eq(len(snapshot.tests), 2)
+            assert_eq(namespaces(), [])
+            assert_eq(get_run_fixture_catalog(), {})
+
+        asyncio.run(main())
+        """,
+    )
+
+
+@test(mark="slow")
+def test_same_stem_module_does_not_replace_package_in_either_order() -> None:
+    root = temporary_directory()
+    pkg = root / "pkg"
+    child = pkg / "test_item"
+    child.mkdir(parents=True)
+    _write(pkg, "__init__.py", "")
+    _write(child, "__init__.py", "LABEL = 'package'")
+    _write(child, "helper.py", "VALUE = 42")
+    _write(pkg, "helper.py", "VALUE = 7")
+    _write(
+        pkg,
+        "test_item.py",
+        """
+        from .helper import VALUE
+        from snektest import test, assert_eq
+
+        @test
+        def test_file():
+            from .test_item import LABEL
+            assert_eq(LABEL, 'package')
+            assert_eq(VALUE, 7)
+        """,
+    )
+    _write(
+        child,
+        "test_child.py",
+        """
+        from .helper import VALUE
+        from snektest import test, assert_eq
+
+        @test
+        def test_child():
+            from ..test_item import LABEL
+            assert_eq(LABEL, 'package')
+            assert_eq(VALUE, 42)
+        """,
+    )
+    _consume(
+        root,
+        """
+        import asyncio
+        from snektest import assert_eq, collect, run
+
+        async def main():
+            snapshot = await collect('pkg')
+            assert_eq([t.function_name for t in snapshot.tests], ['test_file', 'test_child'])
+            result = await run(snapshot.selectors[::-1])
+            assert_eq(result.passed, 2)
+            workers = await run('pkg', workers=1)
+            assert_eq(workers.passed, 2)
+
+        if __name__ == '__main__':
+            asyncio.run(main())
+        """,
+    )
+
+
+@test(mark="medium")
+async def test_collection_rejects_names_that_cannot_form_selectors() -> None:
+    root = temporary_directory()
+    for declaration in (
+        "example = test(lambda: None)",
+        'example = cases(lambda n: None)\nexample.case("a", 1)',
+        'def example(): pass\nexample.__name__ = "not-valid"\ntest(example)',
+    ):
+        _write(root, "test_name.py", "from snektest import cases, test\n" + declaration)
+        with assert_raises(CollectionError, match="identifier"):
+            _ = await collect(root, allow_empty=True)
+
+
+@test(mark="slow")
+def test_cancelled_runner_releases_modules_after_import_thread_finishes() -> None:
+    root = temporary_directory()
+    _write(
+        root,
+        "test_wait.py",
+        """
+        import sys
+        from __main__ import started, release, completed
+        from snektest import test
+
+        started.set()
+        if release.wait(10) and __name__ in sys.modules:
+            completed.set()
+
+        @test
+        def test_never():
+            raise AssertionError('cancelled')
+        """,
+    )
+    _consume(
+        root,
+        """
+        import asyncio
+        import sys
+        import threading
+        from snektest import assert_eq, assert_raises, run
+
+        started = threading.Event()
+        release = threading.Event()
+        completed = threading.Event()
+
+        async def main():
+            task = asyncio.create_task(run('test_wait.py', capture_output=False))
+            try:
+                assert_eq(await asyncio.to_thread(started.wait, 10), True)
+                task.cancel()
+                with assert_raises(asyncio.CancelledError):
+                    await task
+            finally:
+                release.set()
+
+        # asyncio.run joins the default executor, including the late import.
+        asyncio.run(main())
+        assert_eq(completed.is_set(), True)
+        assert_eq([n for n in sys.modules if n.startswith('_snektest_collection_')], [])
+        """,
+    )

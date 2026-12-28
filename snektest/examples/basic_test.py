@@ -6,7 +6,8 @@ observed values first and expected values second. Bind narrowing helpers' return
 values to preserve the narrowed type. For precise diagnostics on dataclasses,
 check the relevant fields directly, such as `assert actual.tags == expected.tags`.
 
-Check rejection, preserved state, and recovery together:
+Use named functions, not lambdas: the function name must be a Python identifier
+so you can rerun a selector. Check rejection, preserved state, and recovery together:
     snektest --collect-only test_basic.py
     snektest test_basic.py::test_rejected_reservation_leaves_stock_available
 

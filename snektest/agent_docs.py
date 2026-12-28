@@ -663,6 +663,9 @@ order. Absolute/relative paths share canonical identity. Package-relative
 imports work; imported decorated functions are not local tests. Overlapping
 filters import a module once per run but keep repeated selections; a later run
 imports fresh. Captured import output/warnings are collection diagnostics.
+When a test file and package share a stem, relative imports select the package;
+both can be collected. Use named functions, not lambdas: each test's `__name__`
+must be a Python identifier for exact selection.
 
 Recursive discovery checks `test_*.py` and skips Git-ignored discovery paths
 (including symlink names, not targets). Explicit files bypass ignores.
@@ -978,6 +981,9 @@ to run, preserving any symlink alias. Run against the same project and
 environment. Navigation lines and zero-based `.ordinal` are not persistent IDs.
 No live plan is retained; `run` collects again. `collect` imports project code
 off-loop in-process, not in a sandbox, and does not reload arbitrary dependencies.
+Local calls remove their own synthetic test packages from `sys.modules` after
+collection or execution, including on failure. A cancelled import can finish
+and clean up after the caller resumes.
 
 Call serially in the matching native runtime (asyncio by default); capture and
 runtime hooks use process-global state. No CLI settings, reporter, or report
