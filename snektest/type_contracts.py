@@ -125,7 +125,13 @@ async def _cached_diagnostics(
 
 def _configuration_identity() -> tuple[Path, bytes] | None:
     path = current_typing_configuration()
-    return None if path is None else (path, sha256(path.read_bytes()).digest())
+    if path is None:
+        return None
+    try:
+        return path, sha256(path.read_bytes()).digest()
+    except OSError as error:
+        msg = f"Cannot read typing configuration {path}: {error.strerror}"
+        raise SnektestError(msg) from error
 
 
 def assert_type_error(rule: str, /) -> AbstractContextManager[None]:
@@ -314,7 +320,11 @@ def _local_marker_imports(node: ast.AST) -> dict[str, object]:
                     binding
                 )
         pending.extend(ast.iter_child_nodes(child))
-    return {name: values[0] for name, values in imports.items() if len(values) == 1}
+    return {
+        name: values[0]
+        for name, values in imports.items()
+        if all(value is values[0] for value in values)
+    }
 
 
 def _scoped_blocks(
@@ -559,6 +569,13 @@ async def _invoke_trio(command: list[str], root: Path) -> tuple[int, bytes, byte
 
 def _configuration_arguments(config: Path) -> list[str]:
     settings = tomllib.loads(config.read_text(encoding="utf-8-sig"))
+    # A native baseline filters diagnostics even after CLI severity overrides.
+    if isinstance(settings.get("baseline"), str):
+        msg = (
+            f"Typing configuration {config}: a ty baseline can hide contract errors. "
+            "Use a configuration without the 'baseline' setting."
+        )
+        raise SnektestError(msg)
     overrides = settings.get("overrides", [])
     if isinstance(overrides, list):
         for index, override in enumerate(overrides, start=1):

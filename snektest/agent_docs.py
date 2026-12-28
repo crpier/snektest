@@ -1044,8 +1044,9 @@ imports and checker setup are errors, not proof of a successful rejection. The
 marker is not supported in ordinary runtime tests.
 
 Use direct Snektest imports for assertion markers: imported aliases and qualified
-module imports work, including imports inside static bodies. Marker resolution
-uses source bindings rather than mutable runtime globals. Copied, re-exported,
+module imports work, including imports inside static bodies. Repeated imports
+must bind the same name to the same marker. Snektest resolves markers from
+source bindings, not mutable runtime globals. Copied, re-exported,
 and dynamically looked-up marker values are unsupported; known escapes are
 rejected. Only the literal `with assert_type_error("rule")` form (or its imported
 alias/qualified spelling) declares an expected error. Other context managers are
@@ -1065,9 +1066,14 @@ isolated strict rules, not ambient project configuration or `TY_CONFIG_FILE`.
 The checker defaults to the current interpreter; native `environment.python`
 selects another interpreter/environment and `environment.extra-paths` selects
 additional import roots. These are explicit native ty settings, not new Python
-contract declarations. Only Snektest's package is exposed to the checker, not its
-host's entire package directory. Non-standard runtime `sys.path` additions need
+contract declarations. The current interpreter's installed packages are visible
+by default. When you select another environment, Snektest stages its own package,
+not its host's entire package directory. Non-standard runtime `sys.path` additions need
 matching native `extra-paths`; they are not implicitly inherited.
+
+Use a separate ty configuration without `baseline` if your project tracks
+existing diagnostics. Snektest rejects that setting because ty can filter out
+wrong `assert_type` checks and broken imports even when they are errors.
 `deprecated`, `type-assertion-failure`, and
 `import-not-found` remain errors even when the file relaxes other rules.
 Every per-file override must preserve these three rules at `error`; overrides

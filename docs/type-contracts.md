@@ -4,11 +4,15 @@
 contract. Bodies never execute; typed parameters are symbolic inputs. Use native
 `typing.assert_type` for positives and a literal
 `with assert_type_error("ty-rule"):` block for exactly one rejection. Only a
-single bare decorator is supported. Imported aliases and qualified module names,
+single bare decorator is supported. Stacking decorators is unsupported even on
+unselected contracts: errors on decorator lines can affect the selected test.
+
+Imported aliases and qualified module names,
 including imports inside static functions, preserve Python lexical scope. Both
 `import snektest as s` and direct aliased/dotted `snektest.type_contracts` imports
 are recognized, including `from snektest import type_contracts as contracts`;
-the canonical user-facing import style remains top-level.
+the canonical user-facing import style remains top-level. Repeated literal imports
+are unambiguous when all bind the same name to the same marker or module.
 
 ## Checker view and assertion declaration validation
 
@@ -40,14 +44,19 @@ selects native ty TOML configuration. The default is isolated `[rules] all =
 "error"`, independent of ambient project config and `TY_CONFIG_FILE`. The current
 Python interpreter is the default; native `environment.python` explicitly selects
 another interpreter/environment and `environment.extra-paths` selects additional
-import roots. Snektest only inspects whether the explicit Python field exists to
-avoid overriding it with its default; native parsing/type validation still owns
-configuration errors. An analysis environment does not expand Snektest's supported
-runtime matrix. Only the framework package is staged alongside its checker stub;
-its host's whole site-packages is never an implicit import root. Selected
-environments cannot resolve host-only dependencies or inherit host versions this
-way. Non-standard runtime sys.path additions require matching native extra-paths,
+import roots. Snektest checks for the explicit Python field to avoid overriding
+it with its default. An analysis environment does not expand Snektest's supported
+runtime matrix. The default interpreter's installed packages are visible by
+default. Snektest stages only the framework package alongside its checker stub,
+so choosing a different environment does not add the host's site-packages.
+Non-standard runtime sys.path additions require matching native extra-paths,
 just as they do with an ordinary explicit ty invocation.
+
+Use a configuration without `baseline`. Snektest rejects native ty baselines
+before checking contracts, even if the baseline file is empty or missing.
+Baselines can remove diagnostics after rule severities are applied, hiding
+failed type assertions or missing imports from the contract report.
+
 The `deprecated`, `type-assertion-failure`,
 and `import-not-found` rules remain errors so configuration cannot suppress
 reference validation, positive type assertions, or broken environments. Native

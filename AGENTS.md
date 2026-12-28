@@ -458,7 +458,8 @@ partial stub and analyze original source with the optional pinned ty binary.
 Preserve original imports/locations, exact per-block diagnostic cardinality,
 innermost ownership, selected-function isolation, and shared positive controls.
 Resolve direct Snektest imports with Python symbol tables, including local
-imports and closures, rather than mutable runtime globals. Marker values copied,
+imports and closures, rather than mutable runtime globals. Accept repeated
+imports only when they bind the same identity. Marker values copied,
 re-exported, or dynamically looked up are unsupported. Ownership uses body-only
 line/Unicode-column spans; with-header diagnostics cannot certify rejection.
 Select declarations by code name/first line, not mutable function names. Source
@@ -476,7 +477,8 @@ selects another; preserve native extra-paths. Stage only the framework package,
 never its hosting site-packages directory, so selected environments cannot inherit
 unrelated host libraries or shadow target versions. Non-standard sys.path additions
 need explicit native extra-paths. The deprecated/type-assertion-failure/
-import-not-found error invariants remain enforced. Inspect every per-file rule
+import-not-found error invariants remain enforced. Reject native ty baselines:
+they can filter even protected errors out of the report. Inspect every per-file rule
 override: native overrides outrank CLI severities, so reject relaxations of the
 protected rules (including all=ignore/warn without explicit restoration) as run
 errors. Keep native syntax/type diagnostics and fail closed on uninspectable

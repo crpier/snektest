@@ -1285,3 +1285,97 @@ def test_per_file_rules_can_relax_other_checks_while_preserving_protected_errors
     assert_eq(result["returncode"], 1, msg=result["stdout"] + result["stderr"])
     assert_eq((result["errors"], result["failed"], result["passed"]), (0, 1, 1))
     assert_in("type-assertion-failure", result["tests"][1]["exception"]["message"])
+
+
+@cases(mark="slow")
+def test_native_baseline_cannot_hide_contract_errors(
+    statement: str, rule: str, workers: int | None
+) -> None:
+    directory = tmp_dir_fixture()
+    config = directory / "contracts.toml"
+    config.write_text('baseline = "existing.json"\n', encoding="utf-8")
+    source = dedent(f"""\
+        from typing import assert_type
+        from snektest import test_typing
+
+        def consumer(value: int) -> None:
+            {statement}
+        """)
+    path = create_test_file(directory, source)
+    generated = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "ty",
+            "check",
+            "--config-file",
+            str(config),
+            "--update-baseline",
+            str(path),
+        ],
+        cwd=directory,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert_eq(generated.returncode, 0, msg=generated.stdout + generated.stderr)
+    assert_in(rule, (directory / "existing.json").read_text(encoding="utf-8"))
+    path.write_text(source.replace("\n\ndef", "\n@test_typing\ndef"), encoding="utf-8")
+    arguments = [] if workers is None else ["--workers", str(workers)]
+    result = run_test_subprocess(
+        path, "--typing-config", str(config), *arguments, timeout=30
+    )
+    assert_eq((result["errors"], result["failed"], result["passed"]), (1, 0, 0))
+    message = result["tests"][0]["exception"]["message"]
+    assert_in(config.name, message)
+    assert_in("baseline", message)
+
+
+test_native_baseline_cannot_hide_contract_errors.case(
+    "assertion", "assert_type(value, str)", "type-assertion-failure", None
+)
+test_native_baseline_cannot_hide_contract_errors.case(
+    "import-worker", "import missing_contract_dependency", "import-not-found", 1
+)
+
+
+@test(mark="slow")
+def test_missing_typing_configuration_identifies_the_unreadable_file() -> None:
+    directory = tmp_dir_fixture()
+    config = directory / "absent.toml"
+    path = create_test_file(
+        directory,
+        "from snektest import test_typing\n@test_typing\ndef consumer() -> None: pass\n",
+    )
+    result = run_test_subprocess(path, "--typing-config", str(config), timeout=30)
+    assert_eq(result["errors"], 1)
+    message = result["tests"][0]["exception"]["message"]
+    assert_in("Cannot read typing configuration", message)
+    assert_in(config.name, message)
+
+
+@test(mark="slow")
+def test_repeated_direct_marker_imports_preserve_the_same_binding() -> None:
+    path = create_test_file(
+        tmp_dir_fixture(),
+        dedent("""
+        from snektest import assert_type_error, test_typing
+        from snektest import assert_type_error
+
+        def takes_int(value: int) -> None: pass
+
+        @test_typing
+        def consumer(flag: bool) -> None:
+            if flag:
+                from snektest import assert_type_error as reject
+            else:
+                from snektest import assert_type_error as reject
+            with reject("invalid-argument-type"):
+                takes_int("wrong")
+            with assert_type_error("invalid-argument-type"):
+                takes_int("wrong")
+        """),
+    )
+    result = run_test_subprocess(path, timeout=30)
+    assert_eq(result["returncode"], 0, msg=result["stdout"])
+    assert_eq(result["passed"], 1, msg=result["stdout"])
