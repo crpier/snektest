@@ -181,6 +181,12 @@ User-facing changes belong in `CHANGELOG.md`; private security reports follow
    result or receiving another command. Replacement workers restore published
    descriptors and cached failures before receiving work; each descriptor replay uses
    the configured timeout, and failed replay stops that child and aborts the run.
+   Publication retires broken pipes while finishing the batch for survivors.
+   Fail reserved cases on loss, requeue only unsent work, and attribute idle
+   or shutdown loss to session teardown. Drain live workers before host cleanup,
+   including after replay failure or a transported test `BadRequestError`.
+   Child shutdown `SystemExit`/`KeyboardInterrupt` are teardown diagnostics.
+   Exercise `tests/integration/test_worker_loss.py` when changing these paths.
    Decoder exceptions use bounded, safe diagnostics even when their message formatter
    raises. `_DispatchSchedule` owns ordinal reservations, mutex release on completion
    or crash, and ordered draining. Publication retains the reservation. The

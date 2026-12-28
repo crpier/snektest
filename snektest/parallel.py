@@ -31,6 +31,7 @@ lazy from snektest.fixtures import (
     use_run_fixture_loader,
 )
 lazy from snektest.models import (
+    BadRequestError,
     CollectionError,
     EmptyCollectionError,
     ErrorResult,
@@ -113,6 +114,11 @@ class _Execute:
 @dataclass(frozen=True)
 class _ExecutionFinished:
     result: TestResult
+
+
+@dataclass(frozen=True)
+class _InvalidRequest:
+    message: str
 
 
 @dataclass(frozen=True)
@@ -273,6 +279,20 @@ def _host_setup_output(output: StringIO | None, warnings: Sequence[str]) -> str:
     return text + "".join(f"{warning}\n" for warning in warnings)
 
 
+async def _shutdown_host(
+    registry: FixtureRegistry,
+    *,
+    capture_output: bool,
+    timeout: float | None,  # noqa: ASYNC109
+) -> _HostStopped:
+    with maybe_capture_output(capture_output) as (output, warnings):
+        try:
+            failures = await registry.teardown_run_fixtures(cleanup_timeout=timeout)
+        except (SystemExit, KeyboardInterrupt) as error:
+            failures = [_shutdown_failure("fixture host", error)]
+    return _HostStopped(tuple(failures), output.getvalue() or None, tuple(warnings))
+
+
 async def _serve_host(
     connection: ProcessConnection,
     catalog: dict[RunFixtureIdentity, Callable[[], Fixture[Any] | AsyncFixture[Any]]],
@@ -286,15 +306,9 @@ async def _serve_host(
         while True:
             message = await run_sync(connection.recv)
             if isinstance(message, _Shutdown):
-                with maybe_capture_output(capture_output) as (output, warnings):
-                    failures = await registry.teardown_run_fixtures(
-                        cleanup_timeout=timeout
-                    )
                 connection.send(
-                    _HostStopped(
-                        tuple(failures),
-                        output.getvalue() or None,
-                        tuple(warnings),
+                    await _shutdown_host(
+                        registry, capture_output=capture_output, timeout=timeout
                     )
                 )
                 break
@@ -442,9 +456,13 @@ async def _serve_worker(  # noqa: PLR0913
             while True:
                 message = await loader.receive_command()
                 if isinstance(message, _Shutdown):
-                    failures, output, warnings = await teardown_session_fixtures(
-                        capture_output=capture_output, cleanup_timeout=timeout
-                    )
+                    try:
+                        failures, output, warnings = await teardown_session_fixtures(
+                            capture_output=capture_output, cleanup_timeout=timeout
+                        )
+                    except (SystemExit, KeyboardInterrupt) as error:
+                        failures = [_shutdown_failure("execution worker", error)]
+                        output, warnings = None, ()
                     connection.send(
                         _WorkerStopped(
                             retained_directories=registry.temporary_directories.retained_session,
@@ -459,14 +477,21 @@ async def _serve_worker(  # noqa: PLR0913
                         f"Execution worker received unexpected {type(message).__name__}"
                     )
                     raise RunInfrastructureError(msg)  # noqa: TRY301 -- report fatal worker errors before native shutdown
-                result = await loader.run_case(
-                    execute_test(
-                        test_cases[message.ordinal],
-                        capture_output=capture_output,
-                        timeout=timeout,
-                        benchmark_baseline=benchmark_baseline,
+                try:
+                    result = await loader.run_case(
+                        execute_test(
+                            test_cases[message.ordinal],
+                            capture_output=capture_output,
+                            timeout=timeout,
+                            benchmark_baseline=benchmark_baseline,
+                        )
                     )
-                )
+                except BadRequestError as error:
+                    diagnostic = snapshot_exception(
+                        type(error), error, error.__traceback__
+                    )
+                    connection.send(_InvalidRequest(diagnostic.message))
+                    continue
                 connection.send(_ExecutionFinished(result))
         except RunInfrastructureError as error:
             diagnostic = snapshot_exception(type(error), error, error.__traceback__)
@@ -617,6 +642,10 @@ async def _start_worker(  # noqa: PLR0913
         raise RunInfrastructureError(msg)
     try:
         await publication.restore(connection, worker_name=f"worker {identifier + 1}")
+    except (EOFError, OSError) as exc:
+        await _stop_process(process, connection)
+        msg = f"worker {identifier + 1} exited during run fixture restoration"
+        raise RunInfrastructureError(msg) from exc
     except BaseException:
         await _stop_process(process, connection)
         raise
@@ -625,6 +654,36 @@ async def _start_worker(  # noqa: PLR0913
         identifier=identifier,
         process=process,
     )
+
+
+def _shutdown_failure(name: str, error: BaseException) -> TeardownFailure:
+    return TeardownFailure(
+        fixture_name=name,
+        exception=snapshot_exception(type(error), error, error.__traceback__),
+    )
+
+
+async def _lost_child(
+    process: BaseProcess, connection: ProcessConnection
+) -> TeardownFailure:
+    connection.close()
+    await run_sync(process.join)
+    msg = f"{process.name} exited unexpectedly with code {process.exitcode}"
+    return _shutdown_failure(process.name, RunInfrastructureError(msg))
+
+
+async def _shutdown(process: BaseProcess, connection: ProcessConnection) -> object:
+    try:
+        connection.send(_Shutdown())
+        message = await run_sync(connection.recv)
+    except EOFError, OSError:
+        return await _lost_child(process, connection)
+    if isinstance(message, (_WorkerStopped, _HostStopped)):
+        connection.close()
+        await run_sync(process.join)
+    else:
+        await _stop_process(process, connection)
+    return message
 
 
 def _worker_crash_result(
@@ -700,11 +759,19 @@ class _DispatchSchedule:
             return ordinal
         return None
 
-    def complete(self, worker_id: int, result: TestResult) -> None:
+    def release(self, worker_id: int) -> int:
         ordinal = self._active.pop(worker_id)
         if (mutex := self._manifest[ordinal].mutex) is not None:
             self._active_mutexes.remove(mutex)
-        self._finished[ordinal] = result
+        return ordinal
+
+    def retry_unsent(self, worker_id: int) -> None:
+        # No case was delivered. Restore the original selection order.
+        self._pending.insert(0, self.release(worker_id))
+        self._pending.sort()
+
+    def complete(self, worker_id: int, result: TestResult) -> None:
+        self._finished[self.release(worker_id)] = result
 
     def complete_crash(self, worker_id: int, *, exit_code: int | None) -> None:
         case = self._manifest[self._active[worker_id]]
@@ -785,11 +852,37 @@ async def run_tests_parallel(  # noqa: C901, PLR0912, PLR0913, PLR0915
         reported_results: list[TestResult] = []
         next_worker_identifier = requested_workers
         replacements_needed = 0
+        session_failures: list[TeardownFailure] = []
+        deferred_error: BadRequestError | RunInfrastructureError | None = None
+
+        async def retire(worker: _Worker, *, reserved: bool) -> None:
+            nonlocal replacements_needed
+            failure = await _lost_child(worker.process, worker.connection)
+            if reserved:
+                schedule.complete_crash(
+                    worker.identifier, exit_code=worker.process.exitcode
+                )
+            else:
+                session_failures.append(failure)
+                if fail_fast:
+                    schedule.stop_dispatch()
+            worker_processes.remove(worker)
+            replacements_needed += 1
+
+        def report_ready() -> None:
+            for test_result in schedule.drain():
+                reporter.test_finished(test_result)
+                reported_results.append(result_for_retention(reporter, test_result))
+
         while schedule.has_pending or receive_tasks or publication.pending:
             if publication.pending and not receive_tasks:
-                await publication.publish(
+                lost = await publication.publish(
                     [worker.connection for worker in worker_processes]
                 )
+                for worker in tuple(worker_processes):
+                    if worker.connection in lost:
+                        await retire(worker, reserved=worker.waiting_for_run_fixture)
+                report_ready()
                 if publication.interrupted:
                     schedule.stop_dispatch()
                 for worker in worker_processes:
@@ -800,31 +893,42 @@ async def run_tests_parallel(  # noqa: C901, PLR0912, PLR0913, PLR0915
                     receive_tasks[receive_task] = worker
 
             if replacements_needed and not receive_tasks and schedule.has_pending:
-                for _ in range(replacements_needed):
-                    worker_processes.append(
-                        await _start_worker(
-                            context,
-                            canonical_bootstrap=canonical_bootstrap,
-                            capture_output=capture_output,
-                            benchmark_baseline=benchmark_baseline,
-                            typing_config=typing_config,
-                            identifier=next_worker_identifier,
-                            mark=mark,
-                            keyword=keyword,
-                            publication=publication,
-                            raw_filters=raw_filters,
-                            timeout=timeout,
+                try:
+                    for _ in range(replacements_needed):
+                        worker_processes.append(
+                            await _start_worker(
+                                context,
+                                canonical_bootstrap=canonical_bootstrap,
+                                capture_output=capture_output,
+                                benchmark_baseline=benchmark_baseline,
+                                typing_config=typing_config,
+                                identifier=next_worker_identifier,
+                                mark=mark,
+                                keyword=keyword,
+                                publication=publication,
+                                raw_filters=raw_filters,
+                                timeout=timeout,
+                            )
                         )
-                    )
-                    next_worker_identifier += 1
+                        next_worker_identifier += 1
+                except RunInfrastructureError as error:
+                    # No outstanding reads: shut down surviving sessions and the
+                    # host before surfacing a failed replacement bootstrap/replay.
+                    deferred_error = error
+                    break
                 replacements_needed = 0
 
             if not replacements_needed and not publication.pending:
-                for worker in worker_processes:
+                for worker in tuple(worker_processes):
                     ordinal = schedule.reserve(worker.identifier)
                     if ordinal is None:
                         continue
-                    worker.connection.send(_Execute(ordinal))
+                    try:
+                        worker.connection.send(_Execute(ordinal))
+                    except EOFError, OSError:
+                        schedule.retry_unsent(worker.identifier)
+                        await retire(worker, reserved=False)
+                        break
                     receive_task = spawn(run_sync(worker.connection.recv))
                     receive_tasks[receive_task] = worker
 
@@ -842,13 +946,12 @@ async def run_tests_parallel(  # noqa: C901, PLR0912, PLR0913, PLR0915
                 try:
                     message = receive_task.result()
                 except EOFError, OSError:
-                    await run_sync(worker.process.join)
-                    schedule.complete_crash(
-                        worker.identifier, exit_code=worker.process.exitcode
-                    )
-                    worker_processes.remove(worker)
-                    worker.connection.close()
-                    replacements_needed += 1
+                    await retire(worker, reserved=True)
+                    continue
+                if isinstance(message, _InvalidRequest):
+                    schedule.release(worker.identifier)
+                    schedule.stop_dispatch()
+                    deferred_error = deferred_error or BadRequestError(message.message)
                     continue
                 if isinstance(message, RunAborted):
                     msg = f"worker {worker.identifier + 1} aborted the run: {message.message}"
@@ -861,34 +964,38 @@ async def run_tests_parallel(  # noqa: C901, PLR0912, PLR0913, PLR0915
                     raise RunInfrastructureError(msg)
                 schedule.complete(worker.identifier, message.result)
 
-            for test_result in schedule.drain():
-                reporter.test_finished(test_result)
-                reported_results.append(result_for_retention(reporter, test_result))
+            report_ready()
 
         retained_directories: list[RetainedDirectory] = []
-        session_failures: list[TeardownFailure] = []
         session_outputs: list[str] = []
         session_warnings: list[str] = []
-        for worker in worker_processes:
-            worker.connection.send(_Shutdown())
-        for worker in worker_processes:
-            message = await run_sync(worker.connection.recv)
+        shutdowns = [
+            spawn(_shutdown(worker.process, worker.connection))
+            for worker in worker_processes
+        ]
+        _ = await wait(shutdowns)
+        for worker, shutdown in zip(worker_processes, shutdowns, strict=True):
+            message = shutdown.result()
+            if isinstance(message, TeardownFailure):
+                session_failures.append(message)
+                continue
             if isinstance(message, RunAborted):
                 msg = f"worker {worker.identifier + 1} aborted during teardown: {message.message}"
-                raise RunInfrastructureError(msg)
+                deferred_error = deferred_error or RunInfrastructureError(msg)
+                continue
             if not isinstance(message, _WorkerStopped):
                 msg = f"worker {worker.identifier + 1} failed during shutdown"
-                raise RunInfrastructureError(msg)
+                deferred_error = deferred_error or RunInfrastructureError(msg)
+                continue
             retained_directories.extend(message.retained_directories)
             session_failures.extend(message.session_teardown_failures)
             if bool(message.session_teardown_output):
                 session_outputs.append(message.session_teardown_output)
             session_warnings.extend(message.session_teardown_warnings)
-            worker.connection.close()
-            await run_sync(worker.process.join)
 
-        host_connection.send(_Shutdown())
-        host_message = await run_sync(host_connection.recv)
+        host_message = await _shutdown(host_process, host_connection)
+        if isinstance(host_message, TeardownFailure):
+            host_message = _HostStopped((host_message,), None, ())
         if isinstance(host_message, RunAborted):
             msg = f"fixture host aborted during teardown: {host_message.message}"
             raise RunInfrastructureError(msg)
@@ -896,8 +1003,6 @@ async def run_tests_parallel(  # noqa: C901, PLR0912, PLR0913, PLR0915
             msg = "fixture host failed during run fixture teardown"
             raise RunInfrastructureError(msg)
         run_failures = list(host_message.run_teardown_failures)
-        host_connection.close()
-        await run_sync(host_process.join)
         run_output = host_message.run_teardown_output
         run_warnings = host_message.run_teardown_warnings
         session_output = "".join(session_outputs) or None
@@ -907,6 +1012,8 @@ async def run_tests_parallel(  # noqa: C901, PLR0912, PLR0913, PLR0915
             teardown_diagnostics.session_output = session_output
             teardown_diagnostics.session_warnings = tuple(session_warnings)
         await publication.raise_if_interrupted()
+        if deferred_error is not None:
+            raise deferred_error
         completed_run = RunResult.from_execution(
             retained_directories=tuple(retained_directories),
             collection_output=canonical_bootstrap.collection_output,

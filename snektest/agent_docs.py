@@ -890,6 +890,13 @@ result or receives another command. Cross-loading during a batch release
 preserves existing worker-local copies. Async descriptors work for both direct
 test loads and indirect run fixture dependencies in worker runs.
 
+Worker loss during publication errors the active case; loss while idle or
+shutting down counts as a session teardown failure. The host still attempts
+run teardown. Don't rely on cleanup in a dead child. `SystemExit` or
+`KeyboardInterrupt` escaping child session/run teardown is a teardown failure.
+An uncaught test `BadRequestError` stops dispatch, drains assigned cases and
+reports a configuration error after cleanup (exit 2).
+
 Replacement workers get fresh copies of published descriptors and cached
 publication failures before taking new work, without repeating host setup.
 Each descriptor restoration uses `--timeout`; `--no-timeout` disables that

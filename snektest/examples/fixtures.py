@@ -5,6 +5,9 @@ Function fixtures can take arguments. Session and run fixtures take none;
 run fixtures yield a pickleable descriptor rather than the live resource.
 Keep decoding deterministic: a failed publication is cached for the run.
 
+With workers, keep shared cleanup in the run fixture: a dead worker cannot
+tear down its session, but the separate host can still release the resource.
+
 See `snektest --agent-docs fixtures` for lifetimes, dependencies, and cleanup.
 """
 

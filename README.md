@@ -1741,6 +1741,18 @@ awaited directly by a test or loaded as a dependency of another run fixture.
 See `snektest --agent-docs workers` for cancellation, interruption, and
 shared descriptor loads.
 
+If an execution worker dies while loading a run fixture, its active case
+reports an error. Loss of an idle worker or one shutting down counts as a
+session teardown failure, not a failure of its last completed test. Pending
+work can continue on replacement workers unless fail-fast stops dispatch.
+The host still attempts run teardown; cleanup inside a dead child is not
+guaranteed. `SystemExit` or `KeyboardInterrupt` escaping a child's session or
+run teardown counts as a teardown failure, not a coordinator interrupt.
+
+An uncaught `BadRequestError` in a worker test stops new dispatch. Already
+assigned cases can finish before session and host teardown, then the command
+reports a configuration error (exit 2), as in local mode.
+
 A run fixture that raises before yielding or fails descriptor serialization
 reports `FixtureError: Run fixture {name} publication failed: {original type}: {message}`.
 Fresh and cached failures in local and worker runs carry bounded text notes

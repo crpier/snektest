@@ -84,12 +84,15 @@ async def test_replacement_decode_failure_stops_the_run(mode: str) -> None:
             import time
             from collections.abc import Generator
             from multiprocessing import current_process
+            from pathlib import Path
             from snektest import FixtureError, fixture, test
 
             def decode() -> str:
                 if current_process().name.endswith("worker-2"):
                     if {mode!r} == "reject":
                         raise FixtureError("replacement rejected descriptor")
+                    if {mode!r} == "exit":
+                        os._exit(17)
                     time.sleep(4)
                 return "ready"
 
@@ -100,6 +103,7 @@ async def test_replacement_decode_failure_stops_the_run(mode: str) -> None:
             @fixture(scope="run")
             def shared() -> Generator[object]:
                 yield Descriptor()
+                Path(__file__).with_suffix(".done").touch()
 
             @test(mark="slow")
             def test_crash() -> None:
@@ -120,13 +124,19 @@ async def test_replacement_decode_failure_stops_the_run(mode: str) -> None:
     assert_eq(result["error"]["category"], "infrastructure")
     assert_in("worker 2", result["error"]["message"])
     assert_in(
-        "replacement rejected descriptor" if mode == "reject" else "within 2s",
+        {
+            "reject": "replacement rejected descriptor",
+            "stall": "within 2s",
+            "exit": "exited during run fixture restoration",
+        }[mode],
         result["error"]["message"],
     )
     assert_eq(result["stderr"], "")
+    assert_eq(test_file.with_suffix(".done").exists(), True)
 
 
 test_replacement_decode_failure_stops_the_run.case("reject", "reject")
+test_replacement_decode_failure_stops_the_run.case("exit", "exit")
 test_replacement_decode_failure_stops_the_run.case("stall", "stall")
 
 
