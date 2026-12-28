@@ -2,6 +2,7 @@
 
 Each measurement context is single-use. Create a fresh context for each region,
 and access or advance its rounds iterator only inside that active context.
+A child task created inside the region can measure after the region exits.
 """
 
 lazy from snektest import assert_memory, test

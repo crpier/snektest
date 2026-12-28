@@ -978,6 +978,7 @@ behind the same protocol. Only `TracemallocBackend` exists today; it baselines
 out tracemalloc's own allocations and never stops tracing it did not start.
 A process-global non-blocking owner guard rejects overlap across sibling tasks or
 threads; the contextvar separately provides same-context nesting diagnostics.
+Retire the shared owner at exit so copied contexts can measure again.
 An event-loop probe rejects an async region that suspends, because unrelated
 sibling allocations could contaminate the global trace. Borrowed tracing
 preserves the caller's depth, live traces, peak history, and

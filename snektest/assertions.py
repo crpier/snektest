@@ -1,6 +1,5 @@
 lazy import re
 lazy from collections.abc import Generator
-lazy from contextvars import Token
 lazy from statistics import median
 lazy from types import TracebackType
 lazy from typing import Any, Self, cast, overload
@@ -10,6 +9,7 @@ lazy from snektest._group_assertions import assert_raises_group as assert_raises
 lazy from snektest.equality import describe_inequality
 lazy from snektest.memory import (
     BackendName,
+    MeasurementToken,
     MemoryBackend,
     create_backend,
     enter_measurement,
@@ -242,7 +242,7 @@ class MemoryContext:
         self._peak_max: int = 0
         self._rounds_iter: Generator[int] | None = None
         self._exhausted: bool = False
-        self._guard_token: Token[bool] | None = None
+        self._guard_token: MeasurementToken | None = None
         self._loop_probe: CheckpointProbe | None = None
         self._loop_advanced: bool = False
         self.has_exited: bool = False

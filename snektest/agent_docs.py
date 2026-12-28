@@ -1200,7 +1200,8 @@ appear on the console result line and under `memory_measurements` in JSON.
 Use a fresh context each time, including after failed entry or exit.
 Access or advance `.rounds` only while active. Process-global tracing prevents
 nesting and overlap across tasks and threads. The async region must not
-suspend. Collection ends before the baseline. A borrowed tracemalloc session
+suspend. A task created inside the region can measure after the region exits.
+Collection ends before the baseline. A borrowed tracemalloc session
 keeps the caller's depth, traces, peak history, and ownership; prior peaks
 are included conservatively.
 

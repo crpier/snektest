@@ -2535,7 +2535,8 @@ Because tracemalloc is process-global and thread-inclusive, `assert_memory`
 measurements cannot nest or overlap across sibling tasks or threads; a competing
 entry raises `BadRequestError`. A region in an async test must not `await` or
 otherwise yield to the event loop, because unrelated sibling allocations could
-contaminate it. Collection and imports finish before the measurement baseline.
+contaminate it. A task created inside the region can start a fresh measurement
+after the region exits. Collection and imports finish before the measurement baseline.
 If tracing is already active, snektest leaves the caller's
 tracing depth, live traces, historical peak, and ownership intact. Prior peak
 history is then included conservatively in the measured peak rather than reset.
