@@ -4,6 +4,40 @@ Notable user-facing changes are recorded here.
 
 ## Unreleased
 
+- Keep cleaning up fixtures after teardown raises cancellation or tries to
+  skip or xfail. Reap dependent tasks before their pending dependencies and
+  avoid spurious leak diagnostics during cooperative async setup cancellation.
+- Reject native ty baselines in typing contracts: they can hide failed
+  `assert_type` checks and broken imports. Unreadable configs now identify the
+  file. Repeated direct imports of the same typing marker are supported.
+- Preserve completed results and attempt host cleanup when a worker dies
+  during fixture publication, between cases or at shutdown. Report child
+  teardown interruptions explicitly. Worker request errors now stop dispatch
+  and exit 2 after cleanup instead of looking like worker crashes.
+- Cache local run-fixture decoding failures just as workers do. Allow a child
+  task to measure memory once the parent measurement has finished.
+- Apply markers and keywords to the combined selection after validating each
+  positional filter. Preserve keyword roots and directory walks across import
+  side effects. Keep dash-prefixed selectors copyable and allow failure history
+  from POSIX working directories containing `::`.
+- Collect test files beside same-named packages, handle surrogateescaped paths
+  and reject function names that cannot form selectors. Isolate synthetic test
+  imports across embedded runs and release them when local runs finish.
+- Keep standalone JSON parseable when shutdown callbacks print to stdout.
+  JUnit now preserves carriage returns and distinguishes repeated fixture
+  teardown failures. Invalid UTF-8 project configuration is a usage error.
+- Align wrapped diff and syntax markers with terminal cells, expand traceback
+  tabs consistently and omit unavailable syntax locations. Show differences
+  in clipped mapping keys, frozensets, blank lines and moved line breaks.
+- Preserve collection and background errors even when custom exception
+  formatting or class metadata access fails.
+- Keep the root field and generated query in malformed GraphQL error reports.
+  Reject invalid negative OpenAPI status restrictions during collection.
+- Validate existing benchmark snapshots before importing tests for an update.
+  Explain how to avoid duplicate identities without overwriting prior results.
+- Show setup requirements for schema examples and JUnit reports. Clarify
+  native custom check return values and delayed finalizer attribution.
+
 ## 0.17.1
 
 - Fix an asyncio cancellation left over from an earlier case turning a later

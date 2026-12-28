@@ -136,7 +136,7 @@ def test_indexed_case_hint_survives_workers_and_can_be_pasted() -> None:
     rerun = json.loads(_replay(project, notes[0].removeprefix("Did you mean: ")))
     assert_eq(
         [row["name"] for row in rerun["tests"]],
-        [f"{path}::test_order[buyer's $order; first]"],
+        [f"./{path}::test_order[buyer's $order; first]"],
     )
     assert_eq(sorted(p.name for p in project.glob("*-ran")), ["corrected-ran"])
 
@@ -220,7 +220,7 @@ def test_empty_narrowing_is_not_a_selector_miss(
 test_empty_narrowing_is_not_a_selector_miss.case(
     "marker-local",
     ("--mark", "slow"),
-    "No tests selected for filter `test_selection.py::test_selected`",
+    "No tests selected by marker 'slow'",
 )
 test_empty_narrowing_is_not_a_selector_miss.case(
     "marker-keyword-worker",

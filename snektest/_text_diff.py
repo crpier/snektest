@@ -46,9 +46,7 @@ def multiline_diff(actual: str, expected: str, index: int) -> str | None:
     actual_lines, actual_truncated = _bounded_lines(actual)
     expected_lines, expected_truncated = _bounded_lines(expected)
     truncated = actual_truncated or expected_truncated
-    if "".join(body for body, _ in actual_lines) == "".join(
-        body for body, _ in expected_lines
-    ):
+    if [body for body, _ in actual_lines] == [body for body, _ in expected_lines]:
         # With no visible content change, character context identifies the
         # exact differing boundary (or content outside the bounded window).
         if truncated:

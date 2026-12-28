@@ -3,6 +3,7 @@
 lazy import threading
 lazy from collections.abc import AsyncGenerator, Callable, Generator
 lazy from concurrent.futures import Future
+lazy from contextlib import contextmanager
 lazy from dataclasses import dataclass, field
 lazy from functools import partial, update_wrapper, wraps
 lazy from inspect import (
@@ -616,6 +617,17 @@ def fixture(
     if func is not None:
         return decorate(func)
     return decorate
+
+
+@contextmanager
+def preserve_run_fixture_catalog() -> Generator[None]:
+    """Local collection needs duplicate checks, not a persistent host catalog."""
+    previous = get_run_fixture_catalog()
+    try:
+        yield
+    finally:
+        _run_fixture_catalog.clear()
+        _run_fixture_catalog.update(previous)
 
 
 def reset_run_fixture_catalog() -> None:

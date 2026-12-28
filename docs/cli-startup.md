@@ -57,6 +57,12 @@ compatibility `snektest.cli.main` function does not restart an embedding process
 or change its startup policy/environment. The embedding application chooses its
 own Python flags. Executing a module as `__main__` intentionally selects standalone
 CLI behavior, including through `runpy`; it is not the embedding interface.
+After a standalone JSON command finishes, the coordinator flushes stdout and
+redirects descriptor 1 to the null device for interpreter shutdown. This keeps
+`atexit` and module finalizers from appending to the document. Their output is
+not part of `uncaptured_output`. This does not isolate a separate copy of the
+original descriptor or stop concurrent writers. Keep stderr separate from
+stdout. Direct `cli.main()` calls retain the embedding application's stdout.
 
 ## Validation
 

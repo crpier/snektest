@@ -627,15 +627,22 @@ def test_body_timeout_during_function_setup_is_not_parent_cancellation(
         from collections.abc import AsyncGenerator, Generator
         from snektest import fixture, test
 
+        events = []
+
         @fixture
         def dependency() -> Generator[None]:
             yield
-            print("dependency closed")
+            print(*events, "dependency closed", sep="; ")
 
         @fixture
         async def resource() -> AsyncGenerator[None]:
             dependency()
-            await anyio.sleep_forever()
+            try:
+                await anyio.sleep_forever()
+            finally:
+                with anyio.CancelScope(shield=True):
+                    await anyio.sleep(0.05)
+                events.append("setup unwound")
             yield
 
         @test(mark="fast")
@@ -653,11 +660,14 @@ def test_body_timeout_during_function_setup_is_not_parent_cancellation(
     assert_eq([case["status"] for case in result["tests"]], ["error", "passed"])
     case = result["tests"][0]
     assert_eq(case["exception"]["type"], "TestTimeoutError")
-    assert_eq(case["fixture_teardown_output"], "dependency closed\n")
+    assert_eq(case["fixture_teardown_output"], "setup unwound; dependency closed\n")
     assert_eq(result["fixture_teardown_failed"], 0)
 
 
 test_body_timeout_during_function_setup_is_not_parent_cancellation.case("local", ())
+test_body_timeout_during_function_setup_is_not_parent_cancellation.case(
+    "trio", ("--backend", "trio")
+)
 test_body_timeout_during_function_setup_is_not_parent_cancellation.case(
     "worker", ("--workers", "1")
 )
@@ -733,3 +743,162 @@ for (fixture_case_id, fixture_case), (arguments_id, arguments) in product(
     test_malformed_async_scope_reports_failure_and_continues_teardown.case(
         f"{fixture_case_id}-{arguments_id}", fixture_case, arguments
     )
+
+
+@cases(mark="slow")
+def test_teardown_signals_do_not_interrupt_cleanup(
+    scope: str, arguments: tuple[str, ...]
+) -> None:
+    path = create_test_file(
+        tmp_dir_fixture(),
+        dedent(f"""
+        import asyncio
+        from collections.abc import AsyncGenerator, Generator
+        from snektest import fixture, skip, test, xfail
+
+        @fixture(scope={scope!r})
+        def older() -> Generator[None]:
+            yield
+            print("older closed")
+
+        @fixture(scope={scope!r})
+        async def cancelled() -> AsyncGenerator[None]:
+            yield
+            raise asyncio.CancelledError("closing resource")
+
+        @fixture(scope={scope!r})
+        def sync_cancelled() -> Generator[None]:
+            yield
+            raise asyncio.CancelledError("sync cleanup")
+
+        @fixture(scope={scope!r})
+        def skipped() -> Generator[None]:
+            yield
+            skip("not applicable")
+
+        @fixture(scope={scope!r})
+        async def expected() -> AsyncGenerator[None]:
+            yield
+            xfail("known issue")
+
+        @test
+        async def test_load() -> None:
+            older()
+            await cancelled()
+            sync_cancelled()
+            skipped()
+            await expected()
+
+        @test
+        def test_following() -> None:
+            pass
+        """),
+        name="test_teardown_signals",
+    )
+    result = run_test_subprocess(path, *arguments)
+    assert_eq(result["returncode"], 1, msg=result["stdout"] + result["stderr"])
+    assert_eq([case["status"] for case in result["tests"]], ["passed", "passed"])
+    report = result["tests"][0] if scope == "function" else result
+    prefix = "fixture" if scope == "function" else scope
+    assert_eq(report[f"{prefix}_teardown_output"], "older closed\n")
+    failures = report[f"{prefix}_teardown_failures"]
+    assert_eq(
+        [
+            (f["fixture_name"], f["exception"]["type"], f["exception"]["message"])
+            for f in failures
+        ],
+        [
+            (
+                "expected",
+                "FixtureError",
+                "Cannot xfail during fixture teardown: known issue",
+            ),
+            (
+                "skipped",
+                "FixtureError",
+                "Cannot skip during fixture teardown: not applicable",
+            ),
+            ("sync_cancelled", "CancelledError", "sync cleanup"),
+            ("cancelled", "CancelledError", "closing resource"),
+        ],
+    )
+
+
+for scope, (mode, arguments) in product(
+    ("function", "session", "run"), (("local", ()), ("worker", ("--workers", "1")))
+):
+    test_teardown_signals_do_not_interrupt_cleanup.case(
+        f"{scope}-{mode}", scope, arguments
+    )
+
+
+@cases(mark="slow")
+def test_pending_dependents_reap_children_before_dependencies(
+    scope: str, *, cancel: bool
+) -> None:
+    path = create_test_file(
+        tmp_dir_fixture(),
+        dedent(f"""
+        import asyncio
+        from collections.abc import AsyncGenerator
+        from snektest import fixture, test
+
+        ready = asyncio.Event()
+        children = []
+
+        async def background(name: str) -> None:
+            try:
+                if name == "service":
+                    ready.set()
+                await asyncio.Event().wait()
+            finally:
+                print(name, "closed")
+
+        @fixture(scope={scope!r})
+        async def service() -> AsyncGenerator[None]:
+            children.append(asyncio.create_task(background("service")))
+            await asyncio.Event().wait()
+            yield
+
+        @fixture(scope={scope!r})
+        async def client() -> AsyncGenerator[None]:
+            children.append(asyncio.create_task(background("client")))
+            await service()
+            yield
+
+        @test
+        async def test_leave_pending() -> None:
+            task = asyncio.create_task(client())
+            children.append(task)
+            async with asyncio.timeout(2):
+                await ready.wait()
+                if {cancel!r}:
+                    task.cancel()
+                    try:
+                        await task
+                    except asyncio.CancelledError:
+                        pass
+        """),
+        name="test_pending_order",
+    )
+    result = run_test_subprocess(path)
+    assert_eq(result["returncode"], 1, msg=result["stdout"] + result["stderr"])
+    report = result["tests"][0] if scope == "function" else result
+    prefix = "fixture" if scope == "function" else scope
+    assert_eq(report[f"{prefix}_teardown_output"], "client closed\nservice closed\n")
+    failures = report[f"{prefix}_teardown_failures"]
+    assert_eq(
+        [f["exception"]["type"] for f in failures],
+        ["FixtureTaskLeakError"] * (4 if scope == "function" and not cancel else 2),
+    )
+
+
+test_pending_dependents_reap_children_before_dependencies.case(
+    "function", "function", cancel=False
+)
+test_pending_dependents_reap_children_before_dependencies.case(
+    "session", "session", cancel=False
+)
+test_pending_dependents_reap_children_before_dependencies.case(
+    "cancelled", "function", cancel=True
+)

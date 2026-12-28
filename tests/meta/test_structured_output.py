@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -21,6 +22,7 @@ from snektest import (
     assert_not_in,
     assert_true,
     cases,
+    skip,
     test,
 )
 from snektest.cli import run_tests_programmatic
@@ -813,7 +815,7 @@ async def test_junit_sanitization_keeps_json_originals() -> None:
         create_test_file,
         tmp_dir,
         "from snektest import test\n@test(mark='fast')\n"
-        "def test_output() -> None:\n    print('before\\x00after')\n",
+        "def test_output() -> None:\n    print('before\\x00after\\rprogress\\r\\nend')\n",
         name="test_xml_control",
     )
     junit_file = tmp_dir / "report.xml"
@@ -824,9 +826,11 @@ async def test_junit_sanitization_keeps_json_originals() -> None:
     document = await asyncio.to_thread(ElementTree.parse, junit_file)
 
     assert_eq(result["returncode"], 0)
-    assert_eq(result["tests"][0]["captured_output"], "before\x00after\n")
+    assert_eq(
+        result["tests"][0]["captured_output"], "before\x00after\rprogress\r\nend\n"
+    )
     output = assert_is_not_none(document.getroot().find("testcase/system-out"))
-    assert_eq(output.text, "before\ufffdafter\n")
+    assert_eq(output.text, "before\ufffdafter\rprogress\r\nend\n")
 
 
 @cases(mark="slow")
@@ -890,3 +894,126 @@ test_warning_formatter_failure_keeps_json_complete.case(
 test_warning_formatter_failure_keeps_json_complete.case(
     "worker-exit", ("--workers", "1"), "SystemExit(7)"
 )
+
+
+@test(mark="slow")
+def test_json_collects_surrogateescaped_paths() -> None:
+    """An ASCII filesystem codec must not prevent hashing discovery paths."""
+    if os.name != "posix":
+        skip("POSIX filesystem byte paths")
+    directory = tmp_dir_fixture() / "café"
+    directory.mkdir()
+    path = create_test_file(
+        directory,
+        "from snektest import test\n@test\ndef test_ok(): pass\n",
+        name="test_é",
+    )
+    completed = subprocess.run(
+        [
+            sys.executable,
+            "-X",
+            "utf8=0",
+            "-m",
+            "snektest",
+            "--json-output",
+            "--no-cache",
+            str(path),
+        ],
+        env={**os.environ, "LC_ALL": "C", "LANG": "C"},
+        capture_output=True,
+        check=False,
+    )
+    assert_eq(completed.returncode, 0, msg=repr(completed.stdout))
+    assert_eq(json.loads(completed.stdout)["passed"], 1)
+
+
+@test(mark="slow")
+def test_json_shutdown_output_stays_out_of_document() -> None:
+    directory = tmp_dir_fixture()
+    path = create_test_file(
+        directory,
+        dedent("""
+            import atexit
+            import os
+            from snektest import test
+
+            @atexit.register
+            def shutdown():
+                print("shutdown")
+                os.write(1, b"raw shutdown")
+
+            @test
+            def test_ok():
+                os.write(1, b"during run")
+        """),
+    )
+    result = run_test_subprocess(path, "--no-cache")
+    assert_eq(result["returncode"], 0)
+    assert_eq(result["uncaptured_output"], "during run")
+
+    # Calling main directly does not surrender the embedding process's stdout.
+    source = dedent("""
+        from snektest.cli import main
+        try:
+            main()
+        except SystemExit:
+            print("host resumed")
+            raise
+    """)
+    embedded = subprocess.run(
+        [sys.executable, "-c", source, "--json-output", "--no-cache", str(path)],
+        capture_output=True,
+        check=False,
+    )
+    assert_eq(embedded.returncode, 0)
+    assert_in(b"host resumed", embedded.stdout)
+    assert_in(b"raw shutdown", embedded.stdout)
+
+
+@test(mark="slow")
+def test_junit_distinguishes_repeated_teardowns() -> None:
+    directory = tmp_dir_fixture()
+    path = create_test_file(
+        directory,
+        dedent("""
+            from snektest import fixture, test
+
+            @fixture(scope="session")
+            def shared():
+                yield
+                raise RuntimeError("session teardown")
+
+            @fixture
+            def local():
+                yield
+                raise RuntimeError("function teardown")
+
+            @test
+            def test_ok():
+                shared()
+                local()
+                local()
+        """),
+    )
+    report = directory / "repeated.xml"
+    result = run_test_subprocess(
+        path,
+        "--no-cache",
+        "--workers",
+        "2",
+        "--junit-output",
+        str(report),
+        str(path),
+        timeout=15,
+    )
+    assert_eq(result["returncode"], 1)
+    assert_eq(result["session_teardown_failed"], 2)
+    assert_eq(result["fixture_teardown_failed"], 4)
+    suite = ElementTree.parse(report).getroot()  # noqa: S314 -- this test wrote the report
+    errors = suite.findall("testcase[error]")
+    assert_eq(len(errors), 6)
+    names = {case.attrib["name"] for case in errors}
+    assert_eq(len(names), 6)
+    assert_in("session teardown[shared]", names)
+    assert_in("session teardown[shared] #2", names)
+    assert_in(f"{path}::test_ok::teardown[local] #4", names)

@@ -6,7 +6,7 @@ can look like spaces. Register data, not fixture calls: arguments run at import.
 Use explicit loops for Cartesian products.
 
 Save as test_parametrize.py. Find the loop's registration line with verbose
-collection, then copy and quote one exact selector:
+collection, then copy and quote one exact selector (keep any ./ prefix):
     snektest --collect-only -v test_parametrize.py::test_cartesian_product
     snektest 'test_parametrize.py::test_cartesian_product[hello-world]'
 

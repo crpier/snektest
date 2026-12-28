@@ -9,7 +9,9 @@ None) give exit 2. For unexpected failures, use exception.add_note(text) to
 provide context. Reporters read stored notes rather than custom properties.
 
 JUnit retains captured passing output even during benchmark baseline updates
-and comparisons. It replaces XML-forbidden characters with U+FFFD.
+and comparisons. It preserves carriage returns, replaces XML-forbidden
+characters with U+FFFD and numbers repeated teardown errors within a scope.
+Use fixture teardown, not atexit, for output the JSON report should include.
 JSON and programmatic outcomes retain the original strings.
 """
 

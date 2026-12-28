@@ -648,6 +648,30 @@ def test_update_rejects_existing_writer_lock() -> None:
 
 
 @test(mark="medium")
+def test_repeated_benchmark_case_preserves_snapshot_and_explains_recovery() -> None:
+    with tempfile.TemporaryDirectory() as temporary_directory:
+        root = Path(temporary_directory)
+        source = _project_file(root)
+        baseline = _create_baseline(root, source, _measurement(median_seconds=0.001))
+        original = baseline.path.read_bytes()
+
+        with assert_raises(BadRequestError, match="Select each case once"):
+            _ = BenchmarkBaseline.update(
+                baseline.path,
+                project_root=root,
+                test_results=[
+                    _test_result(source, _measurement(median_seconds=0.002)),
+                    _test_result(source, _measurement(median_seconds=0.003)),
+                ],
+                filter_items=[FilterItem(str(source)), FilterItem(str(source))],
+                mark=None,
+                current_machine=_machine(),
+            )
+
+        assert_eq(baseline.path.read_bytes(), original)
+
+
+@test(mark="medium")
 def test_duplicate_region_name_is_rejected_in_baseline_mode() -> None:
     """Call order never disambiguates two persisted regions with one name."""
     with tempfile.TemporaryDirectory() as temporary_directory:

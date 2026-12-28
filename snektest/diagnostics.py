@@ -16,6 +16,7 @@ lazy from typing import cast
 
 lazy from snektest._exception_groups import group_children
 lazy from snektest._exception_notes import plain_note_text, stored_exception_notes
+lazy from snektest._type_names import qualified_type_name, type_name
 lazy from snektest.models import (
     AssertionDiagnostic,
     AssertionFailure,
@@ -85,14 +86,14 @@ def _safe_string(value: object) -> str:
     try:
         return _bounded_text(str(value))
     except BaseException as exc:
-        return f"<str failed: {type(exc).__name__}>"
+        return f"<str failed: {type_name(type(exc))}>"
 
 
 def _safe_repr(value: object) -> str:
     try:
         return _bounded_text(repr(value))
     except BaseException as exc:
-        return f"<repr failed: {type(exc).__name__}>"
+        return f"<repr failed: {type_name(type(exc))}>"
 
 
 def _snapshot_value(  # noqa: C901, PLR0911
@@ -220,12 +221,6 @@ def _snapshot_frames(traceback: TracebackType | None) -> tuple[DiagnosticFrame, 
     return tuple(frames)
 
 
-def _qualified_type_name(exception_type: type[BaseException]) -> str:
-    if exception_type.__module__ == "builtins":
-        return exception_type.__qualname__
-    return f"{exception_type.__module__}.{exception_type.__qualname__}"
-
-
 def _fixture_setup_note(traceback: TracebackType | None) -> str | None:
     steps: list[FixtureSetupStep] = []
     current = traceback
@@ -329,8 +324,8 @@ def _snapshot_exception(
         return ExceptionDiagnostic(
             frames=(),
             message=_safe_string(exception),
-            qualified_type_name=_qualified_type_name(exception_type),
-            type_name=exception_type.__name__,
+            qualified_type_name=qualified_type_name(exception_type),
+            type_name=type_name(exception_type),
         )
 
     seen.add(id(exception))
@@ -377,8 +372,8 @@ def _snapshot_exception(
     return ExceptionDiagnostic(
         frames=_snapshot_frames(traceback),
         message=_safe_string(exception),
-        qualified_type_name=_qualified_type_name(exception_type),
-        type_name=exception_type.__name__,
+        qualified_type_name=qualified_type_name(exception_type),
+        type_name=type_name(exception_type),
         assertion=(
             snapshot_assertion_failure(cast("AssertionFailure", exception))
             if issubclass(type(exception), AssertionFailure)

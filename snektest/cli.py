@@ -1,4 +1,5 @@
 lazy import asyncio
+lazy import os
 lazy import sys
 lazy from collections.abc import Callable, Coroutine, Generator
 lazy from contextlib import closing, contextmanager, nullcontext, suppress
@@ -1099,6 +1100,13 @@ async def _run_configured_script(  # noqa: C901, PLR0911, PLR0912, PLR0915
             project_root=project_root,
         )
 
+    elif options.update_benchmark_baseline is not None and project_root is not None:
+        await run_sync(
+            BenchmarkBaseline.validate_update_target,
+            Path(options.update_benchmark_baseline),
+            project_root=project_root,
+        )
+
     rerun = order_replay = None
     if not options.json_output:
         rerun = _rerun_invocation(options, project_config)
@@ -1291,6 +1299,18 @@ def _standalone_runner(invocation: _CliInvocation) -> int:
         return completion.finish(
             run(lambda: _execute_cli(invocation, options), backend=options.backend)
         )
+
+
+def _standalone_main() -> Never:
+    invocation = _CliInvocation(sys.argv[1:])
+    status = _main_inner(invocation)
+    if invocation.json_output():
+        # Only the standalone process owns stdout through interpreter shutdown.
+        # Neither atexit nor module finalizers can add to a published document.
+        sys.stdout.flush()
+        with Path(os.devnull).open("wb") as sink:
+            os.dup2(sink.fileno(), 1)
+    sys.exit(status)
 
 
 def main() -> None:

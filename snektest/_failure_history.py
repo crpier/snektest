@@ -38,9 +38,18 @@ def _cache_home() -> Path | None:
     return home / ("Library/Caches" if sys.platform == "darwin" else ".cache")
 
 
-def _selector_parts(selector: str) -> tuple[Path, str]:
+def _selector_parts(selector: str, *, stored: bool = False) -> tuple[Path, str]:
     path_text, separator, test = selector.partition("::")
-    path = Path(path_text)
+    if stored and os.name == "posix" and path_text.startswith("file:"):
+        path = Path.from_uri(path_text)
+        if "::" not in str(path) or path.as_uri() != path_text:
+            msg = "Invalid escaped history path"
+            raise ValueError(msg)
+    else:
+        path = Path(path_text)
+        if stored and (not path.is_absolute() or str(path) != path_text):
+            msg = "Failure history selectors must use absolute test file paths"
+            raise ValueError(msg)
     if (
         not separator
         or not path.name.startswith("test_")
@@ -99,15 +108,15 @@ def _filter_from_selector(selector: object, relative_to: Path | None) -> FilterI
     if not isinstance(selector, str):
         msg = "Failure history selectors must be strings"
         raise TypeError(msg)
-    path, test = _selector_parts(selector)
-    if not path.is_absolute() or str(path) != selector.partition("::")[0]:
-        msg = "Failure history selectors must use absolute test file paths"
-        raise ValueError(msg)
+    path, test = _selector_parts(selector, stored=True)
     if not path.is_file():
         msg = f"Stale --failed history: {str(path)[:200]!r} is not an existing test file. {_GUIDANCE}"
         raise BadRequestError(msg)
     if relative_to is not None:
         path = _relative_discovery_path(path, relative_to)
+    if "::" in str(path):
+        msg = "Cannot replay this selector from the current directory"
+        raise ValueError(msg)
     return FilterItem(f"{path}::{test}", exact=True)
 
 
@@ -138,10 +147,10 @@ def _serialize(selectors: tuple[str, ...], cwd: Path) -> bytes:
                 msg = "Ambiguous drive-relative or rooted path"
                 raise ValueError(msg)
             path = cwd / path
-        if "::" in str(path):
-            msg = "Absolute test path contains the selector delimiter"
-            raise ValueError(msg)
-        absolute = f"{path}::{test}"
+        # A POSIX cwd may contain '::' even when the discovery path does not.
+        # Escape only those absolute paths; case IDs remain literal.
+        stored_path = path.as_uri() if "::" in str(path) else str(path)
+        absolute = f"{stored_path}::{test}"
         # Also bound the intermediate strings before JSON encoding.
         remaining -= len(absolute) + 3
         if remaining < 0:

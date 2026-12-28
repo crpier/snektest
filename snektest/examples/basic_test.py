@@ -6,10 +6,12 @@ observed values first and expected values second. Bind narrowing helpers' return
 values to preserve the narrowed type. For precise diagnostics on dataclasses,
 check the relevant fields directly, such as `assert actual.tags == expected.tags`.
 
-Check rejection, preserved state, and recovery together:
+Use named functions, not lambdas: the function name must be a Python identifier
+so you can rerun a selector. Check rejection, preserved state, and recovery together:
     snektest --collect-only test_basic.py
     snektest test_basic.py::test_rejected_reservation_leaves_stock_available
 
+For a wrapped structured diff, read each marker row with the row just above it.
 See `snektest --agent-docs philosophy` for choosing observations and
 `snektest --agent-docs assertions` for assertion behavior and diagnostics.
 """
@@ -83,7 +85,10 @@ def test_exception_message_match() -> None:
 
 @test(mark="fast")
 def test_structured_comparison_diagnostic() -> None:
-    """A captured failure identifies the nested path, not just two large reprs."""
+    """A captured failure identifies the nested path, not just two large reprs.
+
+    Long keys can be clipped; match the short hash in the path to the key list.
+    """
     with assert_raises(AssertionFailure) as mismatch:
         assert_eq({"types": ["int", "str"]}, {"types": ["int", "bytes"]})
     assert_in("At $['types'][1]: 'str' != 'bytes'", str(mismatch.exception))

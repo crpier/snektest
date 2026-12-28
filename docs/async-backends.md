@@ -54,7 +54,11 @@ require async fixtures. For standalone setup, an ordinary async context manager
 runs in its caller's task rather than using this registry-owned driver.
 
 Shared cached setup survives a cancelled waiter. Function setup follows its
-waiter's cancellation. Every attempted setup retains cleanup ownership, including
+waiter's cancellation. A setup still unwinding from that request isn't an
+additional leak. Its cleanup budget still applies. When setups are waiting on
+each other at shutdown, dependent tasks are reaped before dependency tasks;
+concurrent setup finalizers themselves can interleave.
+Every attempted setup retains cleanup ownership, including
 before its task first runs. Function loads after teardown starts remain rejected.
 Dependency ordering, descriptor-copy publication, and warning attribution stay
 unchanged. Setup warnings reach the waiter; later fixture-background warnings

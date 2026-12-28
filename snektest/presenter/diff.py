@@ -5,6 +5,7 @@ lazy from typing import Any, cast
 
 lazy from rich.console import Console
 
+lazy from snektest._terminal_rows import terminal_rows
 lazy from snektest.models import (
     AssertionDiagnostic,
     AssertionFailure,
@@ -23,6 +24,12 @@ def _display_value(value: DiagnosticValue) -> Any:
             _display_value(key): _display_value(item) for key, item in value.entries
         }
     return value
+
+
+def _headline(console: Console, message: str) -> None:
+    for line in message.split("\n"):
+        for row, _ in terminal_rows(line, "", console.width - 8):
+            console.out(f"E       {row}", style="red", highlight=False)
 
 
 def render_assertion_failure(
@@ -53,13 +60,13 @@ def render_assertion_failure(
         expected = _display_value(expected) if expected is not None else None
 
     if isinstance(actual, list) and isinstance(expected, list):
-        console.print(f"E       {message}", style="red", markup=False)
+        _headline(console, str(message))
         # I'm just casting list[Unknown] to list[Any] here to please our strict type check rules
         actual = cast("list[Any]", actual)
         expected = cast("list[Any]", expected)
         render_list_diff(console, actual, expected, ndiff_func=ndiff_func)
     elif isinstance(actual, dict) and isinstance(expected, dict):
-        console.print(f"E       {message}", style="red", markup=False)
+        _headline(console, str(message))
         # I'm just casting dict[Unknown] to list[Any] here to please our strict type check rules
         actual = cast("dict[Any, Any]", actual)
         expected = cast("dict[Any, Any]", expected)
@@ -76,7 +83,7 @@ def render_assertion_failure(
             ndiff_func=ndiff_func,
         )
     else:
-        console.print(f"E       {message}", style="red", markup=False)
+        _headline(console, str(message))
         return
 
 
@@ -93,8 +100,8 @@ def _length_mismatch_message(actual_len: int, expected_len: int) -> str | None:
     if actual_len == expected_len:
         return None
     if actual_len > expected_len:
-        return f"E       Left contains {actual_len - expected_len} more items"
-    return f"E       Right contains {expected_len - actual_len} more items"
+        return f"Left contains {actual_len - expected_len} more items"
+    return f"Right contains {expected_len - actual_len} more items"
 
 
 def _print_ndiff(
@@ -104,19 +111,24 @@ def _print_ndiff(
     *,
     ndiff_func: Callable[[list[str], list[str]], Any] = difflib.ndiff,
 ) -> None:
-    style_by_prefix: dict[str, str] = {
-        "- ": "red",
-        "+ ": "green",
-        "? ": "dim red",
-        "  ": "red",
-    }
-
-    for line in ndiff_func(expected_lines, actual_lines):
-        prefix = line[:2]
-        style = style_by_prefix.get(prefix)
-        if style is None:
+    # ndiff emits an optional marker line immediately after its content.
+    # Consume it before folding so even a change spanning rows stays attached.
+    diff = iter(ndiff_func(expected_lines, actual_lines))
+    line = next(diff, None)
+    while line is not None:
+        prefix, content = line[:2], line[2:]
+        line = next(diff, None)
+        if prefix not in ("- ", "+ ", "  "):
             continue
-        console.print(f"E       {line}", style=style, markup=False)
+        marks = ""
+        if line is not None and line.startswith("? "):
+            marks = line[2:].rstrip("\n")
+            line = next(diff, None)
+        style = "green" if prefix == "+ " else "red"
+        for row, marker in terminal_rows(content, marks, console.width - 10):
+            console.out(f"E       {prefix}{row}", style=style, highlight=False)
+            if marker:
+                console.out(f"E       ? {marker}", style="yellow", highlight=False)
 
 
 def render_list_diff(
@@ -131,22 +143,19 @@ def render_list_diff(
 
     diff_idx = _first_diff_index(actual, expected)
     if diff_idx is not None:
-        console.print(
-            f"E       At index {diff_idx} diff: {actual[diff_idx]!r} != {expected[diff_idx]!r}",
-            style="red",
-            markup=False,
+        _headline(
+            console,
+            f"At index {diff_idx} diff: {actual[diff_idx]!r} != {expected[diff_idx]!r}",
         )
     else:
         msg = _length_mismatch_message(len(actual), len(expected))
         if msg is not None:
-            console.print(msg, style="red", markup=False)
+            _headline(console, msg)
 
     console.print("E       ", style="red", markup=False)
 
-    # Budget the pformat width so the printed line -- the 8-char "E       "
-    # prefix plus ndiff's own 2-char "- "/"+ "/"? " marker plus the content --
-    # fits the terminal. Otherwise a boundary line wraps and detaches ndiff
-    # caret ("? ^^^") lines from the content they annotate (finding 4).
+    # Reserve both prefixes for pprint. The row renderer handles any
+    # remaining overflow (wide characters and indivisible values).
     pformat_width = max(console.width - 10, 1)
     expected_lines = pprint.pformat(expected, width=pformat_width).splitlines()
     actual_lines = pprint.pformat(actual, width=pformat_width).splitlines()
@@ -169,20 +178,7 @@ def render_dict_diff(
     expected_lines = pprint.pformat(expected, width=pformat_width).splitlines()
     actual_lines = pprint.pformat(actual, width=pformat_width).splitlines()
 
-    diff = ndiff_func(expected_lines, actual_lines)
-
-    for line in diff:
-        match line[:2]:
-            case "- ":
-                console.print(f"E       {line}", style="red", markup=False)
-            case "+ ":
-                console.print(f"E       {line}", style="green", markup=False)
-            case "? ":
-                console.print(f"E       {line}", style="yellow", markup=False)
-            case "  ":
-                console.print(f"E       {line}", style="red", markup=False)
-            case _:
-                ...
+    _print_ndiff(console, expected_lines, actual_lines, ndiff_func=ndiff_func)
 
 
 def render_multiline_string_diff(
@@ -195,15 +191,6 @@ def render_multiline_string_diff(
     """Colored diff output for multiline strings using difflib."""
     console.print()
 
-    diff_lines = ndiff_func(expected.splitlines(), actual.splitlines())
-
-    for line in diff_lines:
-        match line[:2]:
-            case "+ ":
-                console.print(f"E       {line}", style="green", markup=False)
-            case "- ":
-                console.print(f"E       {line}", style="red", markup=False)
-            case "? ":
-                console.print(f"E       {line}", style="yellow", markup=False)
-            case _:
-                console.print(f"E       {line}", markup=False)
+    _print_ndiff(
+        console, expected.splitlines(), actual.splitlines(), ndiff_func=ndiff_func
+    )

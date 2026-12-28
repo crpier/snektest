@@ -591,3 +591,21 @@ def test_schema_negative_generation_rejects_non_4xx_status() -> None:
             )
 
         assert_in("expected statuses must all be 4xx", str(raised.exception))
+
+
+@cases(mark="medium")
+def test_negative_schema_requires_integer_statuses(statuses: object) -> None:
+    """Reject non-integer statuses at declaration, before schema loading."""
+    with assert_raises(BadRequestError, match="4xx integers"):
+        _ = test_schema(
+            "missing.json",
+            base_url="http://127.0.0.1:8000",
+            generation="negative",
+            expected_statuses=statuses,  # ty: ignore[invalid-argument-type]
+        )
+
+
+test_negative_schema_requires_integer_statuses.case("text", (400, "422"))
+test_negative_schema_requires_integer_statuses.case("float", (422.0,))
+test_negative_schema_requires_integer_statuses.case("fraction", (422.5,))
+test_negative_schema_requires_integer_statuses.case("scalar", 422)

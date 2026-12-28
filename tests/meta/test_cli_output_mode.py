@@ -339,3 +339,17 @@ test_invalid_info_combination_resolves_report_mode.case(
     "Unknown `tool.snektest` key",
     json_mode=False,
 )
+
+
+@test(mark="slow")
+def test_invalid_utf8_project_is_a_configuration_error() -> None:
+    directory = temporary_directory()
+    _ = (directory / "pyproject.toml").write_bytes(b"[tool.snektest]\n# \xff\n")
+    _ = (directory / "test_sample.py").write_text(
+        "raise RuntimeError('unexpected import')", encoding="utf-8"
+    )
+    completed = _cli(directory, "--json-output")
+    assert_eq(completed.returncode, 2)
+    error = json.loads(completed.stdout)["error"]
+    assert_eq(error["category"], "configuration")
+    assert_in("pyproject.toml", error["message"])

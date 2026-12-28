@@ -119,9 +119,17 @@ def create_backend(name: BackendName) -> MemoryBackend:
     raise BadRequestError(msg)
 
 
+@dataclass(slots=True)
+class _MeasurementOwner:
+    # Copied contexts share this lifetime even after the parent resets its token.
+    active: bool = True
+
+
+type MeasurementToken = Token[_MeasurementOwner | None]
+
 _measurement_lock = Lock()
-_measurement_active: ContextVar[bool] = ContextVar(
-    "snektest_memory_measurement_active", default=False
+_measurement_owner: ContextVar[_MeasurementOwner | None] = ContextVar(
+    "snektest_memory_measurement_owner", default=None
 )
 _measurement_sink: ContextVar[list[MemoryMeasurement] | None] = ContextVar(
     "snektest_memory_measurement_sink", default=None
@@ -130,10 +138,11 @@ _measurement_sink: ContextVar[list[MemoryMeasurement] | None] = ContextVar(
 
 def is_measurement_active() -> bool:
     """Whether an `assert_memory` block is currently open on this context."""
-    return _measurement_active.get()
+    owner = _measurement_owner.get()
+    return owner is not None and owner.active
 
 
-def enter_measurement() -> Token[bool]:
+def enter_measurement() -> MeasurementToken:
     """Claim process-global tracing and mark the current context active."""
     if not _measurement_lock.acquire(blocking=False):
         msg = (
@@ -142,16 +151,18 @@ def enter_measurement() -> Token[bool]:
         )
         raise BadRequestError(msg)
     try:
-        return _measurement_active.set(True)
+        return _measurement_owner.set(_MeasurementOwner())
     except BaseException:
         _measurement_lock.release()
         raise
 
 
-def exit_measurement(token: Token[bool]) -> None:
+def exit_measurement(token: MeasurementToken) -> None:
     """Clear context ownership and release process-global tracing."""
     try:
-        _measurement_active.reset(token)
+        if (owner := _measurement_owner.get()) is not None:
+            owner.active = False
+        _measurement_owner.reset(token)
     finally:
         _measurement_lock.release()
 

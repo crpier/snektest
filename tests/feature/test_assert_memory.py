@@ -12,6 +12,7 @@ from snektest import (
     assert_false,
     assert_ge,
     assert_in,
+    assert_is_not_none,
     assert_lt,
     assert_memory,
     assert_raises,
@@ -269,3 +270,18 @@ async def test_custom_assert_reads_peak_bytes() -> None:
         del payload
 
     assert_ge(measurement.peak_bytes, _MB // 2)
+
+
+@test(mark="fast")
+async def test_child_created_during_measurement_can_measure_after_exit() -> None:
+    """A copied task context does not extend the parent measurement's lifetime."""
+
+    async def measure() -> int:
+        with assert_memory(peak_below=8 * _MB) as child:
+            _ = bytearray(_MB)
+        return child.peak_bytes
+
+    task: asyncio.Task[int] | None = None
+    with assert_memory(peak_below=8 * _MB):
+        task = asyncio.create_task(measure())
+    assert_ge(await assert_is_not_none(task), _MB)

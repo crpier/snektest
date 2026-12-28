@@ -9,6 +9,7 @@ lazy from snektest import (
     assert_in,
     assert_is,
     assert_lt,
+    assert_ne,
     assert_not_in,
     assert_raises,
     cases,
@@ -580,3 +581,25 @@ def test_opaque_dataclass_hint_does_not_read_fields_or_metaclass_attributes() ->
     message = str(caught.exception)
     assert_in("Compare the relevant fields directly", message)
     assert_not_in("tax_cents", message)
+
+
+@test(mark="fast")
+def test_long_key_paths_match_distinct_key_previews_even_for_middle_changes() -> None:
+    a = b"x" * 120 + b"A" + b"y" * 120
+    b = b"x" * 120 + b"B" + b"y" * 120
+    with assert_raises(AssertionFailure) as caught:
+        assert_eq({a: 1, b: 2}, {a: 9, b: 8})
+
+    message = str(caught.exception)
+    first, second = [
+        line.removeprefix("At $[").split("]: ")[0]
+        for line in message.splitlines()
+        if line.startswith("At $")
+    ]
+    assert_ne(first, second)
+    assert_in(f"Differing keys: [{first}, {second}]", message)
+    assert_not_in("x" * 120, message)
+    with assert_raises(AssertionFailure) as absent:
+        assert_eq({a: 1}, {b: 2})
+    assert_in(f"Missing keys (expected only): [{second}]", str(absent.exception))
+    assert_in(f"Extra keys (actual only): [{first}]", str(absent.exception))

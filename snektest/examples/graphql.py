@@ -6,7 +6,8 @@ a raw __schema object or a successful data-wrapped introspection response.
 The mutation test below can repeat writes during shrinking. Pass the headers
 provider as a function; Snektest calls it when a case runs.
 HTTP server-error diagnostics include the status code and generated operation.
-Subscriptions and complete response-type validation are unsupported.
+Malformed error details still fail. Add checks for a required status or data
+field; subscriptions and complete response-type validation are unsupported.
 """
 
 lazy from collections.abc import Generator
@@ -31,6 +32,7 @@ def graphql_headers() -> Generator[dict[str, str]]:
 
 def require_request_id(_context: Any, response: Any, _case: Any) -> None:
     """Require a response header in addition to the GraphQL error checks."""
+    # Raise on failure; returning False does not fail a native check.
     assert_in("x-request-id", response.headers)
 
 

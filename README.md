@@ -182,7 +182,10 @@ snektest 'test_parametrize.py::test_price[small]'
 List example names with `snektest --examples`. Use `--example basic` for
 assertions, `--example async` for properties, `--example stateful` for
 [controlled delivery orders](#controlled-stateful-testing), and `--example anyio`
-for backends.
+for backends. The `schema` and `graphql` examples are templates: install
+`snektest[schema]`, supply `openapi.json` or `schema.graphql` respectively in
+the working directory, and adapt the tests to a disposable service.
+
 `--llms [TOPIC]` is an alias for `--agent-docs [TOPIC]`. Use `--agent-docs all`
 (or `--llms all`) for the quick start and every topic in one Markdown reference.
 These informational commands do not collect tests.
@@ -552,10 +555,11 @@ A nonempty helper `msg=` replaces the automatic explanation.
 
 Exact built-in values can show nested key/index paths, the first missing or
 extra item after a matching sequence prefix, and missing or extra set members
-(small primitives or one level of `frozenset` bundles). Multiline strings can
-show expected-to-actual diffs even inside containers, with trailing whitespace
-and changed line endings made visible. Long strings and bytes use separate
-zero-based character and byte offsets.
+(small primitives or one level of `frozenset` bundles). Short hashes help
+distinguish clipped key paths and bundles. Multiline strings can show
+expected-to-actual diffs even inside containers, including moved line breaks
+and added blank lines. Trailing whitespace and changed line endings are visible.
+Long strings and bytes use separate zero-based character and byte offsets.
 
 Diagnostics don't call custom hooks or inspect object fields, but a mapping can
 still show differences at safe sibling keys. For precise dataclass diagnostics,
@@ -686,8 +690,11 @@ session fixture does not discard the earlier attempt's cleanup. Shared async
 session setup remains fixture-owned when a test cancels its waiter, so a later
 test can finish loading it. At scope teardown, cancellation of unfinished setup
 is bounded too; resistance and cleanup errors become fixture teardown diagnostics.
-Function setup left pending when its test returns counts as abandoned fixture
-work and is cleaned before the next test. Use `try`/`finally` around background-task setup as well as the
+Unfinished function setup counts as abandoned work unless it is already
+unwinding after its waiter was cancelled. Snektest waits for that cleanup
+before the next test. If dependent setups are still waiting on one another
+at shutdown, Snektest reaps the dependent's tasks first. This doesn't order
+concurrent `finally` blocks inside setup. Use `try`/`finally` around background-task setup as well as the
 fixture's `yield` to stop tasks yourself on either path.
 
 #### AnyIO and native async backends
@@ -896,6 +903,9 @@ writes a baseline when the run, fixture teardown, or collection fails.
 Comparison ignores stored entries outside the current run. A renamed opted-in
 region therefore fails as a missing current baseline; an update over the old and
 new scope removes the stale identity and records the new one.
+An update checks any existing snapshot before test imports, then rereads it
+under the write lock. Select each benchmark case once, including through file
+aliases. Duplicate region identities can only be detected after measurement.
 Updates use a sidecar lock and atomic replacement. Concurrent writers fail
 instead of overwriting one another; if a process is killed during an update,
 remove the reported stale `.lock` file before retrying.
@@ -1057,8 +1067,9 @@ imports and checker setup are errors, not proof of a successful rejection. The
 marker is not supported in ordinary runtime tests.
 
 Use direct Snektest imports for assertion markers: imported aliases and qualified
-module imports work, including imports inside static bodies. Marker resolution
-uses source bindings rather than mutable runtime globals. Copied, re-exported,
+module imports work, including imports inside static bodies. Repeated imports
+must bind the same name to the same marker. Snektest resolves markers from
+source bindings, not mutable runtime globals. Copied, re-exported,
 and dynamically looked-up marker values are unsupported. Keep source files
 unchanged during a run; detected edits are errors. Source checks are not atomic
 filesystem protection against concurrent writers.
@@ -1078,9 +1089,14 @@ isolated strict rules, not ambient project configuration or `TY_CONFIG_FILE`.
 The checker defaults to the current interpreter; native `environment.python`
 selects another interpreter/environment and `environment.extra-paths` selects
 additional import roots. These are explicit native ty settings, not new Python
-contract declarations. Only Snektest's package is exposed to the checker, not its
-host's entire package directory. Non-standard runtime `sys.path` additions need
+contract declarations. The current interpreter's installed packages are visible
+by default. When you select another environment, Snektest stages its own package,
+not its host's entire package directory. Non-standard runtime `sys.path` additions need
 matching native `extra-paths`; they are not implicitly inherited.
+
+Use a separate ty configuration without `baseline` if your project tracks
+existing diagnostics. Snektest rejects that setting because ty can filter out
+wrong `assert_type` checks and broken imports even when they are errors.
 `deprecated`, `type-assertion-failure`, and
 `import-not-found` remain errors even when the file relaxes other rules.
 Every per-file override must preserve these three rules at `error`; overrides
@@ -1194,8 +1210,9 @@ progress config is added.
 
 A collection failure exits 2 and shows the selected file/filter, original error,
 and useful user-code source context instead of a framework traceback. Syntax
-source/carets, meaningful causes, notes, and exception-group members remain
-visible. Common case registration errors include corrective guidance.
+locations and carets appear when Python supplies the relevant details. Reports
+retain meaningful causes, notes, and exception-group members.
+Common case registration errors include corrective guidance.
 A missing test name or case ID in an explicit file can add a `Did you mean:`
 note or a `List tests:` / `List cases:` fallback. Put the suggested arguments
 after your Snektest launcher; selection never autocorrects.
@@ -1239,7 +1256,13 @@ manual path when Actions is disabled, see the [release runbook](docs/releasing.m
 Collection completes before execution. Directory files are ordered by normalized
 path, test cases retain source definition order, and filters retain command-line
 order. Absolute and relative paths resolve to the same module identity;
-package-relative imports work. A module imports once when overlapping filters
+package-relative imports work. When `test_item.py` sits beside a `test_item/`
+package with `__init__.py`, relative imports of `test_item` resolve to the
+package; Snektest can still collect the file. Use named functions: collection
+rejects a test whose `__name__` is not a Python identifier (such as `<lambda>`)
+because it cannot form an exact selector.
+
+A module imports once when overlapping filters
 select it in one run and imports fresh in a later run. Decorated functions
 imported from another module are not collected as local tests. With output
 capture enabled, JSON records import output and warnings separately from test
@@ -1307,6 +1330,7 @@ snektest --output-schema-versions
 snektest -s --json-output
 
 # Write a JUnit XML report while retaining normal console output
+mkdir -p reports
 snektest --junit-output reports/snektest.xml
 
 # Drop into post-mortem debugging on first failure
@@ -1330,6 +1354,9 @@ status line. Run-wide diagnostics and final counts stay at the end, with a short
 problem index for multiple actionable problems or an exception group. Read the
 failure details above a shortened summary for full messages and group member
 tracebacks. Nested member `2.1` is the first member inside member `2`.
+Structured list, dictionary and multiline diffs wrap with their change markers.
+Diff markers and summary shortening use terminal cells, so wide characters can
+occupy two columns. Long selectors stay intact even if the terminal wraps them.
 During test runs, verbosity affects passing progress lines, not structured
 reports, lifecycle progress, or exit status. With `--collect-only`, it instead
 adds [collection navigation hints](#collection-and-reports).
@@ -1361,17 +1388,18 @@ paths but includes unmarked tests and prints to the console. `--failed` is a
 separate selection: it uses the cache instead of configured paths and marks.
 The last JSON/console flag wins even on usage errors; without one, a valid
 configured JSON default also applies if the progress file cannot be opened.
-Informational commands bypass project configuration. Unknown keys and invalid
-values are configuration errors.
+Informational commands bypass project configuration. Invalid UTF-8, unknown
+keys and invalid values are configuration errors (exit 2).
 
 ### Keyword selection
 
 `-k EXPR` / `--keyword EXPR` applies pytest-style, case-insensitive substring
 matching to function names, parameter-case IDs, marker names, and file/directory
 names relative to the nearest project `pyproject.toml`, or the working directory
-if none exists. Each path component is searched separately. The checkout's name
-and absolute parent directories are excluded; files outside the project expose
-only their basename. Function names include their bracketed parameter-case ID.
+if none exists. The root is fixed before imports. Each component of the resolved
+path is searched separately. The checkout's name and absolute parent directories
+are excluded; files outside the project expose only their basename.
+Function names include their bracketed parameter-case ID.
 
 Use lowercase `not`, `and`, `or`, in that precedence order, and parentheses.
 Quote the whole expression in your shell. Bare terms support Unicode word
@@ -1388,8 +1416,8 @@ matches everything. Repeating `-k` or `--keyword` is a usage error.
 `--mark slow` matches only the marker. Keyword selection intersects with `--mark`
 and positional selectors. Positional selectors are validated first, then keyword
 and marker filtering apply to their combined cases. A positional file may have
-no keyword matches if another contributes matches. Empty positional files and
-missing explicit functions/cases still fail under the usual selection rules.
+no marker or keyword matches if another contributes matches. Empty positional
+files and missing explicit functions/cases still fail under the usual rules.
 An empty final selection fails unless `--allow-empty` is set. If both keyword
 and marker filters are active, the empty-selection error names both.
 
@@ -1407,7 +1435,9 @@ filtering failures are collection errors. Empty case brackets (`test_cases[]`)
 are invalid even with `--allow-empty`.
 
 `--collect-only` imports the selected modules and lists the canonical selectors
-without calling test bodies. Add `-v` / `--verbose` for navigation: `Test:` and
+without calling test bodies. Keep the `./` prefix on selectors whose relative
+path starts with `-` so the CLI treats them as paths, not flags.
+Add `-v` / `--verbose` for navigation: `Test:` and
 `Case:` point to the declaration and row registration when available, alongside
 any mark, mutex, or xfail label. Selectors and their order stay the same.
 
@@ -1434,6 +1464,9 @@ traceback where applicable. Function, session, and run teardown records include
 fixture names, output, warnings, and exceptions. With `-s`, Python output, raw
 descriptor writes, and inherited child-process stdout move to
 `uncaptured_output`; invalid UTF-8 bytes use the replacement character.
+The standalone CLI discards stdout from coordinator shutdown hooks (including
+`atexit`) after reporting. Use fixture teardown for output you need in the
+report. Direct calls to `snektest.cli.main()` leave stdout with the host.
 
 An interruption is not a completed run. When `SystemExit` reaches the CLI,
 console and JSON preserve integer codes (including an explicit 0); no argument,
@@ -1462,7 +1495,9 @@ restores streams and debugger hooks.
 keep captured output even when updating or comparing a benchmark baseline. SKIP and XFAIL
 map to skipped cases, assertion failures and XPASS map to failures, and unexpected
 exceptions map to errors. Every fixture teardown failure gets a separate error
-case so JUnit counts use the same unit as JSON and console output. A grouped or
+case so JUnit counts use the same unit as JSON and console output. Repeated
+teardown names within a scope get ` #2`, ` #3`, etc. in report order, not
+worker IDs. Carriage returns survive XML parsing, including in CRLF. A grouped or
 chained exception keeps one error case: its details include bounded summaries
 of group members, causes, and unsuppressed contexts. XML 1.0-forbidden characters
 such as NUL and lone surrogates become U+FFFD in text and attributes. JSON and
@@ -1572,6 +1607,8 @@ Use `--failed` once and without positional selectors, info actions,
 or `~/.cache`. The digest is the SHA-256 of the resolved directory containing the
 nearest `pyproject.toml`, or of the resolved working directory if there is none.
 The bounded version-1 file stores only exact selectors, not output or settings.
+On POSIX a working directory containing `::` supports relative selectors.
+Replay from a directory where the relative test path itself still excludes `::`.
 Paths, test names, and case IDs can themselves be sensitive; keep secrets out of
 them or use `--no-cache` to opt out.
 
@@ -1625,7 +1662,11 @@ cancellation. It then propagates parent cancellation. Cancellation arriving duri
 and task-cancellation attempt uses the configured `--timeout`; without one,
 including under `--no-timeout`, cleanup keeps a 60-second ceiling. A timeout or
 abandoned fixture task is attributed to its fixture, and one teardown failure
-does not skip the remaining fixtures. Synchronous teardown cannot be interrupted
+does not skip the remaining fixtures. A `CancelledError` escaping a fixture's
+teardown (for example, from awaiting an already cancelled task) is a teardown
+failure, not caller cancellation. `skip()` and `xfail()` cannot change a test's
+outcome during teardown; they produce a fixture error instead.
+Synchronous teardown cannot be interrupted
 in-process, so CI still needs an outer job timeout.
 
 Interactions to know about:
@@ -1662,6 +1703,10 @@ workers on that loop are exempt. Existing process
 hooks are called and restored. When the body already failed or errored,
 additional background failures remain visible in console output and the JSON
 `background_failures` field, even when an exception's message formatter fails.
+
+Unraisable exceptions are attributed when the hook fires, not when the object
+was allocated. If a finalizer runs during a later test, check earlier tests
+for resources that outlived their owners. Prefer explicit fixture cleanup.
 
 Snektest reports a live raw thread but cannot cancel or join it. Such a thread may
 still delay interpreter shutdown. Timing out an `await asyncio.to_thread(...)`
@@ -1711,11 +1756,27 @@ Cross-loading descriptors while a publication batch is released preserves each
 worker's existing copies, including local mutations.
 Restoring each descriptor is bounded by `--timeout`; `--no-timeout` disables this
 limit too. Failed or timed-out restoration aborts the run with an infrastructure
-error. Decoder exceptions remain fixture publication failures even when their
-message formatter raises. Async run descriptors work in worker runs whether
+error. If initial decoding fails, local and worker runs cache the publication
+failure. Later loads raise `FixtureError` without retrying the decoder, even
+if the original error's message formatter raises.
+Async run descriptors work in worker runs whether
 awaited directly by a test or loaded as a dependency of another run fixture.
 See `snektest --agent-docs workers` for cancellation, interruption, and
 shared descriptor loads.
+
+If an execution worker dies while loading a run fixture, its active case
+reports an error. Loss of an idle worker or one shutting down counts as a
+session teardown failure, not a failure of its last completed test. Pending
+work can continue on replacement workers unless fail-fast stops dispatch.
+If sending a case fails, Snektest retries delivery at most once. It never
+retries a body that might already have run.
+The host still attempts run teardown; cleanup inside a dead child is not
+guaranteed. `SystemExit` or `KeyboardInterrupt` escaping a child's session or
+run teardown counts as a teardown failure, not a coordinator interrupt.
+
+An uncaught `BadRequestError` in a worker test stops new dispatch. Already
+assigned cases can finish before session and host teardown, then the command
+reports a configuration error (exit 2), as in local mode.
 
 A run fixture that raises before yielding or fails descriptor serialization
 reports `FixtureError: Run fixture {name} publication failed: {original type}: {message}`.
@@ -1812,7 +1873,11 @@ asyncio (default) or Trio (`backend="trio"`, with the Trio extra). Await calls
 serially in each process: capture and runtime hooks use process-global state.
 `collect` imports tests off the loop thread in the current process. Importing
 project code can have side effects; collection isn't a sandbox and recollection
-is not a reload of arbitrary dependencies. Neither API applies CLI project
+is not a reload of arbitrary dependencies. Each local call removes its own
+synthetic test packages from `sys.modules` after collection or execution,
+including on failure. If you cancel during import, cleanup waits for the
+import thread to finish, not necessarily before cancellation reaches you.
+Neither API applies CLI project
 settings or writes reports. Both accept `keyword`, `mark`, `allow_empty`,
 `capture_output` (default `True`), and `backend` explicitly. `run` also accepts
 `workers` (omit for local execution or specify a positive count or `"auto"` for
@@ -2032,11 +2097,13 @@ functions without calling them. Snektest resolves `url` then `headers` once per
 case on the test loop, before generation starts. Pass a native Schemathesis auth provider class through
 `auth=` for cached login or token refresh. `checks=` accepts native Schemathesis
 checks in addition to the built-in checks; raise `AssertionError` for a contract
-violation. Other check exceptions remain errors. Auth providers and checks run
+violation. Returning `False` does not fail a check. Other check exceptions
+remain errors. Auth providers and checks run
 in the Hypothesis worker thread, so resolve async resources through fixtures first.
 Hypothesis generates positive operations and shrinks failures. HTTP server errors,
-malformed JSON, non-object responses, and non-empty GraphQL `errors` fail,
-including HTTP 200 and partial-data responses. Transport and configuration
+malformed JSON, and non-object responses fail. GraphQL `errors` may be absent,
+null, or an empty list. A non-empty list or any other value fails, even with
+HTTP 200, partial data, or malformed error details. Transport and configuration
 exceptions remain errors. Failure messages include the root field, HTTP server-error status when applicable,
 and generated query. Generated values and server error messages may contain sensitive data;
 review diagnostics before sharing them.
@@ -2074,9 +2141,9 @@ async def test_create_widget_contract() -> None: ...
 
 With a default root type, this collects
 `test_create_widget_contract[Mutation.createWidget]`, independently selectable
-on the CLI. Subscriptions and stateful sequences remain unsupported. The adapter
-does not comprehensively validate returned field types against SDL; use ordinary
-Snektest tests for application-specific response assertions.
+on the CLI. Subscriptions and stateful sequences remain unsupported. A pass
+does not guarantee a 2xx status, the presence of `data`, or field types matching
+the SDL. Use explicit checks or ordinary tests for those requirements.
 Local and worker execution use the existing console, JSON, and JUnit reporters.
 
 ## OpenAPI Contract Testing
@@ -2084,7 +2151,8 @@ Local and worker execution use the existing console, JSON, and JUnit reporters.
 Install `snektest[schema]` to generate contract tests from an OpenAPI JSON or
 YAML file. `@test_schema` collects one test per operation, generates
 schema-compliant requests with Hypothesis, and checks that each response is not
-a server error and conforms to its declared response schema. Redirected console
+a server error and conforms to its declared response schema. Positive mode
+does not require the status code itself to be documented. Redirected console
 output keeps reproduction commands on their original lines. If the target was
 an ephemeral fixture, rerun the failing selector to start a new target.
 
@@ -2145,8 +2213,9 @@ and uses `set` to modify generated cases. Return `None` from `get` to skip auth
 for an operation. Static credentials should continue to use `headers`.
 
 Custom checks are native Schemathesis check functions. They run in addition to
-Snektest's server-error and response-schema checks and should raise
-`AssertionError` when an invariant is violated:
+Snektest's server-error and response-schema checks. Raise `AssertionError` to
+report a violation. Returning `False` does **not** fail a check, so do not
+return a boolean condition. For example:
 
 <!-- snektest-doc: skip-run -->
 ```python
@@ -2522,7 +2591,8 @@ Because tracemalloc is process-global and thread-inclusive, `assert_memory`
 measurements cannot nest or overlap across sibling tasks or threads; a competing
 entry raises `BadRequestError`. A region in an async test must not `await` or
 otherwise yield to the event loop, because unrelated sibling allocations could
-contaminate it. Collection and imports finish before the measurement baseline.
+contaminate it. A task created inside the region can start a fresh measurement
+after the region exits. Collection and imports finish before the measurement baseline.
 If tracing is already active, snektest leaves the caller's
 tracing depth, live traces, historical peak, and ownership intact. Prior peak
 history is then included conservatively in the measured peak rather than reset.

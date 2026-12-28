@@ -3,7 +3,8 @@
 Ordinary checks skip contract bodies through both package and module stubs.
 Use only a single bare decorator and direct imported markers. Same-file tests
 reuse a bounded run-local report. --typing-config FILE selects native ty rules;
-assertion/environment checks remain errors. Per-file overrides must explicitly
+use a config without baseline so ty cannot hide contract errors.
+Assertion/environment checks remain errors. Per-file overrides must explicitly
 preserve protected rules at error when relaxing all other rules.
 Native environment.python and
 extra-paths select explicit checker environments/import roots; otherwise the

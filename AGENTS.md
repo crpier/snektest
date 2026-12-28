@@ -102,7 +102,8 @@ sequence in a fresh project; runnable Python alone doesn't check the filters.
 Use `--examples` for the index and `./examples` for a directory: bare `examples`
 is an informational action even if the directory exists.
 
-Every filter must select at least one test by default. `--allow-empty` permits
+Each positional filter must contribute before global marker/keyword narrowing;
+the final selection must also be nonempty by default. `--allow-empty` permits
 empty files, directories, marker selections, and filters only when intentional;
 explicit missing test-name and parameter-case filters remain errors. Empty parameter-case brackets are rejected during argument parsing in all modes, including with `--allow-empty`.
 
@@ -151,7 +152,7 @@ User-facing changes belong in `CHANGELOG.md`; private security reports follow
 ### Test Collection & Execution Flow
 
 1. **CLI Entry** (`_bootstrap.py:main`): Establish standalone startup policy before
-   calling `cli.py:main` to parse args, create filters, and start the event loop.
+   calling `cli.py:_standalone_main` to parse args, create filters, and start the event loop.
    Executable and module entry points default context-aware warnings to enabled;
    opt out with `-X context_aware_warnings=0` or
    `PYTHON_CONTEXT_AWARE_WARNINGS=0`, with Python's normal precedence and `-E`/`-I`
@@ -181,6 +182,13 @@ User-facing changes belong in `CHANGELOG.md`; private security reports follow
    result or receiving another command. Replacement workers restore published
    descriptors and cached failures before receiving work; each descriptor replay uses
    the configured timeout, and failed replay stops that child and aborts the run.
+   Publication retires broken pipes while finishing the batch for survivors.
+   Bound unsent delivery retries to one per ordinal.
+   Fail reserved cases on loss, requeue only unsent work, and attribute idle
+   or shutdown loss to session teardown. Drain live workers before host cleanup,
+   including after replay failure or a transported test `BadRequestError`.
+   Child shutdown `SystemExit`/`KeyboardInterrupt` are teardown diagnostics.
+   Exercise `tests/integration/test_worker_loss.py` when changing these paths.
    Decoder exceptions use bounded, safe diagnostics even when their message formatter
    raises. `_DispatchSchedule` owns ordinal reservations, mutex release on completion
    or crash, and ordered draining. Publication retains the reservation. The
@@ -199,7 +207,11 @@ Reserve `::` in the discovery path, not case IDs or resolved symlink targets.
 Canonical collection rejects such paths after Git-ignore filtering and before
 import, even with `allow_empty`. Collect off-loop in-process and return frozen
 metadata, never a live plan. Run freshly through the canonical
-local/spawn runner in the caller's matching runtime. Keep CLI defaults, display,
+local/spawn runner in the caller's matching runtime. LocalImports keeps synthetic packages registered through teardown and
+any late collection thread. Keep same-root nested calls distinct without changing
+spawn publication names. Test same-stem file/package layouts in both orders;
+the package owns the ordinary import name. Reject non-identifier test names
+before emitting selectors. Keep CLI defaults, display,
 startup, and output writes out of this seam. Calls are serial within a process.
 Keep rerun candidates in completed occurrence order via `is_actionable_failure`;
 no deduplication, implicit retry, or session/run teardown attribution. Exercise
@@ -237,7 +249,9 @@ positionals, info actions, order flags, `--update-benchmark-baseline`, or `--no-
 Isolate `XDG_CACHE_HOME` in history tests; exercise real local/worker CLI and JSON.
 The private cache keys the resolved nearest project directory (or cwd) by SHA-256;
 see README’s [cache location](README.md#rerun-the-last-cli-failures) for platform
-paths. Selectors can contain sensitive case IDs; never persist output or settings.
+paths. For a POSIX cwd containing `::`, store the absolute path as a file URI,
+then rebase before checking the discovery delimiter. Keep case IDs literal.
+Selectors can contain sensitive case IDs; never persist output or settings.
 
 ### Fixture System
 
@@ -270,6 +284,11 @@ fixture tasks without cancelling ordinary shared setup.
 
 `_teardown_fixture_attempt` records generator teardown before reaping tasks;
 keep pending setup shutdown and cache lifetime specific to each scope.
+Inside deferred registry cleanup, fixture cancellation and skip/xfail are
+teardown failures. Parent cancellation still propagates outside that boundary.
+Freeze pending dependency waits before cancelling setup; retain function edges
+lost to earlier waiter cancellation. Reap dependent tasks before dependency tasks,
+without assuming concurrent setup finalizers unwind in stack order.
 All fixture state and teardown is owned by a `FixtureRegistry` (`fixtures.py`),
 created fresh per run and reached ambiently through a `ContextVar` (set by
 `run_tests` via `use_registry`). Direct calls use this registry; tests take no
@@ -293,7 +312,9 @@ context parameter.
   round-trip through stdlib pickle in at most 1 MiB. Publication stages an
   independent decoded copy in every worker before commit; the host retains the
   original for teardown after worker sessions. Local mode enforces the same
-  descriptor-copy contract. Async worker requests and host-side dependency loads
+  descriptor-copy contract. Cache initial decode failures as `FixtureError`
+  even for concurrent local waiters; retain the original teardown slot.
+  Async worker requests and host-side dependency loads
   must both await descriptor retrieval, including cached payloads.
   Run-fixture setup preserves interruption instead of converting it to a
   publication error. Established dependencies still tear down. Worker mode stops
@@ -358,7 +379,8 @@ and marker selection. A file with no keyword matches is allowed if the combined
 selection is nonempty; empty positional files still require `--allow-empty`.
 Missing explicit functions/cases always fail. Searchable names are function names
 with bracketed case IDs, markers, and individual project-relative file/directory
-components. Root is the nearest `pyproject.toml`, or cwd; exclude checkout/parent
+components. Capture the nearest `pyproject.toml` root or cwd before imports.
+Anchor files from one directory walk to its starting cwd; exclude checkout/parent
 names and use only the basename for external files. No arbitrary attributes or
 parameter-value repr matching. `-k slow` also matches names; `--mark slow` only
 matches markers. Syntax supports neither regex/globs nor marker arguments.
@@ -429,7 +451,9 @@ abandoned tasks produce fixture-attributed diagnostics alongside the original
 setup error. Shared async session setup remains fixture-owned after a test cancels
 its waiter, including between tests. Scope teardown cancels unfinished setup under
 the cleanup budget before tearing down dependencies. Function setup still pending
-when its test returns counts as abandoned fixture work; cooperative cancellation
+when its test returns counts as abandoned fixture work unless its waiter
+already requested cancellation. Drain that unwind without cancelling again;
+cooperative cancellation
 of unfinished cached setup is normal scope shutdown. Resistant
 setup and cancellation/finalizer errors receive fixture-attributed teardown
 diagnostics. Descendants created during forced setup finalization retain their
@@ -456,7 +480,8 @@ partial stub and analyze original source with the optional pinned ty binary.
 Preserve original imports/locations, exact per-block diagnostic cardinality,
 innermost ownership, selected-function isolation, and shared positive controls.
 Resolve direct Snektest imports with Python symbol tables, including local
-imports and closures, rather than mutable runtime globals. Marker values copied,
+imports and closures, rather than mutable runtime globals. Accept repeated
+imports only when they bind the same identity. Marker values copied,
 re-exported, or dynamically looked up are unsupported. Ownership uses body-only
 line/Unicode-column spans; with-header diagnostics cannot certify rejection.
 Select declarations by code name/first line, not mutable function names. Source
@@ -474,7 +499,8 @@ selects another; preserve native extra-paths. Stage only the framework package,
 never its hosting site-packages directory, so selected environments cannot inherit
 unrelated host libraries or shadow target versions. Non-standard sys.path additions
 need explicit native extra-paths. The deprecated/type-assertion-failure/
-import-not-found error invariants remain enforced. Inspect every per-file rule
+import-not-found error invariants remain enforced. Reject native ty baselines:
+they can filter even protected errors out of the report. Inspect every per-file rule
 override: native overrides outrank CLI severities, so reject relaxations of the
 protected rules (including all=ignore/warn without explicit restoration) as run
 errors. Keep native syntax/type diagnostics and fail closed on uninspectable
@@ -512,7 +538,8 @@ failure; daemon and current event-loop default-executor threads are exempt. Regi
 AnyIO workers on that loop are also exempt by identity, never by thread name.
 New busy AnyIO workers and raw lookalikes retain the ordinary leak diagnostic.
 Additional background failures on an existing failure/error remain process-safe
-`BackgroundFailure` diagnostics in console and JSON. Broken exception message formatters cannot hide thread or unraisable failures; diagnostics use a safe fallback and still chain the previous hooks. Hooks are process-global,
+`BackgroundFailure` diagnostics in console and JSON. Broken exception message formatters cannot hide thread or unraisable failures; diagnostics use a safe fallback and still chain the previous hooks. Unraisable diagnostics identify the test active at hook time, not necessarily
+the test that created the object. Hooks are process-global,
 so concurrent direct `execute_test` calls are unsupported. The standard runner
 never overlaps tests within one process.
 
@@ -689,13 +716,15 @@ type names; field names are case-sensitive. Empty selections fail collection.
 Subscriptions are excluded. The body is metadata-only; `url` is
 the complete endpoint and may be a literal or zero-argument sync/async provider.
 Each case runs Hypothesis in a worker thread, preserving the main event loop for
-fixture-started services. The native server check and adapter response-envelope
-validation reject HTTP 5xx, malformed JSON, non-object responses, and GraphQL
-errors even with HTTP 200 or partial data.
+fixture-started services. Use the adapter's envelope check in place of the native server check, which
+assumes well-formed error details. Reject HTTP 5xx, malformed JSON, non-object
+responses and `errors` other than absent, null or an empty list, even with
+HTTP 200 or partial data. Run alongside native custom checks so simultaneous
+failures keep their details.
 Failure groups become `AssertionFailure` with the root field, generated query,
 and HTTP status for server errors;
-transport/configuration errors remain errors. Returned field types are not fully
-validated against SDL. Generated values and server messages may be sensitive.
+transport/configuration errors remain errors. A pass does not guarantee a 2xx status, `data`
+presence or field types matching SDL. Generated values and server messages may be sensitive.
 `headers` accepts literal dictionaries or zero-argument sync/async providers.
 Pass fixtures as functions, not calls. Resolve URL then headers on the test loop
 once per selected case, not per draw. `auth` registers a native Schemathesis provider
@@ -717,7 +746,9 @@ transport so the main event loop remains available to fixture-started services.
 
 The integration always runs `not_a_server_error` and
 `response_schema_conformance`; native Schemathesis checks passed through
-`checks=` run in addition. A native `AuthProvider` class passed through `auth=`
+`checks=` run in addition. Positive mode does not enforce documented status
+codes. For both APIs, native checks must raise `AssertionError` to signal a
+violation; returning `False` is not a failure. A native `AuthProvider` class passed through `auth=`
 supports cached login and token-refresh flows. Schemathesis raises contract
 failures as a `BaseExceptionGroup`, so the adapter translates them to
 `AssertionFailure` without changing core result classification. Network and
@@ -756,7 +787,8 @@ negative requests from a status restriction.
 mode into each selected operation strategy. It enables
 `negative_data_rejection` and `status_code_conformance` in addition to the
 always-on server-error and response-schema checks. `expected_statuses` defaults
-to all 4xx statuses and may narrow that non-empty set; 2xx acceptance,
+to all 4xx statuses. Reject empty collections and non-4xx or non-integer
+entries with `BadRequestError` before engine configuration; 2xx acceptance,
 undocumented statuses, configured-status mismatches, and all 5xx responses are
 failures. Negative case names are prefixed with `negative`. Hypothesis
 `Unsatisfiable` from an operation with no negatable request constraints is
@@ -819,8 +851,13 @@ errors. It retains framework version, exit code, every status, output, warnings,
 markers, measurements, and bounded exception tracebacks. A command-level file
 descriptor guard quarantines uncaptured stdout/stderr, child output, and direct
 descriptor writes as `uncaptured_output`; malformed UTF-8 uses replacement
-characters. `--junit-output PATH` maps the same `RunResult` to JUnit XML and emits
-one synthetic error case per fixture teardown failure. JUnit replaces XML 1.0-forbidden characters, including NUL and lone surrogates, with U+FFFD in text and attributes. JSON and programmatic results retain the original strings.
+characters. Only standalone JSON commands retire stdout before interpreter
+shutdown; direct `cli.main()` calls must preserve the host descriptor.
+Use filesystem bytes for path hashes even with surrogateescaped argv.
+`--junit-output PATH` maps the same `RunResult` to JUnit XML and emits
+one synthetic error case per fixture teardown failure. Number duplicate synthetic names per classname after XML sanitization.
+Escape CR in text so XML parsers preserve it. Replace XML 1.0-forbidden characters,
+including NUL and lone surrogates, with U+FFFD in text and attributes. JSON and programmatic results retain the original strings.
 
 `--collect-only` lists canonical selectors without executing bodies and emits a
 versioned `collection` document with `--json-output`. `_collection_listing.py`
@@ -833,7 +870,8 @@ on actionable outcomes without opening PDB. `--durations N` orders completed
 results by duration and prints exact rerun selectors. `RunResult.selected_tests`
 and `stopped_early` distinguish the selected plan from cases that ran.
 
-`configuration.py` finds the nearest `pyproject.toml` and validates
+`configuration.py` treats invalid UTF-8 as a configuration error. It finds
+the nearest `pyproject.toml` and validates
 `[tool.snektest]`. It accepts `test_paths`, `backend`, `timeout`, `mark`, `capture_output`,
 `json_output`, and `junit_output`; unknown keys fail. Keep parsing separate from
 applying project defaults. Use the final actual output flag even for CLI errors;
@@ -851,6 +889,13 @@ work/output limits, or host transport, read `docs/collection-errors.md` and
 exercise real local/worker console and JSON subprocesses in
 `tests/meta/test_collection_diagnostics.py`. Preserve selected-file context,
 original error types, explicit truncation, and the exit-2/no-body contract.
+Host bootstrap must recognize user `CollectionError` subclasses and guard
+message formatting. Fold syntax and structured diff markers with their source
+in `_terminal_rows.py`; check wide, combining and tabbed text in narrow color
+and plain consoles.
+
+Use `_type_names.py` for exception diagnostics, including formatter failures,
+to read native names without invoking metaclass hooks.
 
 `diagnostics.py` attaches a bounded escaped stderr tail to standard subprocess
 exit/timeout exception notes. Inspect exact builtin stream types only and leave
@@ -875,7 +920,8 @@ Render one single-line `Rerun:` per actionable result (failure, error, XPASS,
 or function teardown failure), never for global failures. Give advice instead
 of a command for nonprintable arguments: console tab expansion can change the
 target even inside quotes. Preserve exact selectors in structured results.
-Quote for POSIX shells or Windows PowerShell; disambiguate dash-prefixed selectors.
+Quote for POSIX shells or Windows PowerShell; preserve `./` on dash-prefixed
+selectors in listings, results and reruns.
 Copy the command from real consumer output to verify the final exact selector
 and effective options. Preserve launcher family and relevant settings, including
 inverse overrides to project defaults, without replaying raw argv. Assume the
@@ -930,7 +976,9 @@ the helper and native assertion through local/worker CLI and JSON.
 `equality.py` shares failure-only details across native `==` and helper `!=`
 without changing either comparison or invoking user hooks for diagnostics.
 Keep proven sibling mapping differences even when another value is opaque;
-report a first sequence difference only after a known prefix. Treat completed
+report a first sequence difference only after a known prefix. Keep clipped
+keys consistent across paths and key lists; distinguish omitted bundle tails.
+Compare line bodies individually so moved boundaries remain visible. Treat completed
 messages as plain text in snapshots and reporters. Preserve nonempty helper
 messages and JSON schema version 1.
 
@@ -975,6 +1023,7 @@ behind the same protocol. Only `TracemallocBackend` exists today; it baselines
 out tracemalloc's own allocations and never stops tracing it did not start.
 A process-global non-blocking owner guard rejects overlap across sibling tasks or
 threads; the contextvar separately provides same-context nesting diagnostics.
+Retire the shared owner at exit so copied contexts can measure again.
 An event-loop probe rejects an async region that suspends, because unrelated
 sibling allocations could contaminate the global trace. Borrowed tracing
 preserves the caller's depth, live traces, peak history, and
@@ -1032,6 +1081,9 @@ reporting, so regressions are normal test failures with useful source tracebacks
 Comparison ignores stale entries outside the observed run; a matching update
 prunes them. A rename is a missing current identity until an update covers both
 the old and new scope.
+Preflight existing update snapshots before imports. Never merge from that
+unlocked read: validate again under the lock. Region identities are dynamic;
+reject duplicates at merge, not repeated selectors without repeated measurements.
 Updates hold a sidecar lock across the read/merge/write cycle and use atomic
 replacement. A concurrent writer fails; a killed writer can leave a stale lock
 that must be removed explicitly.
@@ -1075,6 +1127,9 @@ public behavior or recommendations, update all of them in the same change:
    `AGENT_DOCS` (the complete guide). `--llms` is the same command.
 3. `snektest/examples/*.py` — bundled examples printed by `--example <name>`
 4. This file (`AGENTS.md`) — contributor/architecture docs
+
+Keep schema example prerequisites in the examples index: both templates need
+a local schema before collection and a disposable service for execution.
 
 The official bundled Library Skill at
 `snektest/.agents/skills/snektest/SKILL.md` routes agents to the installed

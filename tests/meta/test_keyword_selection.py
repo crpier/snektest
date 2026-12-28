@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import os
 import subprocess
 import sys
 from collections.abc import AsyncGenerator
@@ -79,6 +80,7 @@ async def _run(root: Path, *arguments: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
             [sys.executable, "-m", "snektest.cli", "--json-output", *arguments],
             cwd=root,
+            env={**os.environ, "XDG_CACHE_HOME": str(root / "cache")},
             check=False,
             capture_output=True,
             text=True,
@@ -423,3 +425,41 @@ async def test_keyword_baseline_update_preserves_unobserved_tests() -> None:
     assert_eq(completed.returncode, 0)
     assert_eq(len(snapshot["benchmarks"]), 1)
     assert_eq(snapshot["benchmarks"][0]["identity"]["function"], "test_beta")
+
+
+@cases(mark="slow")
+async def test_marker_selection_is_global(mode: tuple[str, ...]) -> None:
+    root = await _project()
+    completed = await _run(
+        root,
+        "tests/auth/test_first.py::test_alpha[red]",
+        "tests/test_second.py",
+        "--mark",
+        "slow",
+        *mode,
+    )
+    assert_eq(completed.returncode, 0)
+    assert_eq(
+        [entry["name"] for entry in json.loads(completed.stdout)["tests"]],
+        [f"{Path('tests/test_second.py')}::test_beta"],
+    )
+
+
+for _mode_id, _mode in _MODES:
+    test_marker_selection_is_global.case(_mode_id, _mode)
+
+
+@test(mark="slow")
+async def test_keyword_root_precedes_collection_imports() -> None:
+    root = await _project()
+    module = root / "tests" / "auth" / "test_move.py"
+    _ = await asyncio.to_thread(
+        module.write_text,
+        "import os\nfrom snektest import test\nos.chdir('tests')\n@test\ndef test_alpha(): pass\n",
+        encoding="utf-8",
+    )
+    _ = await asyncio.to_thread((root / "tests" / "pyproject.toml").touch)
+    completed = await _run(root, "tests", "-k", "tests", "--collect-only")
+    assert_eq(completed.returncode, 0, msg=completed.stdout)
+    assert_in("test_move.py::test_alpha", completed.stdout)
+    assert_in("test_second.py::test_beta", completed.stdout)

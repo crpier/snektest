@@ -11,7 +11,7 @@ lazy from typing import Literal
 lazy from snektest._case_order import CaseOrder, apply_order, validate_order
 lazy from snektest._source_location import declaration_line
 lazy from snektest.benchmark_baseline import BenchmarkBaseline
-lazy from snektest.collection import collect_test_plan
+lazy from snektest.collection import LocalImports, collect_test_plan
 lazy from snektest.decorators import VALID_MARKERS, Marker
 lazy from snektest.diagnostics import snapshot_exception
 lazy from snektest.execution import run_tests
@@ -163,6 +163,7 @@ def _collect_with_diagnostics(  # noqa: PLR0913
     allow_empty: bool,
     capture_output: bool,
     diagnostics: CollectionDiagnostics,
+    imports: LocalImports | None = None,
     mark: str | None,
     keyword: str | None,
     order: CaseOrder | None = None,
@@ -170,6 +171,7 @@ def _collect_with_diagnostics(  # noqa: PLR0913
     try:
         cases = collect_test_plan(
             filter_items,
+            imports=imports,
             allow_empty=allow_empty,
             capture_output=capture_output,
             diagnostics=diagnostics,
@@ -326,28 +328,31 @@ async def _run_tests_with_collected_plan(  # noqa: PLR0913
     typing_config: Path | None = None,
 ) -> RunResult:
     collection_diagnostics = CollectionDiagnostics()
-    test_cases = await run_sync(
-        _collect_with_diagnostics,
-        filter_items,
-        allow_empty=allow_empty,
-        capture_output=capture_output,
-        diagnostics=collection_diagnostics,
-        mark=mark,
-        keyword=keyword,
-        order=order,
-    )
-    return await run_tests(
-        test_cases,
-        capture_output=capture_output,
-        collection_output=collection_diagnostics.output,
-        collection_warnings=collection_diagnostics.warnings,
-        fail_fast=fail_fast,
-        pdb_on_failure=pdb_on_failure,
-        timeout=timeout,
-        reporter=reporter,
-        benchmark_baseline=benchmark_baseline,
-        typing_config=typing_config,
-    )
+    imports = LocalImports()
+    with imports.hold():
+        test_cases = await run_sync(
+            _collect_with_diagnostics,
+            filter_items,
+            imports=imports,
+            allow_empty=allow_empty,
+            capture_output=capture_output,
+            diagnostics=collection_diagnostics,
+            mark=mark,
+            keyword=keyword,
+            order=order,
+        )
+        return await run_tests(
+            test_cases,
+            capture_output=capture_output,
+            collection_output=collection_diagnostics.output,
+            collection_warnings=collection_diagnostics.warnings,
+            fail_fast=fail_fast,
+            pdb_on_failure=pdb_on_failure,
+            timeout=timeout,
+            reporter=reporter,
+            benchmark_baseline=benchmark_baseline,
+            typing_config=typing_config,
+        )
 
 
 async def run_tests_programmatic(  # noqa: PLR0913

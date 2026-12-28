@@ -12,6 +12,7 @@ lazy from dataclasses import dataclass, replace
 lazy from types import TracebackType
 lazy from typing import Literal, Protocol, cast
 
+lazy from snektest._type_names import type_name
 lazy from snektest.diagnostics import snapshot_exception
 lazy from snektest.models import AssertionFailure, BackgroundFailure
 
@@ -66,7 +67,7 @@ class _Observer:
             traceback=args.exc_traceback,
             label=thread_name,
             origin="thread",
-            message_prefix=f"Thread {thread_name!r} raised {type(exception).__name__}: ",
+            message_prefix=f"Thread {thread_name!r} raised {type_name(type(exception))}: ",
         )
         _ = self.previous_thread_hook(args)
 
@@ -74,7 +75,7 @@ class _Observer:
         exception = args.exc_value
         if exception is not None:
             label = args.err_msg or (
-                type(args.object).__name__ if args.object is not None else "object"
+                type_name(type(args.object)) if args.object is not None else "object"
             )
             self.record(
                 exception=exception,

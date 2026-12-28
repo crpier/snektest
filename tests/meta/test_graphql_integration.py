@@ -192,6 +192,35 @@ test_graphql_bad_response_fails.case("non-object", "[]")
 test_graphql_bad_response_fails.case("malformed-json", "not json")
 
 
+@cases(mark="slow")
+async def test_graphql_malformed_errors_are_attributed(response_body: str) -> None:
+    """Broken error details still identify the failing operation and query."""
+    test_file = await asyncio.to_thread(
+        _write_contract, temporary_directory(), fails=False, response_body=response_body
+    )
+    result = await asyncio.to_thread(run_test_subprocess, test_file, timeout=15)
+
+    assert_eq(result["failed"], 1)
+    assert_eq(result["errors"], 0)
+    exception = result["tests"][0]["exception"]
+    assert_eq(exception["type"], "AssertionFailure")
+    assert_in("Query.greeting", exception["message"])
+    assert_in("GraphQL response contains errors", exception["message"])
+    assert_in("Generated query:", exception["message"])
+    assert_in("greeting(name:", exception["message"])
+
+
+test_graphql_malformed_errors_are_attributed.case(
+    "missing-message", '{"errors": [{"path": ["greeting"]}]}'
+)
+test_graphql_malformed_errors_are_attributed.case(
+    "wrong-container", '{"errors": false}'
+)
+test_graphql_malformed_errors_are_attributed.case(
+    "bad-later-item", '{"data": {}, "errors": [{"message": "first"}, null]}'
+)
+
+
 @test(mark="medium")
 async def test_graphql_collects_custom_query_root() -> None:
     """Every custom query root field is selected, but writes and streams are not."""
@@ -328,6 +357,29 @@ async def test_graphql_custom_check_preserves_defaults() -> None:
     assert_eq(result["failed"], 1)
     assert_eq(result["errors"], 0)
     assert_in("resolver exploded", result["tests"][0]["exception"]["message"])
+
+
+@test(mark="slow")
+async def test_graphql_custom_failure_keeps_server_status() -> None:
+    """An additional check must not hide a simultaneous server failure."""
+    test_file = await asyncio.to_thread(
+        _write_contract,
+        temporary_directory(),
+        fails=False,
+        response_mode="server-error",
+        decorator_arguments="checks=[require_request_id],",
+        support_code=dedent("""
+            def require_request_id(context: Any, response: Any, case: Any) -> None:
+                if "X-Request-ID" not in response.headers:
+                    raise AssertionError("missing request ID")
+        """),
+    )
+    result = await asyncio.to_thread(run_test_subprocess, test_file, timeout=15)
+
+    assert_eq(result["failed"], 1)
+    message = result["tests"][0]["exception"]["message"]
+    assert_in("missing request ID", message)
+    assert_in("HTTP 500", message)
 
 
 @test(mark="slow")

@@ -14,7 +14,8 @@ comparisons do not trigger the formatter.
 - Multiline strings, including those nested in containers: a unified diff from
   `expected` (`-`) to `actual` (`+`), with the key/index path when nested.
   Quoted lines expose trailing whitespace and nonstandard line endings. A
-  change only in line endings uses escaped character context; a content diff
+  moved line break or added blank line changes the diff. A change only in
+  line endings uses escaped character context; a content diff
   can also show a separate final line ending note.
 - Exact built-in bytes: first differing **zero-based byte offset**, including
   hexadecimal byte values or `<end>` and up to 40 bytes of escaped context on
@@ -54,6 +55,13 @@ Generated output is at most **8,000 characters**. Inspection is also bounded:
 | General previews | 100 nodes, depth 5, 6 items/container, first 160 string/byte units |
 | Set previews | 6 items per missing/extra list or bundle, bounded member text |
 | Dictionary keys and primitive set members | Exact built-ins; at most 256 string/byte units or 2,048 integer bits |
+
+Key lists and paths use the same preview (up to 96 characters per key).
+Bundles over six members prioritize members absent from the opposing changed
+bundles. Short hashes help distinguish clipped keys, members and bundles,
+including changes beyond the six displayed members. These are display hints,
+not unique identifiers: distinct values with the same representation (such as
+separate NaNs) can still look alike.
 
 Limit notices explicitly say that comparison detail was truncated. They do not
 turn a failure into a pass, claim a later index is the first mismatch when an

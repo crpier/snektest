@@ -150,6 +150,29 @@ def _validate_schema_generation(
         raise BadRequestError(msg)
 
 
+def _negative_statuses(expected_statuses: object) -> tuple[int, ...]:
+    if expected_statuses is None:
+        return tuple(range(_MIN_CLIENT_ERROR_STATUS, _MAX_CLIENT_ERROR_STATUS))
+    if not isinstance(expected_statuses, Collection):
+        msg = "expected_statuses must be a non-empty collection of 4xx integers"
+        raise BadRequestError(msg)
+    statuses: list[int] = []
+    for status in expected_statuses:
+        if (
+            not isinstance(status, int)
+            or not _MIN_CLIENT_ERROR_STATUS <= status < _MAX_CLIENT_ERROR_STATUS
+        ):
+            msg = (
+                "negative schema generation expected statuses must all be 4xx integers"
+            )
+            raise BadRequestError(msg)
+        statuses.append(status)
+    if not statuses:
+        msg = "negative schema generation requires at least one expected status"
+        raise BadRequestError(msg)
+    return tuple(statuses)
+
+
 def _schema_config(
     schemathesis: Any,
     request_timeout: float,
@@ -164,25 +187,11 @@ def _schema_config(
         "response_schema_conformance": {"enabled": True},
     }
     if generation == "negative":
-        statuses = (
-            tuple(range(_MIN_CLIENT_ERROR_STATUS, _MAX_CLIENT_ERROR_STATUS))
-            if expected_statuses is None
-            else tuple(expected_statuses)
-        )
-        if not statuses:
-            msg = "negative schema generation requires at least one expected status"
-            raise BadRequestError(msg)
-        if any(
-            status < _MIN_CLIENT_ERROR_STATUS or status >= _MAX_CLIENT_ERROR_STATUS
-            for status in statuses
-        ):
-            msg = "negative schema generation expected statuses must all be 4xx"
-            raise BadRequestError(msg)
         checks.update(
             {
                 "negative_data_rejection": {
                     "enabled": True,
-                    "expected-statuses": statuses,
+                    "expected-statuses": _negative_statuses(expected_statuses),
                 },
                 "status_code_conformance": {"enabled": True},
             }
@@ -367,7 +376,7 @@ def _graphql_failure_description(error: BaseException, server_error: type) -> st
 
 
 def _graphql_response_problem(response: Any) -> str | None:
-    """Keep the response-envelope contract beyond Schemathesis's server check."""
+    """Report server and envelope failures without assuming well-formed errors."""
     if response.status_code >= _MAX_CLIENT_ERROR_STATUS:
         return f"Server error (HTTP {response.status_code})"
     try:
@@ -376,7 +385,8 @@ def _graphql_response_problem(response: Any) -> str | None:
         return "GraphQL response is not valid JSON"
     if not isinstance(payload, dict):
         return "GraphQL response is not a JSON object"
-    if errors := payload.get("errors"):
+    errors = payload.get("errors")
+    if errors is not None and errors != []:
         if isinstance(errors, list) and isinstance(errors[0], dict):
             message = errors[0].get("message")
             if isinstance(message, str):
@@ -419,15 +429,23 @@ def test_graphql(  # noqa: PLR0913
     failures_module = _load_optional_module("schemathesis.core.failures")
     # The optional dependency exposes its exception class only at runtime.
     failure_group_type = cast("type[BaseException]", failures_module.FailureGroup)
+
+    def check_graphql_response(_context: Any, response: Any, case: Any) -> None:
+        # Use a native failure so simultaneous user check failures survive too.
+        problem = _graphql_response_problem(response)
+        if problem is not None:
+            raise failures_module.Failure(
+                operation=case.operation.label, title=problem, message=""
+            )
+
     schema = _load_graphql_schema(
         schemathesis,
         schema_path,
         config=schemathesis.Config.from_dict(
             {
-                "checks": {
-                    "enabled": False,
-                    "not_a_server_error": {"enabled": True},
-                },
+                # The native server check assumes well-formed messages, paths
+                # and locations. Check HTTP status and the envelope together.
+                "checks": {"enabled": False},
                 "request-timeout": request_timeout,
             }
         ),
@@ -465,18 +483,16 @@ def test_graphql(  # noqa: PLR0913
                 # Local schemas have no endpoint path; preserve the supplied URL.
                 case.path = endpoint.path or "/"
                 try:
-                    response = case.call_and_validate(
+                    case.call_and_validate(
                         base_url=resolved_url,
                         headers=resolved_headers,
+                        checks=[check_graphql_response],
                         additional_checks=additional_checks,
                     )
                 except failure_group_type as exc:
                     description = _graphql_failure_description(
                         exc, failures_module.ServerError
                     )
-                else:
-                    description = _graphql_response_problem(response)
-                if description is not None:
                     msg = f"{operation.label}\n{description}\nGenerated query:\n{case.body}"
                     raise AssertionFailure(msg) from None
 

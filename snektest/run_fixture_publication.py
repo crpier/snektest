@@ -94,6 +94,22 @@ class _RunFixtureUnavailable:
     failure: RunFixtureFailure
 
 
+class _PublicationBatch:
+    """Retire broken pipes without abandoning other workers' acknowledgements."""
+
+    def __init__(self, connections: Sequence[ProcessConnection]) -> None:
+        self.connections: Sequence[ProcessConnection] = connections
+        self.lost: set[ProcessConnection] = set()
+
+    async def broadcast(self, message: object) -> None:
+        for connection in self.connections:
+            if connection not in self.lost:
+                try:
+                    await run_sync(connection.send, message)
+                except EOFError, OSError:
+                    self.lost.add(connection)
+
+
 class RunFixturePublication:
     """Own one run's publication outcomes and queued request batches.
 
@@ -135,8 +151,11 @@ class RunFixturePublication:
         self._requests[message.identity] = None
         return True
 
-    async def publish(self, connections: Sequence[ProcessConnection]) -> None:
+    async def publish(
+        self, connections: Sequence[ProcessConnection]
+    ) -> set[ProcessConnection]:
         """Stage all queued descriptors before releasing any requesting worker."""
+        batch = _PublicationBatch(connections)
         requests = tuple(self._requests)
         self._requests.clear()
         releases: list[_CommitRunFixture | _RunFixtureUnavailable] = []
@@ -148,7 +167,7 @@ class RunFixturePublication:
                 continue
             try:
                 async with timeout(self._timeout):
-                    release = await self._stage(identity, connections)
+                    release = await self._stage(identity, batch)
             except TimeoutError:
                 msg = (
                     f"Run fixture {identity} publication did not finish "
@@ -160,8 +179,8 @@ class RunFixturePublication:
                 release = _RunFixtureUnavailable(identity, release.failure)
             releases.append(release)
         for release in releases:
-            for connection in connections:
-                await run_sync(connection.send, release)
+            await batch.broadcast(release)
+        return batch.lost
 
     async def restore(self, connection: ProcessConnection, *, worker_name: str) -> None:
         """Replay published copies and cached failures before a worker gets work."""
@@ -223,7 +242,7 @@ class RunFixturePublication:
         return message
 
     async def _stage(
-        self, identity: RunFixtureIdentity, connections: Sequence[ProcessConnection]
+        self, identity: RunFixtureIdentity, batch: _PublicationBatch
     ) -> _CommitRunFixture | _RunFixtureUnavailable | RunFixtureFailed:
         """Stage one host descriptor everywhere before making any copy visible."""
         if identity in self._descriptors or identity in self._failures:
@@ -241,10 +260,20 @@ class RunFixturePublication:
             self._failures[identity] = host_message.failure
             return _RunFixtureUnavailable(identity, host_message.failure)
 
+        async def stage_live(connection: ProcessConnection) -> str | None:
+            try:
+                return await self._stage_copy(
+                    connection, identity, host_message.payload
+                )
+            except EOFError, OSError:
+                batch.lost.add(connection)
+                return None
+
         acknowledgements = await gather(
             *(
-                self._stage_copy(connection, identity, host_message.payload)
-                for connection in connections
+                stage_live(connection)
+                for connection in batch.connections
+                if connection not in batch.lost
             )
         )
         decode_errors = [message for message in acknowledgements if message is not None]
@@ -253,8 +282,7 @@ class RunFixturePublication:
                 f"Run fixture {identity[1]} publication failed: {decode_errors[0]}"
             )
             self._failures[identity] = failure
-            for connection in connections:
-                await run_sync(connection.send, _DiscardRunFixture(identity))
+            await batch.broadcast(_DiscardRunFixture(identity))
             return _RunFixtureUnavailable(identity, failure)
 
         self._descriptors[identity] = host_message.payload

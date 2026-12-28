@@ -65,6 +65,7 @@ class AsyncFixtureDriver[T]:
         self._yielded = False
         self._setup_observed = False
         self._cleanup_cancelled = False
+        self.waiter_cancelled = False
         with task_scope(generator):
             self.task = spawn(
                 self._run(setup), name=f"snektest fixture {name}", eager_start=False
@@ -115,7 +116,9 @@ class AsyncFixtureDriver[T]:
                 msg = f"Async fixture {self.name} stopped before teardown"
                 raise FixtureError(msg) from error
             await self._advance()
-        except (SystemExit, KeyboardInterrupt) as error:
+        except (SystemExit, KeyboardInterrupt, *cancelled_errors()) as error:
+            # asyncio.shield loses the original cancellation message and frames
+            # if the task itself ends cancelled. Return the teardown fault intact.
             return error
         return None
 
@@ -178,7 +181,12 @@ class AsyncFixtureDriver[T]:
         except cancelled_errors():
             if self._ready.cancelled():
                 self._setup_observed = True
-            if cancel_with_waiter:
+            if (
+                cancel_with_waiter
+                and not self._cleanup_cancelled
+                and not self._ready.done()
+            ):
+                self.waiter_cancelled = True
                 _ = self.task.cancel()
             raise
         finally:
@@ -196,7 +204,8 @@ class AsyncFixtureDriver[T]:
     def cancel_setup(self) -> None:
         """Let registry cleanup account for this unfinished setup exactly once."""
         self._cleanup_cancelled = True
-        _ = self.task.cancel()
+        if not self.waiter_cancelled:
+            _ = self.task.cancel()
 
     async def teardown(self, cleanup_timeout: float) -> None:
         if not self._yielded and (
