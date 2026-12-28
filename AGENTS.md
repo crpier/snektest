@@ -182,6 +182,7 @@ User-facing changes belong in `CHANGELOG.md`; private security reports follow
    descriptors and cached failures before receiving work; each descriptor replay uses
    the configured timeout, and failed replay stops that child and aborts the run.
    Publication retires broken pipes while finishing the batch for survivors.
+   Bound unsent delivery retries to one per ordinal.
    Fail reserved cases on loss, requeue only unsent work, and attribute idle
    or shutdown loss to session teardown. Drain live workers before host cleanup,
    including after replay failure or a transported test `BadRequestError`.

@@ -1752,6 +1752,8 @@ If an execution worker dies while loading a run fixture, its active case
 reports an error. Loss of an idle worker or one shutting down counts as a
 session teardown failure, not a failure of its last completed test. Pending
 work can continue on replacement workers unless fail-fast stops dispatch.
+If sending a case fails, Snektest retries delivery at most once. It never
+retries a body that might already have run.
 The host still attempts run teardown; cleanup inside a dead child is not
 guaranteed. `SystemExit` or `KeyboardInterrupt` escaping a child's session or
 run teardown counts as a teardown failure, not a coordinator interrupt.

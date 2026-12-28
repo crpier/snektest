@@ -894,6 +894,7 @@ result or receives another command. Cross-loading during a batch release
 preserves existing worker-local copies. Async descriptors work for both direct
 test loads and indirect run fixture dependencies in worker runs.
 
+An unsent case can be requeued once; a started case is never retried.
 Worker loss during publication errors the active case; loss while idle or
 shutting down counts as a session teardown failure. The host still attempts
 run teardown. Don't rely on cleanup in a dead child. `SystemExit` or

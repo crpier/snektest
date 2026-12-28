@@ -5,6 +5,7 @@ from __future__ import annotations
 lazy import os
 lazy import sys
 lazy import time
+lazy from bisect import insort
 lazy from collections.abc import Callable, Iterator, Sequence
 lazy from contextlib import suppress
 lazy from dataclasses import dataclass, field
@@ -731,6 +732,7 @@ class _DispatchSchedule:
         self._pending: list[int] = list(range(len(manifest)))
         self._active: dict[int, int] = {}  # worker identifier -> reserved ordinal
         self._active_mutexes: set[str] = set()
+        self._retried: set[int] = set()
         self._finished: dict[int, TestResult] = {}
         self._next_report: int = 0
         self._fail_fast: bool = fail_fast
@@ -765,10 +767,14 @@ class _DispatchSchedule:
             self._active_mutexes.remove(mutex)
         return ordinal
 
-    def retry_unsent(self, worker_id: int) -> None:
-        # No case was delivered. Restore the original selection order.
-        self._pending.insert(0, self.release(worker_id))
-        self._pending.sort()
+    def retry_unsent(self, worker_id: int) -> bool:
+        """Requeue once; a second disconnect must complete the reservation."""
+        ordinal = self._active[worker_id]
+        if ordinal in self._retried:
+            return False
+        self._retried.add(ordinal)
+        insort(self._pending, self.release(worker_id))
+        return True
 
     def complete(self, worker_id: int, result: TestResult) -> None:
         self._finished[self.release(worker_id)] = result
@@ -926,8 +932,9 @@ async def run_tests_parallel(  # noqa: C901, PLR0912, PLR0913, PLR0915
                     try:
                         worker.connection.send(_Execute(ordinal))
                     except EOFError, OSError:
-                        schedule.retry_unsent(worker.identifier)
-                        await retire(worker, reserved=False)
+                        retry = schedule.retry_unsent(worker.identifier)
+                        await retire(worker, reserved=not retry)
+                        report_ready()
                         break
                     receive_task = spawn(run_sync(worker.connection.recv))
                     receive_tasks[receive_task] = worker
