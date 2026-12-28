@@ -102,7 +102,8 @@ sequence in a fresh project; runnable Python alone doesn't check the filters.
 Use `--examples` for the index and `./examples` for a directory: bare `examples`
 is an informational action even if the directory exists.
 
-Every filter must select at least one test by default. `--allow-empty` permits
+Each positional filter must contribute before global marker/keyword narrowing;
+the final selection must also be nonempty by default. `--allow-empty` permits
 empty files, directories, marker selections, and filters only when intentional;
 explicit missing test-name and parameter-case filters remain errors. Empty parameter-case brackets are rejected during argument parsing in all modes, including with `--allow-empty`.
 
@@ -248,7 +249,9 @@ positionals, info actions, order flags, `--update-benchmark-baseline`, or `--no-
 Isolate `XDG_CACHE_HOME` in history tests; exercise real local/worker CLI and JSON.
 The private cache keys the resolved nearest project directory (or cwd) by SHA-256;
 see README’s [cache location](README.md#rerun-the-last-cli-failures) for platform
-paths. Selectors can contain sensitive case IDs; never persist output or settings.
+paths. For a POSIX cwd containing `::`, store the absolute path as a file URI,
+then rebase before checking the discovery delimiter. Keep case IDs literal.
+Selectors can contain sensitive case IDs; never persist output or settings.
 
 ### Fixture System
 
@@ -371,7 +374,8 @@ and marker selection. A file with no keyword matches is allowed if the combined
 selection is nonempty; empty positional files still require `--allow-empty`.
 Missing explicit functions/cases always fail. Searchable names are function names
 with bracketed case IDs, markers, and individual project-relative file/directory
-components. Root is the nearest `pyproject.toml`, or cwd; exclude checkout/parent
+components. Capture the nearest `pyproject.toml` root or cwd before imports.
+Anchor files from one directory walk to its starting cwd; exclude checkout/parent
 names and use only the basename for external files. No arbitrary attributes or
 parameter-value repr matching. `-k slow` also matches names; `--mark slow` only
 matches markers. Syntax supports neither regex/globs nor marker arguments.
@@ -859,7 +863,8 @@ on actionable outcomes without opening PDB. `--durations N` orders completed
 results by duration and prints exact rerun selectors. `RunResult.selected_tests`
 and `stopped_early` distinguish the selected plan from cases that ran.
 
-`configuration.py` finds the nearest `pyproject.toml` and validates
+`configuration.py` treats invalid UTF-8 as a configuration error. It finds
+the nearest `pyproject.toml` and validates
 `[tool.snektest]`. It accepts `test_paths`, `backend`, `timeout`, `mark`, `capture_output`,
 `json_output`, and `junit_output`; unknown keys fail. Keep parsing separate from
 applying project defaults. Use the final actual output flag even for CLI errors;
@@ -908,7 +913,8 @@ Render one single-line `Rerun:` per actionable result (failure, error, XPASS,
 or function teardown failure), never for global failures. Give advice instead
 of a command for nonprintable arguments: console tab expansion can change the
 target even inside quotes. Preserve exact selectors in structured results.
-Quote for POSIX shells or Windows PowerShell; disambiguate dash-prefixed selectors.
+Quote for POSIX shells or Windows PowerShell; preserve `./` on dash-prefixed
+selectors in listings, results and reruns.
 Copy the command from real consumer output to verify the final exact selector
 and effective options. Preserve launcher family and relevant settings, including
 inverse overrides to project defaults, without replaying raw argv. Assume the

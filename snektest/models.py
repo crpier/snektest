@@ -231,6 +231,8 @@ class TestName:
     @override
     def __str__(self) -> str:
         result = str(self.file_path)
+        if result.startswith("-"):
+            result = f"./{result}"  # Keep the selector usable as a CLI argument.
         result += f"::{self.func_name}"
         if self.params_part:
             result += f"[{self.params_part}]"

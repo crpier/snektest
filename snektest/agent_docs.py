@@ -643,7 +643,8 @@ snektest --durations 10
 
 Add `-v` / `--verbose` to a console listing for available `Test:` declaration
 and `Case:` registration locations and mark/mutex/xfail labels. Copy the selector,
-not a location. Verbose navigation does not change plain or JSON listings.
+not a location. Keep `./` before dash-prefixed paths.
+Verbose navigation does not change plain or JSON listings.
 `Fixture references (static):` shows possible references, their scope and source;
 `via` names the fixture containing an indirect reference. Conditional references
 can appear; bounded analysis can miss lazy or dynamic lookups, ordinary helpers,
@@ -680,8 +681,9 @@ subprocesses, or expensive external resources. `--mark` matches only markers.
 
 Use `-k EXPR` / `--keyword EXPR` to match case-insensitive substrings of
 function names (with bracketed case IDs), markers, and project-relative
-file/directory components. The project root is the nearest `pyproject.toml`
-or cwd; external files expose only their basename, not checkout/parent names.
+components of the resolved path. The root is the nearest `pyproject.toml`
+or cwd before imports. External files expose only their basename, not names
+of parent directories.
 Lowercase `not`, `and`, `or` have that precedence; group with parentheses.
 Bare terms allow Unicode word characters, `: + - . [ ] /`, and backslash.
 Quote phrases inside the expression, e.g.
@@ -692,7 +694,7 @@ syntax fails before imports; valid expressions still need imports and schema
 generation. There is no persistent keyword default.
 
 Validate positional filters first, then intersect keyword and marker selection
-globally (individual files can have no keyword matches). Empty directories,
+globally (individual files can lack marker or keyword matches). Empty directories,
 files, individual filters, and final selections require `--allow-empty` when
 intentional. Missing explicit functions/cases still fail, and `test_cases[]`
 is always invalid, locally, with workers, and in collect-only mode. An empty
@@ -718,7 +720,8 @@ For example, `snektest --no-mark --no-json-output` keeps the configured paths
 but includes unmarked tests and prints to the console. The last JSON/console
 flag wins even on usage errors; a valid configured JSON default also applies
 to progress-file creation errors when neither flag is provided. Informational
-commands bypass configuration; unknown keys and invalid values are errors.
+commands bypass configuration; invalid UTF-8, unknown keys and invalid values
+are configuration errors (exit 2).
 
 ### Collection failures
 
@@ -770,7 +773,8 @@ History is replaced, not merged, even after a passing subset or a `--failed`
 rerun. Collect-only, info actions, usage/collection/infrastructure errors,
 interruption, report/baseline write errors, and programmatic calls leave it
 unchanged. `--no-cache` bypasses reads and writes. Cache write failures do not
-change results or pollute stdout JSON.
+change results or pollute stdout JSON. On POSIX a cwd containing `::` works
+if the relative test path excludes `::` both when saving and replaying.
 
 `--failed` ignores configured `test_paths` and `mark`. Explicit `--mark` or
 `-k` narrows only after all saved selectors validate. Missing, invalid, or

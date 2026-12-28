@@ -56,7 +56,7 @@ def load_project_config(*, start: Path) -> ProjectConfig:  # noqa: C901
         try:
             with config_path.open("rb") as config_file:
                 document = load(config_file)
-        except (OSError, TOMLDecodeError) as error:
+        except (OSError, TOMLDecodeError, UnicodeDecodeError) as error:
             message = f"Could not read project configuration `{config_path}`: {error}"
             raise BadRequestError(message) from error
         tool = document.get("tool", {})

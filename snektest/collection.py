@@ -33,6 +33,7 @@ lazy from snektest.assertion_rewrite import (
     instrument_test,
 )
 lazy from snektest.collection_errors import safe_collection_message
+lazy from snektest.configuration import discover_project_root
 lazy from snektest.declarations import CaseRegistration, unpack_case_registrar
 lazy from snektest.decorators import (
     preserve_run_fixture_catalog,
@@ -448,12 +449,18 @@ def generate_file_list(filter_item: FilterItem) -> list[PyFilePath]:
     )
 
 
-def _file_paths_for_filter(filter_item: FilterItem) -> Sequence[Path]:
+def _file_paths_for_filter(
+    filter_item: FilterItem,
+) -> Iterator[tuple[Path, Path | None]]:
     # Exact filters validate a single file at construction and never walk
     # directories, even if the path changes before collection.
     if filter_item.exact:
-        return [filter_item.file_path]
-    return generate_file_list(filter_item)
+        yield filter_item.file_path, None
+        return
+    # Imports may change cwd before we load the next file from this walk.
+    root = None if filter_item.file_path.is_absolute() else Path.cwd()
+    for path in generate_file_list(filter_item):
+        yield path, root
 
 
 def _require_selector_safe_path(path: str) -> None:
@@ -491,46 +498,47 @@ def _validate_nonempty_plan(
         raise EmptyCollectionError(msg)
 
 
-def _select_keyword_cases(
+def _keyword_names(case: TestCase, project_root: Path) -> tuple[str, ...]:
+    path = case.name.resolved_file_path or case.name.file_path.resolve()
+    # External files expose their basename, not unrelated machine paths.
+    parts = (
+        path.relative_to(project_root).parts
+        if path.is_relative_to(project_root)
+        else (path.name,)
+    )
+    case_name = case.name.func_name
+    if case.name.params_part:
+        case_name += f"[{case.name.params_part}]"
+    return (*parts, case_name, *case.markers)
+
+
+def _select_cases(
     collected_cases: list[TestCase],
-    expression: KeywordExpression | None,
     *,
     keyword: str | None,
+    keyword_filter: tuple[KeywordExpression, Path] | None,
     mark: str | None,
     allow_empty: bool,
 ) -> list[TestCase]:
     """Apply keyword and marker selection globally after positional validation."""
-    if expression is None:
+    if keyword_filter is None and mark is None:
         return collected_cases
-    working_directory = Path.cwd().resolve()
-    project_root = next(
-        (
-            directory
-            for directory in (working_directory, *working_directory.parents)
-            if (directory / "pyproject.toml").is_file()
-        ),
-        working_directory,
-    )
     selected: list[TestCase] = []
     for case in collected_cases:
-        path = case.name.resolved_file_path or case.name.file_path.resolve()
-        # External files expose their basename, not unrelated machine paths.
-        parts = (
-            path.relative_to(project_root).parts
-            if path.is_relative_to(project_root)
-            else (path.name,)
-        )
-        case_name = case.name.func_name
-        if case.name.params_part:
-            case_name += f"[{case.name.params_part}]"
-        if (mark is None or mark in case.markers) and expression.matches(
-            (*parts, case_name, *case.markers)
-        ):
-            selected.append(replace(case, ordinal=len(selected)))
+        if mark is not None and mark not in case.markers:
+            continue
+        if keyword_filter is not None:
+            expression, project_root = keyword_filter
+            if not expression.matches(_keyword_names(case, project_root)):
+                continue
+        selected.append(replace(case, ordinal=len(selected)))
     if not selected and not allow_empty:
-        message = f"No tests selected by keyword expression {keyword!r}"
+        filters: list[str] = []
+        if keyword is not None:
+            filters.append(f"keyword expression {keyword!r}")
         if mark is not None:
-            message += f" and marker {mark!r}"
+            filters.append(f"marker {mark!r}")
+        message = "No tests selected by " + " and ".join(filters)
         raise EmptyCollectionError(message)
     return selected
 
@@ -564,7 +572,11 @@ def _collect_tests_from_filters(
     keyword: str | None = None,
 ) -> list[TestCase]:
     """Build one complete canonical plan before any selected test executes."""
-    expression = KeywordExpression(keyword) if keyword is not None else None
+    keyword_filter = (
+        (KeywordExpression(keyword), discover_project_root())
+        if keyword is not None
+        else None
+    )
     collected_cases: list[TestCase] = []
     empty_filters: list[FilterItem] = []
     reset_run_fixture_catalog()
@@ -578,15 +590,15 @@ def _collect_tests_from_filters(
             function_matched = filter_item.function_name is None
             params_matched = filter_item.params is None
             selection_names: set[TestName] = set()
-            for file_path in _file_paths_for_filter(filter_item):
+            for file_path, collection_root in _file_paths_for_filter(filter_item):
                 active_file = str(file_path)
                 _require_selector_safe_path(active_file)
                 with activity("import", file=active_file):
                     collected_file = collect_tests_from_file(
                         file_path=file_path,
                         filter_item=filter_item,
-                        mark=mark if expression is None else None,
                         module_loader=module_loader,
+                        collection_root=collection_root,
                     )
                 function_matched = (
                     function_matched or collected_file.stats.function_matched
@@ -641,9 +653,9 @@ def _collect_tests_from_filters(
         error.collection_wrapped = True
         error.collection_file, error.collection_filter = active_file, active_filter
         raise error from exc
-    return _select_keyword_cases(
+    return _select_cases(
         collected_cases,
-        expression,
+        keyword_filter=keyword_filter,
         keyword=keyword,
         mark=mark,
         allow_empty=allow_empty,

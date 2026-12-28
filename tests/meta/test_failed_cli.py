@@ -13,6 +13,7 @@ from snektest import (
     assert_false,
     assert_in,
     cases,
+    skip,
     temporary_directory,
     test,
 )
@@ -368,3 +369,52 @@ def test_unusable_failure_cache_does_not_change_json_test_result() -> None:
     assert_eq(_names(result), ["test_broken"])
     error = _json_cli(project, "--failed", code=2, kind="error")
     assert_in("run snektest", error["error"]["message"].lower())
+
+
+@test(mark="slow")
+def test_dash_selector_can_be_copied_from_listings_and_results() -> None:
+    project = _project(_BASIC)
+    folder = project / "-suite"
+    folder.mkdir()
+    _ = (project / _SUITE).rename(folder / _SUITE)
+    listing = _cli(project, "--collect-only", ".", code=0)
+    selector = listing.stdout.splitlines()[0]
+    result = _json_cli(project, selector, code=1, kind="test_run")
+    assert_eq(result["tests"][0]["name"], selector)
+    assert_eq(_history(project)["tests"][0]["name"], selector)
+
+
+@test(mark="slow")
+def test_failed_rebases_relative_selector_inside_delimited_cwd() -> None:
+    if os.name != "posix":
+        skip("Colons in directory names require POSIX")
+    project = _project("""
+        from snektest import cases, fail
+
+        @cases
+        def test_price(value: int) -> None:
+            fail(str(value))
+
+        test_price.case("row::one", 1)
+    """)
+    project = project.rename(project.with_name("price::100%"))
+    sub = project / "sub"
+    sub.mkdir()
+    _ = _json_cli(project, _SUITE, code=1, kind="test_run")
+    preview = _history(project, cwd=sub)
+    assert_eq(preview["tests"][0]["name"], f"../{_SUITE}::test_price[row::one]")
+    result = _json_cli(project, "--failed", "-n", "1", code=1, kind="test_run")
+    assert_eq(_names(result), ["test_price[row::one]"])
+
+
+@test(mark="slow")
+def test_failed_rejects_rebase_exposing_reserved_delimiter() -> None:
+    if os.name != "posix":
+        skip("Colons in directory names require POSIX")
+    project = _project(_BASIC)
+    child = project / "nested::suite"
+    child.mkdir()
+    _ = (project / _SUITE).rename(child / _SUITE)
+    _ = _cli(project, f"{_SUITE}::test_broken", cwd=child, code=1)
+    _ = _cli(project, "--failed", "--allow-empty", code=2)
+    assert_eq(_names(_history(project, cwd=child)), ["test_broken"])

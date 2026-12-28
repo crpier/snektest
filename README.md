@@ -1385,17 +1385,18 @@ paths but includes unmarked tests and prints to the console. `--failed` is a
 separate selection: it uses the cache instead of configured paths and marks.
 The last JSON/console flag wins even on usage errors; without one, a valid
 configured JSON default also applies if the progress file cannot be opened.
-Informational commands bypass project configuration. Unknown keys and invalid
-values are configuration errors.
+Informational commands bypass project configuration. Invalid UTF-8, unknown
+keys and invalid values are configuration errors (exit 2).
 
 ### Keyword selection
 
 `-k EXPR` / `--keyword EXPR` applies pytest-style, case-insensitive substring
 matching to function names, parameter-case IDs, marker names, and file/directory
 names relative to the nearest project `pyproject.toml`, or the working directory
-if none exists. Each path component is searched separately. The checkout's name
-and absolute parent directories are excluded; files outside the project expose
-only their basename. Function names include their bracketed parameter-case ID.
+if none exists. The root is fixed before imports. Each component of the resolved
+path is searched separately. The checkout's name and absolute parent directories
+are excluded; files outside the project expose only their basename.
+Function names include their bracketed parameter-case ID.
 
 Use lowercase `not`, `and`, `or`, in that precedence order, and parentheses.
 Quote the whole expression in your shell. Bare terms support Unicode word
@@ -1412,8 +1413,8 @@ matches everything. Repeating `-k` or `--keyword` is a usage error.
 `--mark slow` matches only the marker. Keyword selection intersects with `--mark`
 and positional selectors. Positional selectors are validated first, then keyword
 and marker filtering apply to their combined cases. A positional file may have
-no keyword matches if another contributes matches. Empty positional files and
-missing explicit functions/cases still fail under the usual selection rules.
+no marker or keyword matches if another contributes matches. Empty positional
+files and missing explicit functions/cases still fail under the usual rules.
 An empty final selection fails unless `--allow-empty` is set. If both keyword
 and marker filters are active, the empty-selection error names both.
 
@@ -1431,7 +1432,9 @@ filtering failures are collection errors. Empty case brackets (`test_cases[]`)
 are invalid even with `--allow-empty`.
 
 `--collect-only` imports the selected modules and lists the canonical selectors
-without calling test bodies. Add `-v` / `--verbose` for navigation: `Test:` and
+without calling test bodies. Keep the `./` prefix on selectors whose relative
+path starts with `-` so the CLI treats them as paths, not flags.
+Add `-v` / `--verbose` for navigation: `Test:` and
 `Case:` point to the declaration and row registration when available, alongside
 any mark, mutex, or xfail label. Selectors and their order stay the same.
 
@@ -1601,6 +1604,8 @@ Use `--failed` once and without positional selectors, info actions,
 or `~/.cache`. The digest is the SHA-256 of the resolved directory containing the
 nearest `pyproject.toml`, or of the resolved working directory if there is none.
 The bounded version-1 file stores only exact selectors, not output or settings.
+On POSIX a working directory containing `::` supports relative selectors.
+Replay from a directory where the relative test path itself still excludes `::`.
 Paths, test names, and case IDs can themselves be sensitive; keep secrets out of
 them or use `--no-cache` to opt out.
 
