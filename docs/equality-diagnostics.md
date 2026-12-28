@@ -110,7 +110,7 @@ Using the isolated downstream environment, fifth-snekql at
 `0411c036b680c04a6c7f679db5985da21d0dfa7a` passed all **680** selected query,
 identifier-quoting property, and schema-compilation property cases in each mode,
 without modifying tracked downstream files or its existing environment. This is
-not a full downstream acceptance run; the earlier unrelated limitations remain
-recorded in `docs/python315-migration.md` and `docs/lazy-imports.md`.
+not a full downstream acceptance run. See the [lazy import checks](lazy-imports.md#downstream-validation)
+for the scope of the downstream tests.
 
 These historical figures are Linux-only and do not measure the later refinements.

@@ -230,62 +230,6 @@ Snektest is distributed under the [MIT License](LICENSE). See
 [CHANGELOG.md](CHANGELOG.md) for release notes. Report vulnerabilities privately
 using the instructions in [SECURITY.md](SECURITY.md).
 
-## Migrating from 0.16 to 0.17
-
-Version 0.17 requires Python 3.15 or newer; Python 3.14 is no longer supported.
-Recreate existing virtual environments with Python 3.15 before upgrading.
-
-Run without Python optimization. False `assert` statements in collected
-test bodies now report failures rather than unexpected errors, including
-for static expected failures. Existing assertion helpers remain available.
-
-Version 0.17 made the runtime and typed interfaces match. Import public errors,
-`Scope`, decorators, assertions, and fixtures from `snektest`, not implementation
-modules. Exported framework errors now derive from `SnektestError`; `Scope` is the
-single runtime and static fixture-scope type. Internal invariant failures are no
-longer public.
-
-SKIP, XFAIL, and XPASS are distinct results. Use `skip(reason)`, `xfail(reason)`,
-or `@test(xfail="reason")`. SKIP and XFAIL exit successfully. XPASS is strict and
-exits 1. Static xfail converts only Snektest assertion failures, so unrelated
-exceptions remain errors. Programmatic `TestResult.result` values may now be
-`SkippedResult`, `ExpectedFailureResult`, or `UnexpectedPassResult`, and JSON
-uses `skipped`, `expected_failure`, and `unexpected_pass`.
-
-`run_tests_programmatic` now returns `RunResult`, the normalized result used by
-all reporters. JSON output is schema version 1 and always occupies stdout as one
-document, including argument and collection errors. Consumers must read
-`schema_version`, `kind`, `exit_code`, canonical status counts, and the `tests`
-array instead of relying on the old unversioned summary object. JUnit output is
-available through `--junit-output PATH`. Function fixture teardown counts now
-count each failed teardown rather than each affected test.
-
-### Migrating test declarations and fixture calls
-
-- Replace `@test([...])` and `Param` with `@cases` and one
-  `.case("id", ...)` registration per invocation. For old parameter axes,
-  use explicit nested loops and choose a new ID such as `hello-world`
-  instead of `hello, world`. Update exact rerun selectors and stored
-  benchmark baseline entries that use those old multi-axis IDs.
-- Review existing Hypothesis `@example` and `@seed` decorators on
-  `@test_hypothesis` tests: they were silently ignored and now take effect.
-  Strategy arguments that cannot bind to the test now fail during collection,
-  including with `--collect-only`.
-- Replace `load_fixture(user())` with `user()` and
-  `await load_fixture(client())` with `await client()`. The public
-  `load_fixture`, `Fixture`, and `AsyncFixture` APIs are removed. Helpers
-  should take a resource directly or accept a zero-argument callable
-  for deferred acquisition.
-- Audit old `with resource() as value` and `async with resource() as value`
-  calls, including module globals and fixture factories. If the returned
-  resource is itself a context manager, the old syntax may still work but
-  enter a different lifetime (for example, open a transaction on a
-  borrowed connection). Use an ordinary context manager for standalone
-  setup and teardown.
-- For schema decorators, pass a fixture function, not a fixture call:
-  `base_url=server`, not `base_url=server()`. The same applies to
-  `url=` for GraphQL and to `headers=`.
-
 ## Features
 
 ### Fixtures

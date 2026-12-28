@@ -1560,42 +1560,6 @@ Windows. Free-threaded CPython and other implementations are unsupported;
 newer CPython versions are not yet verified.
 """,
     ),
-    "migration": (
-        "0.16 to 0.17 upgrade",
-        """## Migrating from 0.16 to 0.17
-
-Recreate existing virtual environments with Python 3.15 before upgrading.
-Python 3.15 or newer is required; Python 3.14 is no longer supported.
-Run without Python optimization. False assertions in collected tests now
-report failures instead of unexpected errors.
-
-Import public errors, `Scope`, decorators, assertions, and fixtures from the
-`snektest` package. Exported errors now share `SnektestError`, `Scope` is the
-canonical scope type, and internal invariant errors are no longer public.
-SKIP and XFAIL now exit successfully, while strict XPASS exits 1. Static xfail
-converts only Snektest assertion failures. Programmatic results add
-`SkippedResult`, `ExpectedFailureResult`, and `UnexpectedPassResult`, with JSON
-statuses `skipped`, `expected_failure`, and `unexpected_pass`. Programmatic
-runs now return `RunResult`. JSON consumers must handle the version-1 envelope
-and canonical status names; JUnit is available through `--junit-output`.
-Function teardown counts now count each failed fixture teardown.
-
-Replace `@test([...])` and `Param` with `@cases` and one
-`.case("id", ...)` call per row. Use explicit loops for products, and
-update rerun selectors and stored benchmark entries with old multi-axis IDs
-(for example, change `hello, world` to `hello-world`). Replace
-`load_fixture(user())` with `user()` and `await load_fixture(client())` with
-`await client()`. Fixture handle types and standalone handle contexts are
-gone. Audit old `with fixture() as ...` calls: if the result is itself a
-context manager, the code might still run but enter a different lifetime.
-Use an ordinary context manager for standalone setup. Pass schema URL and
-header providers by function name, not by calling them during import.
-
-Review existing `@example` and `@seed` on `@test_hypothesis` tests: they were
-silently ignored and now take effect. Invalid strategy bindings now fail in
-collection, including with `--collect-only`.
-""",
-    ),
 }
 
 TOPICS: dict[str, str] = {name: guide for name, (_, guide) in _TOPIC_GUIDES.items()}

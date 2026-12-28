@@ -46,7 +46,6 @@ _TOPIC_NAMES = (
     "schema",
     "graphql",
     "startup",
-    "migration",
 )
 _EXAMPLE_REFERENCE = re.compile(r"--example\s+([a-z][a-z0-9_-]*)\b")
 _SELECTOR = "test_price.py::test_price[small]"

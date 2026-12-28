@@ -4,6 +4,9 @@ Notable user-facing changes are recorded here.
 
 ## Unreleased
 
+- Remove the 0.16 upgrade guide and `--agent-docs migration` topic. Use the
+  focused guides for current fixture, case, and reporting behavior.
+
 ## 0.17.2
 
 - Keep cleaning up fixtures after teardown raises cancellation or tries to

@@ -129,9 +129,6 @@ uv run ruff format .
 ### Package Management
 This project uses `uv` for dependency management. Install all locked development dependencies with `uv sync --locked --group dev`; this includes the required strict `ty` checker. The project requires Python >=3.15. The verified support matrix is GIL-enabled CPython 3.15 on Linux, macOS, and Windows. Free-threaded CPython and other implementations are unsupported; newer CPython versions are not yet verified.
 
-Migration toolchain rationale and local/downstream validation for Python 3.15
-are recorded in `docs/python315-migration.md`.
-
 ### Distribution Metadata
 
 `snektest/_version.py` is the authoritative release version; the package exports
@@ -696,7 +693,6 @@ to the Snektest decorator. Keep native ordering and phase behavior: explicit
 examples run top to bottom before generation if enabled, and explicit-only runs
 need no generated examples. Exercise both decorator orders, explicit-only phases,
 real sync/async properties, and invalid-binding collection when changing this seam.
-Review existing `@example` and `@seed` on upgrade; they previously had no effect.
 Forward successful async example results unchanged, including falsy values,
 so Hypothesis owns the return-value health check as it does for sync examples.
 
@@ -1108,14 +1104,6 @@ semantics and strict generic narrowing. No rules are disabled. When adding code,
 expect to fully annotate it and run `uv run ty check`. The strict rules include
 `unused-coroutine` for bare async helper and fixture calls; warnings alone are
 not a reliable runtime failure signal.
-
-## Migration contract
-
-The 0.16 to 0.17 notes must cover the Python 3.15 minimum (dropping Python 3.14),
-the canonical `SnektestError` hierarchy and `Scope`, SKIP/XFAIL/XPASS semantics, normalized `RunResult`, JSON schema version
-1, JUnit output, per-fixture teardown counts, native assertions, typed case
-registration and direct fixture ownership. Keep the README and embedded
-agent guide synchronized when this contract changes.
 
 ## Documentation Surfaces
 
