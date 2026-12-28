@@ -512,7 +512,8 @@ failure; daemon and current event-loop default-executor threads are exempt. Regi
 AnyIO workers on that loop are also exempt by identity, never by thread name.
 New busy AnyIO workers and raw lookalikes retain the ordinary leak diagnostic.
 Additional background failures on an existing failure/error remain process-safe
-`BackgroundFailure` diagnostics in console and JSON. Broken exception message formatters cannot hide thread or unraisable failures; diagnostics use a safe fallback and still chain the previous hooks. Hooks are process-global,
+`BackgroundFailure` diagnostics in console and JSON. Broken exception message formatters cannot hide thread or unraisable failures; diagnostics use a safe fallback and still chain the previous hooks. Unraisable diagnostics identify the test active at hook time, not necessarily
+the test that created the object. Hooks are process-global,
 so concurrent direct `execute_test` calls are unsupported. The standard runner
 never overlaps tests within one process.
 
@@ -1078,6 +1079,9 @@ public behavior or recommendations, update all of them in the same change:
    `AGENT_DOCS` (the complete guide). `--llms` is the same command.
 3. `snektest/examples/*.py` — bundled examples printed by `--example <name>`
 4. This file (`AGENTS.md`) — contributor/architecture docs
+
+Keep schema example prerequisites in the examples index: both templates need
+a local schema before collection and a disposable service for execution.
 
 The official bundled Library Skill at
 `snektest/.agents/skills/snektest/SKILL.md` routes agents to the installed

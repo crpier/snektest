@@ -1,5 +1,9 @@
 """OpenAPI operation and linked-workflow contract testing.
 
+Install snektest[schema] and put openapi.json in the working directory.
+Adapt the URLs and checks to a disposable service. The workflow needs at
+least one usable transition between selected operations.
+
 Redirect console output to keep reproduction commands on their original lines.
 Rerun the failing selector if its fixture-backed endpoint has already stopped.
 `base_url` and `headers` accept literals or zero-argument sync/async providers.

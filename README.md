@@ -182,7 +182,10 @@ snektest 'test_parametrize.py::test_price[small]'
 List example names with `snektest --examples`. Use `--example basic` for
 assertions, `--example async` for properties, `--example stateful` for
 [controlled delivery orders](#controlled-stateful-testing), and `--example anyio`
-for backends.
+for backends. The `schema` and `graphql` examples are templates: install
+`snektest[schema]`, supply `openapi.json` or `schema.graphql` respectively in
+the working directory, and adapt the tests to a disposable service.
+
 `--llms [TOPIC]` is an alias for `--agent-docs [TOPIC]`. Use `--agent-docs all`
 (or `--llms all`) for the quick start and every topic in one Markdown reference.
 These informational commands do not collect tests.
@@ -1310,6 +1313,7 @@ snektest --output-schema-versions
 snektest -s --json-output
 
 # Write a JUnit XML report while retaining normal console output
+mkdir -p reports
 snektest --junit-output reports/snektest.xml
 
 # Drop into post-mortem debugging on first failure
@@ -1665,6 +1669,10 @@ workers on that loop are exempt. Existing process
 hooks are called and restored. When the body already failed or errored,
 additional background failures remain visible in console output and the JSON
 `background_failures` field, even when an exception's message formatter fails.
+
+Unraisable exceptions are attributed when the hook fires, not when the object
+was allocated. If a finalizer runs during a later test, check earlier tests
+for resources that outlived their owners. Prefer explicit fixture cleanup.
 
 Snektest reports a live raw thread but cannot cancel or join it. Such a thread may
 still delay interpreter shutdown. Timing out an `await asyncio.to_thread(...)`

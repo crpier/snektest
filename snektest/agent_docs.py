@@ -459,7 +459,8 @@ test executor.
 
 Join raw workers before returning. Unhandled thread and `sys.unraisablehook`
 exceptions turn a pass into an error; new live non-daemon threads turn it
-into a failure. Daemon threads (including Trio's native idle thread cache),
+into a failure. Unraisable errors belong to the test active when the hook
+fires; a delayed finalizer can originate in an earlier test. Daemon threads (including Trio's native idle thread cache),
 the current loop's default-executor workers, and its registered idle AnyIO
 workers are exempt. AnyIO recognition uses identity, not thread names; new
 busy workers and raw lookalikes fail. Existing-thread work is not fully
@@ -650,7 +651,7 @@ or a filter.
 
 `--durations N` prints the slowest completed cases with direct selectors.
 For help/version use `--help` and `--version`. List bundled examples with
-`--examples` and print runnable Python with `--example NAME` (also
+`--examples` (including schema prerequisites) and print Python with `--example NAME` (also
 `examples` / `example NAME`). For a directory named `examples`, pass
 `./examples`; the bare word prints the index without running tests.
 
@@ -1625,7 +1626,8 @@ directory and environment.
 
 Read `snektest --agent-docs TOPIC` (`--llms TOPIC` is an alias); use `all` for
 the full reference. Use `snektest --examples` to list names and
-`snektest --example NAME` to print runnable Python.
+`snektest --example NAME` to print Python. For the `schema` and `graphql` templates,
+check the prerequisites in `--examples` first.
 
 """
     + "\n".join(f"- `{name}`: {cue}" for name, (cue, _) in _TOPIC_GUIDES.items())
@@ -1674,6 +1676,9 @@ def get_examples_listing() -> str:
     lines = [
         "Bundled snektest examples:",
         *[f"  {name:<12} snektest --example {name}" for name in sorted(EXAMPLE_FILES)],
+        "",
+        "The schema and graphql templates need snektest[schema] and a disposable service.",
+        "Before collection, supply openapi.json (schema) or schema.graphql (graphql).",
     ]
     return "\n".join(lines) + "\n"
 
