@@ -30,7 +30,7 @@ def test_readme_quick_start_runs_in_a_consumer_project() -> None:
     project = temporary_directory()
     _ = (project / "pyproject.toml").write_text(
         '[project]\nname = "quick-start"\nversion = "0.1.0"\n'
-        'requires-python = ">=3.15"\ndependencies = ["snektest"]\n',
+        'requires-python = ">=3.15"\n[dependency-groups]\ndev = ["snektest"]\n',
         encoding="utf-8",
     )
     _ = create_test_file(project, source, name="test_shipping")

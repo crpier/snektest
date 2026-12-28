@@ -74,9 +74,9 @@ bounds cold initialization plus the same 1,000 cases at 16 MiB; see
 schema, worker-replacement, and fixture publication regressions run unchanged in
 the full suites.
 
-## Local results
+## Historical results for #93
 
-The complete Linux release gate passed:
+The Linux release gate at the time of the initial implementation passed:
 
 - **910 tests** under normal-mode coverage; **94%** core coverage.
 - **910 tests** under forced-lazy mode, including inherited subprocess mode.

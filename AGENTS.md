@@ -60,8 +60,9 @@ changing the CI budget. It checks
 the lock, Ruff formatting and lint, ty, production dependency advisories, the
 complete canonical `tests/` suite under coverage and again with forced lazy imports,
 the 90% core-package threshold,
-and independently built and installed wheel and source archives. CI runs it on
-Python 3.15 under Linux, macOS, and Windows with a 15-minute outer timeout.
+and independently built and installed wheel and source archives. When enabled,
+CI runs it on Python 3.15 under Linux, macOS and Windows with a 15-minute
+outer timeout.
 
 ### Guidelines for writing tests
 - Do not use monkeypatching or mocking.
@@ -82,7 +83,7 @@ uv run snektest tests/test_myfeature.py
 uv run snektest tests/test_myfeature.py::test_something
 
 # Run a specific parameterized case (case name in brackets)
-uv run snektest tests/test_myfeature.py::test_something[case-name]
+uv run snektest 'tests/test_myfeature.py::test_something[case-name]'
 
 # Run one marker group
 uv run snektest --mark fast
@@ -97,8 +98,11 @@ uv run snektest --fail-fast
 uv run snektest --durations 10
 ```
 
-When changing the first-run path, run the README Quick Start commands in
-sequence in a fresh project; runnable Python alone doesn't check the filters.
+When changing the first-run path, install with `uv add --dev snektest` in a
+fresh uv project and run the README Quick Start commands in sequence.
+Runnable Python alone doesn't check the filters. Recommend `snektest[typing]`
+for new projects using ty: a separate latest ty requirement can conflict with
+the checker pin.
 Use `--examples` for the index and `./examples` for a directory: bare `examples`
 is an informational action even if the directory exists.
 
@@ -139,8 +143,9 @@ must include the package, typing marker, bundled examples, README, and MIT
 license metadata, while excluding contributor-only and workstation files.
 Artifact tests inspect both manifests and independently install and smoke-test
 each archive. Versioned `v*` tags are immutable, must point to a pull request
-merged into `main`, and must exactly match the package version. The release
-workflow reruns the matrix gate before PyPI trusted publishing with attestations.
+merged into `main`, and must exactly match the package version. When enabled,
+the release workflow reruns the matrix gate before PyPI trusted publishing
+with attestations.
 User-facing changes belong in `CHANGELOG.md`; private security reports follow
 `SECURITY.md`.
 

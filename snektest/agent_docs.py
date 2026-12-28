@@ -130,7 +130,8 @@ Choose a scope with `scope="function" | "session" | "run"` or the corresponding
 Cached fixtures must not declare parameters, even optional ones; this is
 checked without evaluating deferred annotations. Call fixtures inside a managed
 lifetime, not at import time. For standalone setup, extract an ordinary context
-manager. Wrap the actual test work if the resource needs to see its exception.
+manager. `with resource()` enters the value returned by a fixture, not the
+fixture itself. Wrap the actual test work if the resource needs to see its exception.
 For Hypothesis, a function fixture lasts through the whole property. Put
 per-example transactions and cleanup in `with` or `async with` inside the body.
 
@@ -1619,7 +1620,8 @@ body or case row. Use `@test` for a function callable without arguments.
 Assert and return `None`. Call fixtures in the body and await async fixtures;
 Snektest owns cleanup. Register cases with unique IDs and immutable data.
 
-From the project directory, use your existing `ty` and Snektest. With uv:
+Run ty separately from ordinary tests. For a new uv project,
+`uv add --dev 'snektest[typing]'` installs the pinned checker.
 
 ```bash
 uv run ty check --error all
@@ -1628,15 +1630,14 @@ uv run snektest test_price.py
 uv run snektest 'test_price.py::test_price[small]'
 ```
 
-Otherwise omit `uv run`. On failure, use a `Rerun:` command in the same
+Without uv, omit `uv run`. On failure, use a `Rerun:` command in the same
 directory and environment.
 
 ## Topics
 
-Read `snektest --agent-docs TOPIC` (`--llms TOPIC` is an alias); use `all` for
-the full reference. Use `snektest --examples` to list names and
-`snektest --example NAME` to print Python. For the `schema` and `graphql` templates,
-check the prerequisites in `--examples` first.
+Run `snektest --agent-docs TOPIC` or `snektest --llms TOPIC`; use `all` for
+the full guide. `snektest --examples` lists names and schema prerequisites.
+Print Python with `snektest --example NAME`.
 
 """
     + "\n".join(f"- `{name}`: {cue}" for name, (cue, _) in _TOPIC_GUIDES.items())

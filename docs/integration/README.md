@@ -21,7 +21,7 @@ cp "$recipes/preview_inbox.py.txt" "$scratch/inbox/preview_inbox.py"
 cp "$recipes/test_preview_inbox.py.txt" "$scratch/inbox/test_preview_inbox.py"
 cd "$scratch"
 uv init --bare --no-workspace --vcs none --python 3.15
-uv add 'snektest[typing]==0.17.0'
+uv add --dev 'snektest[typing]'
 
 cat > ty.toml <<'EOF'
 [rules]
@@ -118,7 +118,7 @@ In the same scratch shell, opt in by installing [`watchdog`](https://pypi.org/pr
 on other platforms or to run just the two base recipes without `watchdog`.
 
 ```sh
-uv add 'watchdog==6.0.0'
+uv add --dev 'watchdog==6.0.0'
 cp "$recipes/test_preview_watcher.py.txt" inbox/test_preview_watcher.py
 uv run --locked ty check
 selector=inbox/test_preview_watcher.py::test_os_move_publishes_preview

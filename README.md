@@ -1,13 +1,20 @@
 # snektest
 
-A type-safe, async-native Python testing framework.
+Snektest is a Python testing framework for typed, synchronous and asynchronous
+tests. Write ordinary functions, use Python `assert`, and call fixtures directly.
+
+[Quick start](#quick-start) · [Running tests](#running-tests) ·
+[Fixtures](#fixtures) · [Cases](#parameterized-tests) ·
+[Assertions](#assertions-reference) · [Async](#async-support) ·
+[Reports](#collection-and-reports) · [Authoring guide](#built-in-authoring-guide)
 
 ## Installation
 
-Snektest requires Python 3.15 or newer. In a uv project, run:
+Snektest requires Python 3.15 or newer. Use [GIL-enabled CPython 3.15](#compatibility)
+for a supported runtime. In a uv project, install it as a development dependency:
 
 ```bash
-uv add snektest
+uv add --dev snektest
 ```
 
 ## Quick Start
@@ -37,74 +44,39 @@ uv run snektest test_shipping.py::test_shipping_is_free_at_threshold
 Snektest discovers `test_*.py` files and runs functions decorated with `@test`.
 In your own tests, import the implementation you want to check.
 
-## Compatibility
+The rest of this guide uses `snektest` for brevity. In a uv project, prefix it
+with `uv run` as above.
 
-The release gate defines supported environments. `requires-python = ">=3.15"`
-allows installation on newer Python versions, but the tested support guarantee
-is narrower:
+## Optional dependencies
 
-| Runtime | Linux | macOS | Windows |
-| --- | --- | --- | --- |
-| CPython 3.15 (GIL-enabled) | Supported | Supported | Supported |
-| CPython 3.15 (free-threaded) | Not supported | Not supported | Not supported |
-| CPython 3.16+ | Not yet verified | Not yet verified | Not yet verified |
-| Other Python implementations | Not supported | Not supported | Not supported |
+The base install includes asyncio support and Hypothesis. Add extras for the
+features you use, for example `uv add --dev 'snektest[schema,typing]'`.
 
-The GitHub Actions release matrix is configured to use the same release-health
-command on Ubuntu, macOS, and Windows. Free-threaded CPython remains unsupported
-until the complete suite and dependency graph pass on that build.
-
-Inspect the installed version with `uv run snektest --version` or
-`snektest.__version__`.
-
-OpenAPI contract testing is optional:
-
-```bash
-uv add 'snektest[schema]'
-```
-
-### Lazy imports
-
-Snektest's runtime and bundled examples use Python 3.15's explicit lazy imports.
-Importing `snektest`, decorating an ordinary test, and requesting CLI help or
-version information do not initialize Hypothesis or the optional schema engines.
-Ordinary CLI collection and test runs also avoid importing Pydantic for Snektest
-itself. Features such as benchmark baselines and typing contracts, or your own
-test dependencies, can still load it.
-Module-level definitions can still resolve individual imports immediately.
-One-time initialization moves to first use; [memory budgets](docs/large-suite-memory.md)
-distinguish cold-start costs from warmed-run output retention.
-
-Forced-lazy execution is also checked by the release gate:
-
-```bash
-uv run python -X lazy_imports=all -m snektest tests
-```
-
-Collection eagerly completes top-level imports in selected test modules and their
-synthetic package namespace, even explicitly lazy imports. Import errors, output,
-and warnings therefore remain collection diagnostics, not deferred test-body
-failures. Function-local imports still happen when their function executes.
-Snektest temporarily scopes eager registration to its supported property/schema
-engines during initialization, restores the caller's import filter on every exit,
-and never changes the interpreter's lazy-import mode. Unrelated dependency
-compatibility under forced-lazy mode remains the application's responsibility;
-see [import policy and validation](docs/lazy-imports.md).
+| Extra | Use it for |
+| --- | --- |
+| `typing` | [Static contracts](#python-native-type-contracts) checked with the pinned ty version |
+| `schema` | [OpenAPI](#openapi-contract-testing) and [GraphQL](#graphql-contracts) contract tests |
+| `anyio` | [AnyIO APIs](#anyio-and-native-async-backends) in tests and fixtures |
+| `trio` | The [Trio backend](#anyio-and-native-async-backends) selected with `--backend trio` |
 
 ## Type checking is part of the contract
 
-snektest expects your test code to pass the strict `ty` type checker before
-tests run, typically continuously through your editor. Install it as a
-development dependency and run it through `uv`:
+Snektest does not type-check ordinary tests before running them. Run ty
+separately in your editor or CI. For a new project, use the `typing` extra
+so ordinary checks and [typing contracts](#python-native-type-contracts)
+use the same checker version:
 
 ```sh
-uv add --dev ty
+uv add --dev 'snektest[typing]'
 uv run ty check --error all
 ```
 
-Contributors can install every locked development dependency with
-`uv sync --locked --group dev`. The checker validates case registration against
-the full test signature and tracks the values returned by fixture calls.
+If your project already depends on ty, check that its version constraint
+allows the version pinned by `snektest[typing]` before adding the extra.
+You can use your existing checker for ordinary tests without the extra.
+
+The checker validates case registration against the full test signature and
+tracks the values returned by fixture calls.
 Collection also checks call shape, case IDs, and that each case table is
 nonempty. It does not check types against annotations at runtime.
 `ty check --error all` reports a bare forgotten async helper or fixture call
@@ -193,8 +165,8 @@ These informational commands do not collect tests.
 ### Optional Library Skill
 
 Snektest bundles an official [Library Skill](https://library-skills.io/) for
-agents that support project skills. After installing a version of Snektest
-that bundles the skill as a project dependency, opt in from the project root:
+agents that support project skills. After installing Snektest, opt in from the
+project root:
 
 ```bash
 uvx library-skills install --skill snektest --yes
@@ -223,12 +195,6 @@ project's `AGENTS.md` or `CLAUDE.md`. Adapt the command to your project runner:
 
 Installing Snektest does not edit your project instructions or install a project
 skill. The built-in guide and examples work without any agent tooling.
-
-## Project information
-
-Snektest is distributed under the [MIT License](LICENSE). See
-[CHANGELOG.md](CHANGELOG.md) for release notes. Report vulnerabilities privately
-using the instructions in [SECURITY.md](SECURITY.md).
 
 ## Features
 
@@ -280,7 +246,9 @@ Call fixtures in a running test or another fixture with an active lifetime.
 Acquisition outside that lifetime raises `FixtureError`. For standalone setup,
 use `contextlib.contextmanager` or `asynccontextmanager` to define a context
 manager you can use both around the fixture's `yield` and in a script. A fixture
-call does not manage a standalone lifetime.
+call does not manage a standalone lifetime. If the returned resource is itself
+a context manager, `with resource()` enters that resource (for example, a
+database transaction), not the fixture's setup and teardown.
 
 #### Fixtures depending on fixtures
 
@@ -646,11 +614,11 @@ fixture's `yield` to stop tasks yourself on either path.
 For AnyIO APIs or libraries that use them, install the optional integration:
 
 ```bash
-uv add 'snektest[anyio]'
+uv add --dev 'snektest[anyio]'
 ```
 
 Snektest defaults to **asyncio**. For native Trio, install
-`uv add 'snektest[anyio,trio]'` and select `snektest --backend trio tests/`.
+`uv add --dev 'snektest[anyio,trio]'` and select `snektest --backend trio tests/`.
 Await AnyIO operations directly on either backend; do not call `anyio.run()`
 inside a test or start another event loop:
 
@@ -745,8 +713,8 @@ def test_known_comparison_defect() -> None:
 
 SKIP and XFAIL do not fail the command. XPASS is strict and does. Function
 fixtures established before a dynamic outcome still tear down; any teardown
-failure is reported and makes the command fail. Console output, JSON output, and
-`run_tests_programmatic` retain each state and reason.
+failure is reported and makes the command fail. Console output, JSON and the
+[`RunResult` returned by `run()`](#embedding-snektest) retain each state and reason.
 
 | Test outcome | JSON status | Summary count | Exit status by itself |
 | --- | --- | --- | --- |
@@ -1076,9 +1044,46 @@ Internal invariant failures are not exported from the top-level package.
 
 ## Running Tests
 
+Run `snektest` from your project directory. To try the first two selectors,
+use the file from the [quick start](#quick-start). Substitute your own paths,
+markers and search terms for the other examples.
+
+| Task | Command |
+| --- | --- |
+| Run a file | `snektest test_shipping.py` |
+| Run one test | `snektest test_shipping.py::test_shipping_is_free_at_threshold` |
+| Preview selectors without running test bodies | `snektest --collect-only` |
+| Filter by [marker](#marking-tests) | `snektest --mark fast` |
+| Search [names, cases, paths and markers](#keyword-selection) | `snektest -k "fixture and not teardown"` |
+| Preview a selection in one directory | `snektest tests/ -k "graphql or openapi" --collect-only` |
+| Allow an intentionally empty marker selection | `snektest --allow-empty --mark fast` |
+| [Rerun the last failures](#rerun-the-last-cli-failures) | `snektest --failed` |
+| Show passing tests as they finish | `snektest --verbose` |
+| Stop at the first failure, error, XPASS or function teardown failure | `snektest --fail-fast` |
+| Debug the first failure locally | `snektest --pdb` |
+| Show the ten slowest tests and their selectors | `snektest --durations 10` |
+| Use four [worker processes](#execution-model) or choose a count automatically | `snektest --workers 4` or `snektest -n auto` |
+| Set the [async body timeout](#execution-controls) to five seconds | `snektest --timeout 5` |
+| Disable the async body deadline, not cleanup limits | `snektest --no-timeout` |
+| Show stdout and stderr without capture | `snektest -s` |
+| Write one [JSON document](#collection-and-reports) to stdout | `snektest --json-output` |
+| Keep uncaptured output inside that document | `snektest -s --json-output` |
+| List supported JSON schema versions | `snektest --output-schema-versions` |
+| Run under coverage.py, if installed | `coverage run -m snektest` |
+
+For a JUnit report, create the destination directory first. The console
+report still appears.
+
+```sh
+mkdir -p reports
+snektest --junit-output reports/snektest.xml
+```
+
 Use `snektest --examples` to list bundled examples and `snektest ./examples`
 to run tests in a directory of that name. Bare `examples` and `example NAME`
 are informational commands, even when those directories exist.
+
+### CLI startup and warnings
 
 Standalone CLI commands enable **context-aware warnings** before collection,
 including in workers. Explicit Python settings win: use
@@ -1094,7 +1099,7 @@ startup hooks may repeat; collection starts only after the policy is established
 Library imports, programmatic runners, and direct `snektest.cli.main` calls leave
 the embedding application's startup policy untouched. See
 [CLI startup policy](docs/cli-startup.md) for process, signal, and startup-hook
-limits. There is no new Snektest configuration key or flag.
+limits.
 
 ### POSIX signals and background jobs
 
@@ -1177,112 +1182,6 @@ schema version 1, captured collection diagnostics, selection, or execution.
 Use `--json-output` to retain structured exceptions and captured import
 output/warnings. See [collection error diagnostics](docs/collection-errors.md)
 for frame selection, display limits, and worker behavior.
-
-### Release health
-
-Run the complete release gate before opening a pull request:
-
-```sh
-uv run --locked python scripts/release_check.py
-```
-
-When enabled, GitHub Actions runs this exact command on Python 3.15 under
-Linux, macOS, and Windows with a 15-minute job timeout. It checks the lock, formatting, lint, ty,
-production dependency advisories, all tests in normal and forced-lazy modes,
-90% core-package coverage, release artifact manifests, and independent wheel and source-archive installations.
-
-A release tag must exactly match `v` plus `snektest.__version__` and point to a
-pull request merged into `main`. Repository rules prevent updates or deletion of
-`v*` tags. The optional tag workflow publishes through the `pypi` environment
-with trusted publishing and PyPI attestations. For local rehearsals and the
-manual path when Actions is disabled, see the [release runbook](docs/releasing.md).
-
-Collection completes before execution. Directory files are ordered by normalized
-path, test cases retain source definition order, and filters retain command-line
-order. Absolute and relative paths resolve to the same module identity;
-package-relative imports work. When `test_item.py` sits beside a `test_item/`
-package with `__init__.py`, relative imports of `test_item` resolve to the
-package; Snektest can still collect the file. Use named functions: collection
-rejects a test whose `__name__` is not a Python identifier (such as `<lambda>`)
-because it cannot form an exact selector.
-
-A module imports once when overlapping filters
-select it in one run and imports fresh in a later run. Decorated functions
-imported from another module are not collected as local tests. With output
-capture enabled, JSON records import output and warnings separately from test
-output. They cannot prefix or otherwise corrupt the JSON document.
-
-```sh
-# Run all tests (context-aware warnings enabled by default)
-snektest
-
-# Also show a progress line for every ordinary pass
-snektest --verbose
-
-# Explicitly test Python's legacy warnings behavior instead
-python -X context_aware_warnings=0 -m snektest tests/test_example.py
-
-# Run specific file
-snektest tests/test_myfeature.py
-
-# Run specific test
-snektest tests/test_myfeature.py::test_something
-# If an explicit test name or parameter case is not found, snektest exits with an error.
-
-# List deterministic selectors without executing test bodies
-snektest --collect-only
-
-# Stop after the first failure, error, XPASS, or function teardown failure
-snektest --fail-fast
-
-# Show the ten slowest completed tests and direct rerun selectors
-snektest --durations 10
-
-# Run tests with a marker
-snektest --mark fast
-
-# Search names, parameter cases, and markers with pytest-style expressions
-snektest -k "fixture and not teardown"
-snektest tests/ -k "graphql or openapi" --collect-only
-
-# Empty files, directories, filters, and marker selections fail by default.
-# Opt in only when a zero-test command is intentional.
-snektest --allow-empty --mark fast
-
-# Run in four persistent execution workers (plus one fixture host)
-snektest --workers 4
-
-# Choose the lesser of available process CPUs and selected cases
-snektest -n auto
-
-# Override the default 60-second async-test timeout
-snektest --timeout 5
-
-# Disable the async-test body timeout; cleanup remains bounded
-snektest --no-timeout
-
-# Disable stdout/stderr capture
-snektest -s
-
-# Print one versioned JSON document
-snektest --json-output
-
-# Print structured-output schema versions supported by this installation
-snektest --output-schema-versions
-
-# Keep test output uncaptured inside the JSON document
-snektest -s --json-output
-
-# Write a JUnit XML report while retaining normal console output
-mkdir -p reports
-snektest --junit-output reports/snektest.xml
-
-# Drop into post-mortem debugging on first failure
-snektest --pdb
-
-# Run with coverage.py
-coverage run -m snektest
-```
 
 ### Console output
 
@@ -1372,6 +1271,21 @@ cost. There is no `pyproject.toml` keyword default. Programmatic runners accept
 `keyword=`. Use exact selectors for reruns and `-k` for discovery.
 
 ### Collection and reports
+
+An explicit test name or case ID must exist, even with `--allow-empty`.
+Collection completes before execution. Directory files are ordered by normalized
+path, test cases retain source definition order, and filters retain command-line
+order. Absolute and relative paths resolve to the same module identity;
+package-relative imports work. When `test_item.py` sits beside a `test_item/`
+package with `__init__.py`, relative imports of `test_item` resolve to the
+package; Snektest can still collect the file. Use named functions: collection
+rejects a test whose `__name__` is not a Python identifier (such as `<lambda>`)
+because it cannot form an exact selector.
+
+Overlapping filters import a module once per run. Later runs import it afresh.
+Snektest ignores decorated functions imported from another module. With
+capture enabled, JSON records import output and warnings separately from
+test output.
 
 Recursive discovery in Git worktrees skips Git-ignored paths, checking symlink
 names rather than their targets. Explicit files bypass ignores. Unexpected Git
@@ -1821,8 +1735,8 @@ is not a reload of arbitrary dependencies. Each local call removes its own
 synthetic test packages from `sys.modules` after collection or execution,
 including on failure. If you cancel during import, cleanup waits for the
 import thread to finish, not necessarily before cancellation reaches you.
-Neither API applies CLI project
-settings or writes reports. Both accept `keyword`, `mark`, `allow_empty`,
+Neither API applies CLI project settings or writes reports. Both accept
+`keyword`, `mark`, `allow_empty`,
 `capture_output` (default `True`), and `backend` explicitly. `run` also accepts
 `workers` (omit for local execution or specify a positive count or `"auto"` for
 spawn workers), `timeout` (finite positive seconds, or `None` for no async body
@@ -1837,23 +1751,15 @@ empty target list, blank target, or missing explicit function/case.
 
 ## Marking Tests
 
-Use `@test(mark=...)` or `@cases(mark=...)` to attach built-in marker metadata
-for filtering. Marking tests as `"fast"`, `"medium"`, or `"slow"` lets you run a
-group with a predictable resource profile.
+Pass a single `mark=` to `@test`, `@cases` or `@test_hypothesis` to select
+tests by resource use, not elapsed time. The `Marker` type accepts these
+three string literals:
 
-`Marker` is a type alias for those three literal strings. Markers must be passed as a single marker literal.
-
-Markers describe the resources a test may use, not how long it is expected to
-take:
-
-`fast` means the test runs entirely in memory, without IO, threads, or
-subprocesses.
-
-`medium` means the test may use local IO or threads, but not network IO or
-subprocesses.
-
-`slow` means the test may use network IO, subprocesses, or other expensive
-external resources.
+| Marker | Resources the test may use |
+| --- | --- |
+| `fast` | In-memory work only; no I/O, threads or subprocesses |
+| `medium` | Local I/O or threads; no network I/O or subprocesses |
+| `slow` | Network I/O, subprocesses or other expensive external resources |
 
 ```python
 from snektest import test
@@ -2593,3 +2499,58 @@ def test_unreachable() -> None:
     else:
         fail("This code path should never execute")
 ```
+
+## Compatibility
+
+The release gate defines supported environments. `requires-python = ">=3.15"`
+allows installation on newer Python versions, but the tested support guarantee
+is narrower:
+
+| Runtime | Linux | macOS | Windows |
+| --- | --- | --- | --- |
+| CPython 3.15 (GIL-enabled) | Supported | Supported | Supported |
+| CPython 3.15 (free-threaded) | Not supported | Not supported | Not supported |
+| CPython 3.16+ | Not yet verified | Not yet verified | Not yet verified |
+| Other Python implementations | Not supported | Not supported | Not supported |
+
+The GitHub Actions release matrix is configured to use the same release-health
+command on Ubuntu, macOS, and Windows. Free-threaded CPython remains unsupported
+until the complete suite and dependency graph pass on that build.
+
+Inspect the installed version with `uv run snektest --version` or
+`snektest.__version__`.
+
+### Lazy imports
+
+Snektest uses explicit lazy imports. Importing the package, declaring a plain
+test or requesting `--help` does not initialize Hypothesis or schema engines.
+Collection still resolves top-level imports in test modules and their package
+siblings before running tests, so import errors, output and warnings appear
+during collection. Function-local imports
+run when the function executes. See [import policy and verification](docs/lazy-imports.md)
+for library initialization, forced-lazy execution and third-party limitations.
+
+## Project information
+
+Snektest is distributed under the [MIT License](LICENSE). See
+[CHANGELOG.md](CHANGELOG.md) for release notes. Report vulnerabilities privately
+using the instructions in [SECURITY.md](SECURITY.md).
+
+### Release health
+
+Contributing to Snektest? From the repository root, install the locked
+development dependencies and run the complete gate before opening a pull request:
+
+```sh
+uv sync --locked --group dev
+uv run --locked python scripts/release_check.py
+```
+
+When enabled, GitHub Actions runs the same gate on Python 3.15 under Linux,
+macOS and Windows with a 15-minute job timeout. The gate checks the lock,
+formatting, lint, ty, production dependency advisories, all tests in normal
+and forced-lazy modes, 90% core-package coverage, artifact manifests and
+independent wheel and source-archive installations.
+
+For versioning, local rehearsals and publication, follow the
+[release runbook](docs/releasing.md).

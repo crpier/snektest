@@ -4,8 +4,8 @@ Notable user-facing changes are recorded here.
 
 ## Unreleased
 
-- Remove the 0.16 upgrade guide and `--agent-docs migration` topic. Use the
-  focused guides for current fixture, case, and reporting behavior.
+- Add a README command reference and optional dependency guide. Retire the
+  `--agent-docs migration` topic in favor of the current feature guides.
 
 ## 0.17.2
 
