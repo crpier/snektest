@@ -9,6 +9,7 @@ lazy from types import TracebackType
 lazy from rich.cells import cell_len
 
 lazy from snektest._exception_notes import plain_note_text, stored_exception_notes
+lazy from snektest._type_names import type_name
 lazy from snektest.models import CollectionError
 
 _PACKAGE_PATH = Path(__file__).resolve().parent
@@ -31,7 +32,7 @@ def safe_collection_message(exception: BaseException) -> str:
     try:
         return str(exception)
     except BaseException as failure:
-        return f"<str failed: {type(failure).__name__}>"
+        return f"<str failed: {type_name(type(failure))}>"
 
 
 @dataclass
@@ -157,7 +158,7 @@ def _render_exception(
         return
     report.seen.add(id(exception))
     message = safe_collection_message(exception)
-    report.line(f"{type(exception).__name__}: {message}")
+    report.line(f"{type_name(type(exception))}: {message}")
     _render_import_hint(exception, report)
     notes = stored_exception_notes(exception)
     for note in notes[:_MAX_NOTES]:

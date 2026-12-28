@@ -15,6 +15,8 @@ lazy from io import StringIO
 lazy from tempfile import TemporaryFile
 lazy from typing import Any, BinaryIO, Self, TextIO, cast
 
+lazy from snektest._type_names import type_name
+
 _warning_sink: ContextVar[list[warnings.WarningMessage] | None] = ContextVar(
     "snektest_warning_sink", default=None
 )
@@ -277,9 +279,9 @@ def _format_warnings(warnings_list: list[warnings.WarningMessage]) -> list[str]:
         try:
             message = str(warning.message)
         except BaseException as error:
-            message = f"<str failed: {type(error).__name__}>"
+            message = f"<str failed: {type_name(type(error))}>"
         formatted.append(
-            f"{warning.filename}:{warning.lineno}: {warning.category.__name__}: {message}"
+            f"{warning.filename}:{warning.lineno}: {type_name(warning.category)}: {message}"
         )
     return formatted
 

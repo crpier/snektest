@@ -8,6 +8,7 @@ lazy from types import TracebackType
 lazy from typing import cast
 
 lazy from snektest._exception_notes import plain_note_text, stored_exception_notes
+lazy from snektest._type_names import type_name
 lazy from snektest.diagnostics import _safe_string, _snapshot_frames
 lazy from snektest.models import FixtureError
 
@@ -44,7 +45,7 @@ def _visible_cause_note(error: BaseException) -> str | None:
         label = "context"
     if cause is None or cause is error:
         return None
-    name = str.__str__(type(cause).__name__)
+    name = type_name(type(cause))
     message = str.__str__(_safe_string(cause))
     return _shorten(f"Original {label}: {name}: {message}", _MAX_NOTE_LENGTH)
 
@@ -64,9 +65,10 @@ class RunFixtureFailure:
     ) -> RunFixtureFailure:
         # Reuse the normal safe text and user frame snapshots, but don't build a
         # whole exception graph or format suppressed context for a short note.
-        type_name = str.__str__(type(error).__name__)
         detail = str.__str__(_safe_string(error))
-        message = f"Run fixture {name} publication failed: {type_name}: {detail}"
+        message = (
+            f"Run fixture {name} publication failed: {type_name(type(error))}: {detail}"
+        )
         traceback = cast(
             "TracebackType | None",
             BaseException.__dict__["__traceback__"].__get__(error),

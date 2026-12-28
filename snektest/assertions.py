@@ -6,6 +6,7 @@ lazy from typing import Any, Self, cast, overload
 
 lazy from snektest._group_assertions import assert_group_members as assert_group_members  # noqa: PLC0414 -- public re-export
 lazy from snektest._group_assertions import assert_raises_group as assert_raises_group  # noqa: PLC0414 -- public re-export
+lazy from snektest._type_names import type_name
 lazy from snektest.equality import describe_inequality
 lazy from snektest.memory import (
     BackendName,
@@ -87,11 +88,11 @@ class RaisesContex[T]:
             )
         if not isinstance(exc_value, self.expected_exceptions):
             expected_exceptions_display_name = " | ".join(
-                e.__name__ for e in self.expected_exceptions
+                type_name(e) for e in self.expected_exceptions
             )
             message = (
                 self.msg
-                or f"Expected to raise {expected_exceptions_display_name} but raised {type(exc_value).__name__}"
+                or f"Expected to raise {expected_exceptions_display_name} but raised {type_name(type(exc_value))}"
             )
             raise AssertionFailure(
                 message,
@@ -105,7 +106,7 @@ class RaisesContex[T]:
             except BaseException as formatter_error:
                 message = (
                     self.msg
-                    or f"Cannot match {type(exc_value).__name__} message: str() raised {type(formatter_error).__name__}"
+                    or f"Cannot match {type_name(type(exc_value))} message: str() raised {type_name(type(formatter_error))}"
                 )
                 raise AssertionFailure(
                     message,

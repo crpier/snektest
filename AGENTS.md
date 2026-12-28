@@ -872,6 +872,9 @@ exercise real local/worker console and JSON subprocesses in
 `tests/meta/test_collection_diagnostics.py`. Preserve selected-file context,
 original error types, explicit truncation, and the exit-2/no-body contract.
 
+Use `_type_names.py` for exception diagnostics, including formatter failures,
+to read native names without invoking metaclass hooks.
+
 `diagnostics.py` attaches a bounded escaped stderr tail to standard subprocess
 exit/timeout exception notes. Inspect exact builtin stream types only and leave
 captured stdout untouched; there is no redaction guarantee. Preserve diagnostic
