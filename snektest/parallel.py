@@ -18,11 +18,15 @@ lazy from pathlib import Path
 lazy from typing import Any, Literal, cast
 
 lazy from snektest._run_fixture_failure import RunFixtureFailure
+lazy from snektest._type_names import type_name
 lazy from snektest._typing_configuration import typing_configuration
 lazy from snektest.annotations import AsyncFixture, Coroutine, Fixture
 lazy from snektest.benchmark_baseline import BenchmarkBaseline
 lazy from snektest.collection import collect_tests_from_filters
-lazy from snektest.collection_errors import format_collection_error
+lazy from snektest.collection_errors import (
+    format_collection_error,
+    safe_collection_message,
+)
 lazy from snektest.decorators import RunFixtureIdentity, get_run_fixture_catalog
 lazy from snektest.diagnostics import snapshot_exception
 lazy from snektest.execution import execute_test, teardown_session_fixtures
@@ -225,8 +229,8 @@ def _host_main(  # noqa: PLR0913, PLR0917
         with suppress(BrokenPipeError, EOFError, OSError):
             connection.send(
                 _BootstrapFailed(
-                    type(exc).__name__,
-                    str(exc),
+                    type_name(type(exc)),
+                    safe_collection_message(exc),
                     diagnostic=snapshot_exception(type(exc), exc, exc.__traceback__),
                     collection_console=(
                         format_collection_error(exc)
@@ -355,7 +359,7 @@ async def _serve_host(
                         message.identity,
                         failure,
                         _host_setup_output(output, setup_warnings),
-                        interruption=type(exc).__name__ if interrupted else None,
+                        interruption=type_name(type(exc)) if interrupted else None,
                         exit_code=exit_code,
                     )
                 )
@@ -418,7 +422,9 @@ def _run_worker(  # noqa: PLR0913, PLR0917
             )
         )
     except BaseException as exc:
-        connection.send(_BootstrapFailed(type(exc).__name__, str(exc)))
+        connection.send(
+            _BootstrapFailed(type_name(type(exc)), safe_collection_message(exc))
+        )
         connection.close()
         return
 
@@ -562,7 +568,9 @@ async def _receive_bootstrap(
             collection_owner and message.exception_type == "InvalidTestDefinitionError"
         ):
             collection_error = InvalidTestDefinitionError(message.message)
-        elif collection_owner and message.exception_type == "CollectionError":
+        elif collection_owner and message.collection_console is not None:
+            # User subclasses have arbitrary names. The host supplies a report
+            # only for CollectionError instances; its snapshot retains the type.
             collection_error = CollectionError(message.message)
         if collection_error is not None:
             collection_error.collection_diagnostic = message.diagnostic

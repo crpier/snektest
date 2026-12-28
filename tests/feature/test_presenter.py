@@ -650,3 +650,117 @@ def test_render_traceback_includes_cause_group_members_and_notes() -> None:
     assert_in("direct cause", rendered)
     assert_in("ExceptionGroup: group (1 sub-exception)", rendered)
     assert_in("TypeError: member", rendered)
+
+
+@test()
+def test_multiline_diff_pairs_wrapped_rows_with_cell_markers() -> None:
+    console = Console(record=True, width=24)
+    render_assertion_failure(
+        console,
+        AssertionFailure(
+            "comparison",
+            actual="same\n1234567890123日本e\u0301a!\nabcdefghijklmnopAx",
+            expected="same\n1234567890123日本e\u0301b!\nabcdefghijklmnopBx",
+        ),
+    )
+    rows = console.export_text().splitlines()
+    assert_eq(
+        rows[1:],
+        [
+            "E         same",
+            "E       - 1234567890123",
+            "E       - 日本e\u0301b!",
+            "E       ?      ^",
+            "E       + 1234567890123",
+            "E       + 日本e\u0301a!",
+            "E       ?      ^",
+            "E       - abcdefghijklmn",
+            "E       - opBx",
+            "E       ?   ^",
+            "E       + abcdefghijklmn",
+            "E       + opAx",
+            "E       ?   ^",
+        ],
+    )
+
+
+@test()
+def test_structured_assertion_prefixes_continuations_and_marks_wide_change() -> None:
+    console = Console(record=True, width=30)
+    render_assertion_failure(
+        console,
+        AssertionFailure(
+            "long headline " * 4,
+            actual={"a": "日本語丙"},
+            expected={"a": "日本語乙"},
+        ),
+    )
+    text = console.export_text()
+    for row in text.splitlines():
+        if row:
+            assert_eq(row[:8], "E       ")
+    assert_in("E       - {'a': '日本語乙'}\nE       ?              ^^", text)
+
+
+@test()
+def test_source_tabs_use_same_cells_in_plain_and_highlighted_tracebacks() -> None:
+    exception = ExceptionDiagnostic(
+        frames=(
+            DiagnosticFrame(
+                filename="test_tabs.py",
+                function_name="test_tabs",
+                lineno=1,
+                source_line="\tassert x\t# comment",
+            ),
+        ),
+        message="boom",
+        qualified_type_name="RuntimeError",
+        type_name="RuntimeError",
+    )
+    for color in (False, True):
+        console = Console(
+            record=True, width=80, force_terminal=color, no_color=not color
+        )
+        render_traceback(console, exception)
+        assert_in("        assert x    # comment", console.export_text())
+
+
+@test()
+def test_summary_retains_combining_marks_and_budgets_wide_text_in_cells() -> None:
+    console = Console(record=True, width=66)
+    result = TestResult(
+        name=TestName(file_path=Path("x.py"), func_name="f", params_part=""),
+        duration=0.0,
+        result=FailedResult(
+            exception=_diagnostic_from_exception(
+                RuntimeError("日" * 22 + "e\u0301" * 5)
+            )
+        ),
+        markers=(),
+        captured_output="",
+        fixture_teardown_failures=(),
+        fixture_teardown_output=None,
+        warnings=(),
+    )
+    print_summary(console, _completed_run_with_index(result))
+    assert_in("RuntimeError: " + "日" * 22 + "e\u0301…", console.export_text())
+
+
+@test()
+def test_diff_spanning_a_wrap_keeps_both_parts_marked_after_tab() -> None:
+    console = Console(record=True, width=21)
+    render_assertion_failure(
+        console,
+        AssertionFailure(
+            "comparison",
+            actual="same\nabc日本\tXYabc3end",
+            expected="same\nabc日本\tXYZ123end",
+        ),
+    )
+    assert_in(
+        "E       - abc日本 XYZ\n"
+        "E       ?           ^\n"
+        "E       - 123end\n"
+        "E       ? ^^\n",
+        console.export_text(),
+    )

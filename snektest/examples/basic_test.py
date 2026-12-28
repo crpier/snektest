@@ -11,6 +11,7 @@ so you can rerun a selector. Check rejection, preserved state, and recovery toge
     snektest --collect-only test_basic.py
     snektest test_basic.py::test_rejected_reservation_leaves_stock_available
 
+For a wrapped structured diff, read each marker row with the row just above it.
 See `snektest --agent-docs philosophy` for choosing observations and
 `snektest --agent-docs assertions` for assertion behavior and diagnostics.
 """

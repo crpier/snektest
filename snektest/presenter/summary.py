@@ -18,9 +18,10 @@ lazy from snektest.models import (
 
 def _ellipsize_summary_detail(detail: str, max_width: int) -> str:
     """Shorten only summary diagnostics, never the test name."""
-    if not detail or len(detail) <= max_width:
-        return detail
-    return f"{detail[: max_width - 1]}…"
+    text = Text(detail)
+    text.expand_tabs()
+    text.truncate(max_width, overflow="ellipsis")
+    return text.plain
 
 
 def _print_rule(console: Console, title: str, *, style: str) -> None:

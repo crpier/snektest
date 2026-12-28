@@ -877,6 +877,10 @@ work/output limits, or host transport, read `docs/collection-errors.md` and
 exercise real local/worker console and JSON subprocesses in
 `tests/meta/test_collection_diagnostics.py`. Preserve selected-file context,
 original error types, explicit truncation, and the exit-2/no-body contract.
+Host bootstrap must recognize user `CollectionError` subclasses and guard
+message formatting. Fold syntax and structured diff markers with their source
+in `_terminal_rows.py`; check wide, combining and tabbed text in narrow color
+and plain consoles.
 
 Use `_type_names.py` for exception diagnostics, including formatter failures,
 to read native names without invoking metaclass hooks.

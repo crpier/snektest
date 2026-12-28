@@ -723,8 +723,9 @@ commands bypass configuration; unknown keys and invalid values are errors.
 ### Collection failures
 
 Default console diagnostics identify the selected file/filter, original exception,
-and user source rather than framework plumbing. Syntax carets, causes, notes,
-and exception groups remain useful. A missing test name or case ID in an explicit
+and user source rather than framework plumbing. Syntax locations and carets
+appear when available; check the selected file even if Python supplies no line.
+A missing test name or case ID in an explicit
 file can include a `Did you mean:`, `List tests:`, or `List cases:` note. Append
 the suggested arguments to your Snektest launcher; nothing is selected for you.
 For a missing module, check the import name
@@ -800,7 +801,9 @@ Run-wide diagnostics and counts come at the end. A short problem index appears
 for multiple actionable problems (counting individual teardown failures) or
 an exception group. Group summaries show up to two distinct member types and
 the first member's message detail; follow nested numbers (like `2.1`) or read
-the bounded exception tree in JSON.
+the bounded exception tree in JSON. Structured diff markers wrap with the
+changed text. Summary details are shortened by terminal cells, not by cutting
+selectors.
 
 Copy `Rerun:` for one exact failure, error, XPASS, or function fixture teardown
 failure, in the same cwd, Python environment, and unchanged project. Module

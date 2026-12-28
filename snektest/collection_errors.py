@@ -1,14 +1,14 @@
 """Bounded, user-first console diagnostics, independent of JSON snapshots."""
 
 lazy import linecache
+lazy import shutil
 lazy import sysconfig
 lazy from dataclasses import dataclass, field
 lazy from pathlib import Path
 lazy from types import TracebackType
 
-lazy from rich.cells import cell_len
-
 lazy from snektest._exception_notes import plain_note_text, stored_exception_notes
+lazy from snektest._terminal_rows import terminal_rows
 lazy from snektest._type_names import type_name
 lazy from snektest.models import CollectionError
 
@@ -106,7 +106,13 @@ def _render_frames(traceback: TracebackType | None, report: _Report) -> None:
 
 
 def _render_syntax(exception: SyntaxError, report: _Report) -> None:
-    report.line(f'  File "{exception.filename}", line {exception.lineno}')
+    location: list[str] = []
+    if exception.filename is not None:
+        location.append(f'File "{exception.filename}"')
+    if exception.lineno is not None:
+        location.append(f"line {exception.lineno}")
+    if location:
+        report.line("  " + ", ".join(location))
     if exception.text in (None, ""):
         return
     offset = max(0, (exception.offset or 1) - 1)
@@ -115,12 +121,18 @@ def _render_syntax(exception: SyntaxError, report: _Report) -> None:
     prefix = "..." if start else ""
     if start or len(exception.text) > start + 400:
         report.truncated = True
-    report.line("    " + prefix + source.expandtabs())
-    before = source[: max(0, offset - start)].expandtabs()
-    width = cell_len(prefix + before)
+    position = len(prefix) + min(len(source), offset - start)
     end = exception.end_offset or exception.offset or 1
     span = max(1, min(80, end - (exception.offset or 1)))
-    report.line("    " + " " * width + "^" * span)
+    marks = " " * position + "^" * span
+    # An error just past the last character (e.g. a missing colon) needs
+    # a cell of its own. Leave redirected output unfolded unless COLUMNS is set.
+    text = (prefix + source).ljust(position + 1)
+    width = shutil.get_terminal_size(fallback=(4000, 0)).columns - 4
+    for row, marker in terminal_rows(text, marks, width):
+        report.line("    " + row.rstrip())
+        if marker:
+            report.line("    " + marker)
 
 
 def _render_import_hint(exception: BaseException, report: _Report) -> None:

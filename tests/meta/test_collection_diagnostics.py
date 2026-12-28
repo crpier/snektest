@@ -1,6 +1,7 @@
 """Collection failures through the real console and JSON command interfaces."""
 
 import json
+import os
 import subprocess
 import sys
 from itertools import product
@@ -563,3 +564,85 @@ test_suppressed_context_is_not_reintroduced_by_collection_reporting.case("concis
 test_suppressed_context_is_not_reintroduced_by_collection_reporting.case(
     "full", "--full-traceback"
 )
+
+
+@test(mark="slow")
+def test_worker_preserves_collection_subclass_with_broken_formatter() -> None:
+    path = create_test_file(
+        tmp_dir_fixture(),
+        "from snektest import CollectionError\n"
+        "class BrokenCollection(CollectionError):\n"
+        "    def __str__(self) -> str:\n"
+        "        raise RuntimeError('formatter exploded')\n"
+        "raise BrokenCollection('ignored')\n",
+        name="test_user_collection_error",
+    )
+    command = [sys.executable, "-m", "snektest", "--workers", "1", str(path)]
+    for options in ([], ["--full-traceback"], ["--json-output"]):
+        result = subprocess.run(
+            [*command, *options],
+            capture_output=True,
+            check=False,
+            text=True,
+            timeout=10,
+        )
+        output = result.stdout + result.stderr
+        assert_eq(result.returncode, 2, msg=output)
+        assert_not_in("RuntimeError: formatter exploded", output)
+        if "--json-output" in options:
+            document = json.loads(result.stdout)
+            error = document["error"]
+            assert_eq(error["category"], "collection")
+            assert_eq(error["type"], "BrokenCollection")
+            assert_eq(error["message"], "<str failed: RuntimeError>")
+            assert_eq(document["uncaptured_output"], "")
+        else:
+            assert_in("Collection error", output)
+            assert_in("BrokenCollection: <str failed: RuntimeError>", output)
+            assert_in(path.name, output)
+
+
+@test(mark="slow")
+def test_syntax_error_without_location_keeps_selected_file_only() -> None:
+    path = create_test_file(tmp_dir_fixture(), "\x00", name="test_null_byte")
+    for options in ([], ["--workers", "1"]):
+        result = subprocess.run(
+            [sys.executable, "-m", "snektest", *options, str(path)],
+            capture_output=True,
+            check=False,
+            text=True,
+            timeout=10,
+        )
+        output = result.stdout + result.stderr
+        assert_eq(result.returncode, 2, msg=output)
+        assert_in(path.name, output)
+        assert_in("SyntaxError", output)
+        assert_not_in('File "None"', output)
+        assert_not_in("line None", output)
+
+
+@test(mark="slow")
+def test_narrow_syntax_report_keeps_wide_token_with_carets() -> None:
+    path = tmp_dir_fixture() / "test_wide.py"
+    _ = path.write_text(
+        '结果 = 值 + 日本語 日本語 + "末尾の長いテキスト"\n', encoding="utf-8"
+    )
+    for options in ([], ["--workers", "1"]):
+        result = subprocess.run(
+            [sys.executable, "-m", "snektest", *options, str(path)],
+            env={
+                **os.environ,
+                "COLUMNS": "36",
+                "PYTHONIOENCODING": "utf-8",
+                "NO_COLOR": "1",
+            },
+            capture_output=True,
+            check=False,
+            encoding="utf-8",
+            timeout=10,
+        )
+        output = result.stdout + result.stderr
+        assert_eq(result.returncode, 2, msg=output)
+        assert_in(
+            '    结果 = 值 + 日本語 日本語 + "末\n' + " " * 23 + "^^^^^^\n", output
+        )

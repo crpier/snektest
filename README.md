@@ -1207,8 +1207,9 @@ progress config is added.
 
 A collection failure exits 2 and shows the selected file/filter, original error,
 and useful user-code source context instead of a framework traceback. Syntax
-source/carets, meaningful causes, notes, and exception-group members remain
-visible. Common case registration errors include corrective guidance.
+locations and carets appear when Python supplies the relevant details. Reports
+retain meaningful causes, notes, and exception-group members.
+Common case registration errors include corrective guidance.
 A missing test name or case ID in an explicit file can add a `Did you mean:`
 note or a `List tests:` / `List cases:` fallback. Put the suggested arguments
 after your Snektest launcher; selection never autocorrects.
@@ -1350,6 +1351,9 @@ status line. Run-wide diagnostics and final counts stay at the end, with a short
 problem index for multiple actionable problems or an exception group. Read the
 failure details above a shortened summary for full messages and group member
 tracebacks. Nested member `2.1` is the first member inside member `2`.
+Structured list, dictionary and multiline diffs wrap with their change markers.
+Diff markers and summary shortening use terminal cells, so wide characters can
+occupy two columns. Long selectors stay intact even if the terminal wraps them.
 During test runs, verbosity affects passing progress lines, not structured
 reports, lifecycle progress, or exit status. With `--collect-only`, it instead
 adds [collection navigation hints](#collection-and-reports).

@@ -36,9 +36,12 @@ what you can select; use `--no-mark` to override a configured marker.
 
 Both modes preserve explicit causes, unsuppressed implicit context, nested
 exception-group members and exception notes. `raise ... from None` stays
-suppressed. Syntax errors include their own filename/line, a source window, and
-caret context, including when the compiler failed before the test module could
-execute. A helper-import failure still identifies the selected test file in its
+suppressed. Syntax errors include their own filename/line and a source window
+with carets when available. Missing locations are omitted, for example when
+Python rejects a null byte before parsing. On narrow terminals (or with
+`COLUMNS` set), syntax excerpts wrap with their carets using Rich's cell widths.
+Actual glyph widths can vary by terminal.
+A helper-import failure still identifies the selected test file in its
 heading. User-raised `CollectionError` messages are retained rather than mistaken
 for Snektest's outer collection wrapper. Named `ModuleNotFoundError`s include a
 hint to check the import name and the environment running Snektest. The hint
@@ -54,6 +57,8 @@ the test signature; an empty table is a declaration error even with
 test body or, for a schema URL or headers, pass the fixture function instead.
 Message formatters that raise use a safe `<str failed: ErrorType>` fallback
 without replacing the original exception type or collection exit status.
+This includes user `CollectionError` subclasses in the fixture host; the
+coordinator reports a collection failure rather than a worker startup error.
 
 Full detail means **including internal frames**, not unlimited output or local
 variable dumps. Console reports have roughly 16,000 characters of content by

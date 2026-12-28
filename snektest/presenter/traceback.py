@@ -6,12 +6,16 @@ lazy from snektest.models import ExceptionDiagnostic
 
 
 def _render_source_line(console: Console, source: str) -> None:
+    expanded = Text(source)
+    expanded.expand_tabs(4)
     if console.color_system is not None and not console.no_color:
         # Use the lexer and theme without the width-dependent Syntax layout.
-        text = Syntax(source, "python", theme="ansi_dark").highlight(source)
+        text = Syntax(expanded.plain, "python", theme="ansi_dark").highlight(
+            expanded.plain
+        )
         text.remove_suffix("\n")  # The lexer adds a final newline.
     else:
-        text = Text(source, tab_size=4)
+        text = expanded
     text.pad_left(4)
     console.print(text, soft_wrap=True)
 
