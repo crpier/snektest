@@ -4,6 +4,9 @@ Notable user-facing changes are recorded here.
 
 ## Unreleased
 
+- Keep cleaning up fixtures after teardown raises cancellation or tries to
+  skip or xfail. Reap dependent tasks before their pending dependencies and
+  avoid spurious leak diagnostics during cooperative async setup cancellation.
 - Reject native ty baselines in typing contracts: they can hide failed
   `assert_type` checks and broken imports. Unreadable configs now identify the
   file. Repeated direct imports of the same typing marker are supported.
