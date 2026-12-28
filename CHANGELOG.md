@@ -2,7 +2,7 @@
 
 Notable user-facing changes are recorded here.
 
-## Unreleased
+## 0.17.2
 
 - Keep cleaning up fixtures after teardown raises cancellation or tries to
   skip or xfail. Reap dependent tasks before their pending dependencies and
