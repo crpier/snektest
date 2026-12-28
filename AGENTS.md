@@ -704,13 +704,15 @@ type names; field names are case-sensitive. Empty selections fail collection.
 Subscriptions are excluded. The body is metadata-only; `url` is
 the complete endpoint and may be a literal or zero-argument sync/async provider.
 Each case runs Hypothesis in a worker thread, preserving the main event loop for
-fixture-started services. The native server check and adapter response-envelope
-validation reject HTTP 5xx, malformed JSON, non-object responses, and GraphQL
-errors even with HTTP 200 or partial data.
+fixture-started services. Use the adapter's envelope check in place of the native server check, which
+assumes well-formed error details. Reject HTTP 5xx, malformed JSON, non-object
+responses and `errors` other than absent, null or an empty list, even with
+HTTP 200 or partial data. Run alongside native custom checks so simultaneous
+failures keep their details.
 Failure groups become `AssertionFailure` with the root field, generated query,
 and HTTP status for server errors;
-transport/configuration errors remain errors. Returned field types are not fully
-validated against SDL. Generated values and server messages may be sensitive.
+transport/configuration errors remain errors. A pass does not guarantee a 2xx status, `data`
+presence or field types matching SDL. Generated values and server messages may be sensitive.
 `headers` accepts literal dictionaries or zero-argument sync/async providers.
 Pass fixtures as functions, not calls. Resolve URL then headers on the test loop
 once per selected case, not per draw. `auth` registers a native Schemathesis provider
@@ -732,7 +734,9 @@ transport so the main event loop remains available to fixture-started services.
 
 The integration always runs `not_a_server_error` and
 `response_schema_conformance`; native Schemathesis checks passed through
-`checks=` run in addition. A native `AuthProvider` class passed through `auth=`
+`checks=` run in addition. Positive mode does not enforce documented status
+codes. For both APIs, native checks must raise `AssertionError` to signal a
+violation; returning `False` is not a failure. A native `AuthProvider` class passed through `auth=`
 supports cached login and token-refresh flows. Schemathesis raises contract
 failures as a `BaseExceptionGroup`, so the adapter translates them to
 `AssertionFailure` without changing core result classification. Network and
@@ -771,7 +775,8 @@ negative requests from a status restriction.
 mode into each selected operation strategy. It enables
 `negative_data_rejection` and `status_code_conformance` in addition to the
 always-on server-error and response-schema checks. `expected_statuses` defaults
-to all 4xx statuses and may narrow that non-empty set; 2xx acceptance,
+to all 4xx statuses. Reject empty collections and non-4xx or non-integer
+entries with `BadRequestError` before engine configuration; 2xx acceptance,
 undocumented statuses, configured-status mismatches, and all 5xx responses are
 failures. Negative case names are prefixed with `negative`. Hypothesis
 `Unsatisfiable` from an operation with no negatable request constraints is

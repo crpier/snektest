@@ -2079,11 +2079,13 @@ functions without calling them. Snektest resolves `url` then `headers` once per
 case on the test loop, before generation starts. Pass a native Schemathesis auth provider class through
 `auth=` for cached login or token refresh. `checks=` accepts native Schemathesis
 checks in addition to the built-in checks; raise `AssertionError` for a contract
-violation. Other check exceptions remain errors. Auth providers and checks run
+violation. Returning `False` does not fail a check. Other check exceptions
+remain errors. Auth providers and checks run
 in the Hypothesis worker thread, so resolve async resources through fixtures first.
 Hypothesis generates positive operations and shrinks failures. HTTP server errors,
-malformed JSON, non-object responses, and non-empty GraphQL `errors` fail,
-including HTTP 200 and partial-data responses. Transport and configuration
+malformed JSON, and non-object responses fail. GraphQL `errors` may be absent,
+null, or an empty list. A non-empty list or any other value fails, even with
+HTTP 200, partial data, or malformed error details. Transport and configuration
 exceptions remain errors. Failure messages include the root field, HTTP server-error status when applicable,
 and generated query. Generated values and server error messages may contain sensitive data;
 review diagnostics before sharing them.
@@ -2121,9 +2123,9 @@ async def test_create_widget_contract() -> None: ...
 
 With a default root type, this collects
 `test_create_widget_contract[Mutation.createWidget]`, independently selectable
-on the CLI. Subscriptions and stateful sequences remain unsupported. The adapter
-does not comprehensively validate returned field types against SDL; use ordinary
-Snektest tests for application-specific response assertions.
+on the CLI. Subscriptions and stateful sequences remain unsupported. A pass
+does not guarantee a 2xx status, the presence of `data`, or field types matching
+the SDL. Use explicit checks or ordinary tests for those requirements.
 Local and worker execution use the existing console, JSON, and JUnit reporters.
 
 ## OpenAPI Contract Testing
@@ -2131,7 +2133,8 @@ Local and worker execution use the existing console, JSON, and JUnit reporters.
 Install `snektest[schema]` to generate contract tests from an OpenAPI JSON or
 YAML file. `@test_schema` collects one test per operation, generates
 schema-compliant requests with Hypothesis, and checks that each response is not
-a server error and conforms to its declared response schema. Redirected console
+a server error and conforms to its declared response schema. Positive mode
+does not require the status code itself to be documented. Redirected console
 output keeps reproduction commands on their original lines. If the target was
 an ephemeral fixture, rerun the failing selector to start a new target.
 
@@ -2192,8 +2195,9 @@ and uses `set` to modify generated cases. Return `None` from `get` to skip auth
 for an operation. Static credentials should continue to use `headers`.
 
 Custom checks are native Schemathesis check functions. They run in addition to
-Snektest's server-error and response-schema checks and should raise
-`AssertionError` when an invariant is violated:
+Snektest's server-error and response-schema checks. Raise `AssertionError` to
+report a violation. Returning `False` does **not** fail a check, so do not
+return a boolean condition. For example:
 
 <!-- snektest-doc: skip-run -->
 ```python

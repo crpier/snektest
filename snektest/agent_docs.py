@@ -1335,8 +1335,10 @@ async def test_api_contract() -> None:
 
 Each operation is independently selectable, for example
 `test_api_contract[GET /users/{user_id}]`. Custom checks run in addition to the
-server-error and response-schema checks. Pass native Schemathesis `checks=`
-and a native auth provider class through `auth=` for login and refresh flows.
+server-error and response-schema checks. Positive mode does not require the
+status code itself to be documented. In native Schemathesis `checks=`, raise
+`AssertionError` to fail a check; returning `False` does not fail it. Pass a
+native auth provider class through `auth=` for login and refresh flows.
 Transport/configuration errors remain errors. Redirected output preserves
 reproduction commands on their original lines; rerun the selector if the
 fixture endpoint has already stopped.
@@ -1370,7 +1372,8 @@ query values, or request bodies.
 
 Use `generation="negative"` on `@test_schema` to generate requests that violate
 the spec. A response passes only if it uses an allowed, documented 4xx status.
-Set `expected_statuses` only with negative generation (default: all 4xx).
+Set `expected_statuses` only with negative generation. Supply a non-empty
+collection of 4xx integers or omit it to allow all documented 4xx statuses.
 Positive mode with a status restriction or an unknown mode fails collection. Accepted 2xx responses and
 all 5xx responses fail. Negative workflows are not supported. Negative operation
 cases are named like `test_invalid_requests[negative POST /users]`. Auth, checks, filters, fixtures,
@@ -1429,11 +1432,13 @@ them. Snektest resolves `url` then `headers` once per case on the test loop,
 before generation starts. Pass a native Schemathesis auth provider class through
 `auth=` for cached login or token refresh. `checks=` accepts native Schemathesis
 checks in addition to the built-in checks; raise `AssertionError` for a contract
-violation. Other check exceptions remain errors. Auth providers and checks run
+violation. Returning `False` does not fail a check. Other check exceptions
+remain errors. Auth providers and checks run
 in the Hypothesis worker thread, so resolve async resources through fixtures first.
 Hypothesis generates positive operations and shrinks failures. HTTP server errors,
-malformed JSON, non-object responses, and non-empty GraphQL `errors` fail,
-including HTTP 200 and partial-data responses. Transport and configuration
+malformed JSON, and non-object responses fail. GraphQL `errors` may be absent,
+null, or an empty list. A non-empty list or any other value fails, even with
+HTTP 200, partial data, or malformed error details. Transport and configuration
 exceptions remain errors. Failure messages include the root field, HTTP server-error status when applicable,
 and generated query. Generated values and server error messages may contain sensitive data;
 review diagnostics before sharing them.
@@ -1472,9 +1477,9 @@ async def test_create_widget_contract() -> None:
 
 With a default root type, this collects
 `test_create_widget_contract[Mutation.createWidget]`, independently selectable
-on the CLI. Subscriptions and stateful sequences remain unsupported. The adapter
-does not comprehensively validate returned field types against SDL; use ordinary
-Snektest tests for application-specific response assertions.
+on the CLI. Subscriptions and stateful sequences remain unsupported. A pass
+does not guarantee a 2xx status, the presence of `data`, or field types matching
+the SDL. Use explicit checks or ordinary tests for those requirements.
 Local and worker execution use the existing console, JSON, and JUnit reporters.
 
 Print `snektest --example graphql` for the bundled contract test.
