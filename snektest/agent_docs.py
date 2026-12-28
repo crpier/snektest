@@ -231,9 +231,10 @@ share failure details without changing their comparisons: the helper fails on
 
 Exact built-ins can show key/index paths, the first missing or extra item after
 a matching sequence prefix, and missing or extra set members (small primitives
-or one level of `frozenset` bundles). Multiline diffs also work inside containers
-and expose trailing whitespace and changed line endings. Long strings use
-zero-based character offsets; bytes use byte offsets with escaped context.
+or one level of `frozenset` bundles). Short hashes help distinguish clipped
+key paths and bundles. Multiline diffs also work inside containers and expose
+blank lines, moved line breaks, trailing whitespace and changed line endings.
+Long strings use zero-based character offsets; bytes use byte offsets with escaped context.
 
 Custom objects and built-in subclasses stay opaque; no custom repr or additional
 equality hooks run for diagnostics. Mappings can still show safe sibling

@@ -555,10 +555,11 @@ A nonempty helper `msg=` replaces the automatic explanation.
 
 Exact built-in values can show nested key/index paths, the first missing or
 extra item after a matching sequence prefix, and missing or extra set members
-(small primitives or one level of `frozenset` bundles). Multiline strings can
-show expected-to-actual diffs even inside containers, with trailing whitespace
-and changed line endings made visible. Long strings and bytes use separate
-zero-based character and byte offsets.
+(small primitives or one level of `frozenset` bundles). Short hashes help
+distinguish clipped key paths and bundles. Multiline strings can show
+expected-to-actual diffs even inside containers, including moved line breaks
+and added blank lines. Trailing whitespace and changed line endings are visible.
+Long strings and bytes use separate zero-based character and byte offsets.
 
 Diagnostics don't call custom hooks or inspect object fields, but a mapping can
 still show differences at safe sibling keys. For precise dataclass diagnostics,

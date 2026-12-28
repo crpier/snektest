@@ -46,7 +46,7 @@ def _snapshot(values: set[object] | frozenset[object]) -> tuple[object, ...] | N
     return items
 
 
-def _clip_preview(text: str, limit: int) -> str:
+def clip_preview(text: str, limit: int) -> str:
     if len(text) <= limit:
         return text
     # Distinguish values whose only difference is in the omitted middle.
@@ -64,16 +64,28 @@ def _preview_items(items: list[str]) -> str:
     return ", ".join(shown)
 
 
-def _preview(item: object) -> str:
+def _preview(item: object, opposite_members: set[object]) -> str:
     # Snapshots validate all leaves before we get here. Never repr a container.
-    if type(item) is frozenset:
-        if not item:
-            return "frozenset()"
-        members = _preview_items(
-            [_clip_preview(repr(member), _MAX_SCALAR_PREVIEW) for member in item]
+    if type(item) is not frozenset:
+        return clip_preview(repr(item), _MAX_SCALAR_PREVIEW)
+    if not item:
+        return "frozenset()"
+    # Put members absent from every opposite bundle first when space is tight.
+    # A bundle can also differ only by a combination of otherwise shared items.
+    clipped = len(item) > _MAX_PREVIEW_ITEMS
+    ranked = sorted(
+        (clipped and member in opposite_members, repr(member)) for member in item
+    )
+    members = [
+        clip_preview(text, _MAX_SCALAR_PREVIEW)
+        for _, text in ranked[:_MAX_PREVIEW_ITEMS]
+    ]
+    if clipped:
+        digest = sha256("\n".join(text for _, text in ranked).encode()).hexdigest()[:12]
+        members.append(
+            f"... [preview truncated; {len(item) - _MAX_PREVIEW_ITEMS} more; sha256:{digest}]"
         )
-        return _clip_preview(f"frozenset({{{members}}})", _MAX_BUNDLE_PREVIEW)
-    return _clip_preview(repr(item), _MAX_SCALAR_PREVIEW)
+    return clip_preview(f"frozenset({{{', '.join(members)}}})", _MAX_BUNDLE_PREVIEW)
 
 
 def set_details(actual: object, expected: object, path: str) -> list[str] | None:
@@ -88,11 +100,20 @@ def set_details(actual: object, expected: object, path: str) -> list[str] | None
     actual_set, expected_set = set(actual_items), set(expected_items)
     location = "" if path == "$" else f" at {path}"
     lines: list[str] = []
-    for label, difference in (
-        ("Missing items (expected only)", expected_set - actual_set),
-        ("Extra items (actual only)", actual_set - expected_set),
+    missing, extra = expected_set - actual_set, actual_set - expected_set
+    for label, difference, opposite in (
+        ("Missing items (expected only)", missing, extra),
+        ("Extra items (actual only)", extra, missing),
     ):
         if difference:
-            contents = _preview_items([_preview(item) for item in difference])
+            opposite_members = {
+                member
+                for bundle in opposite
+                if type(bundle) is frozenset
+                for member in bundle
+            }
+            contents = _preview_items(
+                [_preview(item, opposite_members) for item in difference]
+            )
             lines.append(f"{label}{location}: [{contents}]")
     return lines

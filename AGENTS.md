@@ -953,7 +953,9 @@ the helper and native assertion through local/worker CLI and JSON.
 `equality.py` shares failure-only details across native `==` and helper `!=`
 without changing either comparison or invoking user hooks for diagnostics.
 Keep proven sibling mapping differences even when another value is opaque;
-report a first sequence difference only after a known prefix. Treat completed
+report a first sequence difference only after a known prefix. Keep clipped
+keys consistent across paths and key lists; distinguish omitted bundle tails.
+Compare line bodies individually so moved boundaries remain visible. Treat completed
 messages as plain text in snapshots and reporters. Preserve nonempty helper
 messages and JSON schema version 1.
 

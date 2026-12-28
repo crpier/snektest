@@ -195,3 +195,23 @@ def test_set_preview_caps_counts_and_distinguishes_long_middle_changes() -> None
     for preview in previews:
         assert_in("preview truncated", preview)
         assert_lt(len(preview), 170)
+
+
+@test(mark="fast")
+def test_clipped_bundles_show_changed_members_before_shared_prefix() -> None:
+    common = frozenset("abcdef")
+    message = _mismatch({common | {"y"}}, {common | {"z"}})
+    missing, extra = [line for line in message.splitlines() if " items (" in line]
+    assert_in("'z'", missing)
+    assert_in("'y'", extra)
+    assert_in("preview truncated; 1 more", missing)
+
+
+@test(mark="fast")
+def test_clipped_bundles_distinguish_omitted_members_without_an_opposite_bundle() -> (
+    None
+):
+    common = frozenset("abcdef")
+    first = _mismatch(set(), {common | {"y"}})
+    second = _mismatch(set(), {common | {"z"}})
+    assert_ne(first, second)

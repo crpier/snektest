@@ -125,3 +125,12 @@ def test_native_worker_reports_controls_as_escaped_text() -> None:
     assert_in("-'plain'\n+" + r"'\x1b[31mred\x00'", message)
     assert_not_in("\x1b", message)
     assert_not_in("\x00", message)
+
+
+@test(mark="fast")
+def test_moving_a_break_or_inserting_blank_lines_changes_the_diff() -> None:
+    assert_in("-a\n-bc\n+ab\n+c", _mismatch("ab\nc", "a\nbc"))
+    blank = _mismatch("a\n\nb", "a\nb")
+    assert_in("--- expected\n+++ actual", blank)
+    assert_in(" a\n+\n b", blank)
+    assert_in("--- expected\n+++ actual", _mismatch("\n", "\n\n"))

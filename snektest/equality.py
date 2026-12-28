@@ -9,7 +9,7 @@ lazy from dataclasses import dataclass, field
 lazy from itertools import islice
 lazy from typing import cast
 
-lazy from snektest._set_diff import set_details
+lazy from snektest._set_diff import clip_preview, set_details
 lazy from snektest._text_diff import MAX_STRING_SCAN, multiline_diff, string_details
 
 _MAX_TEXT = 8_000
@@ -22,6 +22,7 @@ _MAX_PREVIEW_ITEMS = 6
 _MAX_PREVIEW_TEXT = 160
 _MAX_INT_BITS = 2_048
 _MAX_KEY_TEXT = 256
+_MAX_KEY_PREVIEW = 96
 _BYTE_CONTEXT = 40
 _MAX_NOTICES = 6
 _SCALARS = (str, bytes, int, float, bool, type(None))
@@ -45,7 +46,7 @@ class _Budget:
     prefix_units: int = field(default_factory=lambda: 4 * MAX_STRING_SCAN)
     multiline_units: int = field(default_factory=lambda: 2 * MAX_STRING_SCAN)
     multiline_calls: int = 4
-    has_multiline_detail: bool = False
+    prefer_heading: bool = False
     compare_fields: bool = False
 
 
@@ -195,7 +196,7 @@ def _string_comparison(
         if multiline and budget.multiline_calls:
             budget.multiline_calls -= 1
             diff = multiline_diff(actual, expected, index)
-            budget.has_multiline_detail |= diff is not None
+            budget.prefer_heading |= diff is not None
     if multiline or not scanned or max(len(actual), len(expected)) > _MAX_PREVIEW_TEXT:
         heading = f"At {path}:"
         if path == "$":
@@ -246,6 +247,21 @@ def _key_is_safe(key: object) -> bool:
     return True
 
 
+def _key_preview(key: object, budget: _Budget) -> str:
+    # Only for validated keys: repr is bounded and cannot invoke user code.
+    text = repr(key)
+    # The generic container preview would show ambiguous prefix-only keys.
+    budget.prefer_heading |= len(text) > _MAX_KEY_PREVIEW
+    return clip_preview(text, _MAX_KEY_PREVIEW)
+
+
+def _key_list(keys: list[object], budget: _Budget) -> str:
+    shown = [_key_preview(key, budget) for key in keys[:_MAX_PREVIEW_ITEMS]]
+    if len(keys) > _MAX_PREVIEW_ITEMS:
+        shown.append("...")
+    return "[" + ", ".join(shown) + "]"
+
+
 def _dict_details(
     actual: dict[object, object],
     expected: dict[object, object],
@@ -273,7 +289,7 @@ def _dict_details(
     children = _Details()
     for key, expected_value in expected.items():
         if key in actual:
-            key_text = _clip(_value_preview(key), 128)
+            key_text = _key_preview(key, budget)
             nested = _details(
                 actual[key], expected_value, f"{path}[{key_text}]", depth + 1, budget
             )
@@ -290,10 +306,10 @@ def _dict_details(
         ("Extra keys (actual only)", extra),
     ):
         if keys:
-            lines.append(f"{label}{location}: {_value_preview(keys)}")
+            lines.append(f"{label}{location}: {_key_list(keys, budget)}")
     # Child facts already give the path when only one nested key differs.
     if differing and (path == "$" or len(differing) > 1):
-        lines.append(f"Differing keys{location}: {_value_preview(differing)}")
+        lines.append(f"Differing keys{location}: {_key_list(differing, budget)}")
     return _Details(lines + children.facts, children.notices)
 
 
@@ -426,7 +442,7 @@ def _describe_inequality(actual: object, expected: object) -> str:
     if same_text_type and details.facts:
         return _clip("\n".join(details.facts))
 
-    if heading is not None and budget.has_multiline_detail:
+    if heading is not None and budget.prefer_heading:
         summary = heading
     else:
         left = _value_preview(actual)

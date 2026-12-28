@@ -84,7 +84,10 @@ def test_exception_message_match() -> None:
 
 @test(mark="fast")
 def test_structured_comparison_diagnostic() -> None:
-    """A captured failure identifies the nested path, not just two large reprs."""
+    """A captured failure identifies the nested path, not just two large reprs.
+
+    Long keys can be clipped; match the short hash in the path to the key list.
+    """
     with assert_raises(AssertionFailure) as mismatch:
         assert_eq({"types": ["int", "str"]}, {"types": ["int", "bytes"]})
     assert_in("At $['types'][1]: 'str' != 'bytes'", str(mismatch.exception))
