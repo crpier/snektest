@@ -896,6 +896,9 @@ writes a baseline when the run, fixture teardown, or collection fails.
 Comparison ignores stored entries outside the current run. A renamed opted-in
 region therefore fails as a missing current baseline; an update over the old and
 new scope removes the stale identity and records the new one.
+An update checks any existing snapshot before test imports, then rereads it
+under the write lock. Select each benchmark case once, including through file
+aliases. Duplicate region identities can only be detected after measurement.
 Updates use a sidecar lock and atomic replacement. Concurrent writers fail
 instead of overwriting one another; if a process is killed during an update,
 remove the reported stale `.lock` file before retrying.

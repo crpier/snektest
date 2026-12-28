@@ -165,6 +165,12 @@ class BenchmarkBaseline:
     project_root: Path
 
     @classmethod
+    def validate_update_target(cls, path: Path, *, project_root: Path) -> None:
+        """Fail early, but never reuse this unlocked snapshot for the merge."""
+        if path.exists():
+            _ = cls.load(path, project_root=project_root)
+
+    @classmethod
     def load(
         cls,
         path: Path,
@@ -179,7 +185,7 @@ class BenchmarkBaseline:
         except OSError as error:
             msg = f"Could not read benchmark baseline `{path}`: {error}"
             raise BadRequestError(msg) from error
-        except ValidationError as error:
+        except (UnicodeDecodeError, ValidationError) as error:
             msg = f"Invalid benchmark baseline `{path}`: {error}"
             raise BadRequestError(msg) from error
 
@@ -376,7 +382,10 @@ class BenchmarkBaseline:
                     test_result.name, measurement.name
                 )
                 if identity in current_entries:
-                    msg = f"Benchmark baseline mode requires unique identity `{identity}`."
+                    msg = (
+                        f"Benchmark baseline mode requires unique identity `{identity}`. "
+                        "Select each case once and give each timed region a distinct name."
+                    )
                     raise BadRequestError(msg)
                 current_entries[identity] = cls._stored_entry(identity, measurement)
 

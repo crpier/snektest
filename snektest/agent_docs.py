@@ -1262,6 +1262,8 @@ stale unselected entries are ignored until an update covers their scope.
 Identity uses project-relative file, function, case ID and unique region name;
 rounds, warmup and GC policy must match. A path/name change is a new identity.
 
+Updates validate an existing snapshot before test imports. Select each case
+once: repeated measurements of the same identity cannot be stored together.
 Updates require a successful run. Filtered updates preserve unobserved tests;
 matching updates prune stale entries. Writes use atomic replacement and a
 sidecar lock to prevent lost updates. If a killed writer leaves a stale lock,

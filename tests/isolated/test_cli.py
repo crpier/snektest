@@ -679,13 +679,42 @@ async def test_json_baseline_error_is_machine_readable() -> None:
 
 
 @test(mark="medium")
+async def test_invalid_update_snapshot_stops_before_import() -> None:
+    """Do not spend a benchmark run on a snapshot that cannot be merged."""
+    with tempfile.TemporaryDirectory(dir=Path.cwd()) as directory:
+        root = Path(directory)
+        baseline = root / "benchmarks.json"
+        source = root / "test_expensive.py"
+        _ = source.write_text(
+            "from pathlib import Path\n"
+            "from snektest import test\n"
+            "Path(__file__).with_suffix('.started').touch()\n"
+            "@test\ndef test_expensive() -> None: pass\n"
+        )
+        for invalid in (b'{"schema_version": 2}', b"\xff"):
+            _ = baseline.write_bytes(invalid)
+            with assert_raises(BadRequestError, match="Invalid benchmark baseline"):
+                _ = await run_script(
+                    [
+                        "--no-cache",
+                        "--update-benchmark-baseline",
+                        str(baseline),
+                        str(source),
+                    ]
+                )
+            assert_eq(source.with_suffix(".started").exists(), False)
+            assert_eq(baseline.read_bytes(), invalid)
+
+
+@test(mark="medium")
 async def test_update_error_does_not_print_success_summary() -> None:
     """Persistence must succeed before the console declares the run successful."""
     with tempfile.TemporaryDirectory(dir=Path.cwd()) as temporary_directory:
         temporary_path = Path(temporary_directory)
         test_file = temporary_path / "test_baseline_update_error.py"
         baseline_path = temporary_path / "benchmarks.json"
-        _ = baseline_path.write_text('{"schema_version": 2}')
+        # Failure at commit time, after a successful preflight.
+        (temporary_path / ".benchmarks.json.lock").touch()
         _ = test_file.write_text(
             """
 from snektest import assert_benchmark, test

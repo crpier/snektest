@@ -1032,6 +1032,9 @@ reporting, so regressions are normal test failures with useful source tracebacks
 Comparison ignores stale entries outside the observed run; a matching update
 prunes them. A rename is a missing current identity until an update covers both
 the old and new scope.
+Preflight existing update snapshots before imports. Never merge from that
+unlocked read: validate again under the lock. Region identities are dynamic;
+reject duplicates at merge, not repeated selectors without repeated measurements.
 Updates hold a sidecar lock across the read/merge/write cycle and use atomic
 replacement. A concurrent writer fails; a killed writer can leave a stale lock
 that must be removed explicitly.

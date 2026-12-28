@@ -1099,6 +1099,13 @@ async def _run_configured_script(  # noqa: C901, PLR0911, PLR0912, PLR0915
             project_root=project_root,
         )
 
+    elif options.update_benchmark_baseline is not None and project_root is not None:
+        await run_sync(
+            BenchmarkBaseline.validate_update_target,
+            Path(options.update_benchmark_baseline),
+            project_root=project_root,
+        )
+
     rerun = order_replay = None
     if not options.json_output:
         rerun = _rerun_invocation(options, project_config)
