@@ -53,7 +53,7 @@ def _stop_process(process: subprocess.Popen[str]) -> None:
 @test(mark="fast")
 def test_public_docs_distinguish_timeout_layers() -> None:
     """Users can tell which work each timeout does and does not stop."""
-    readme = Path("README.md").read_text()
+    guide = Path("docs/guides/workers.md").read_text()
 
     for layer in (
         "Async test body",
@@ -63,9 +63,9 @@ def test_public_docs_distinguish_timeout_layers() -> None:
         "Async Hypothesis",
         "Outer command",
     ):
-        assert_in(f"| {layer} |", readme)
-    assert_in("process-per-case isolation", readme)
-    assert_in("15-minute", readme)
+        assert_in(f"| {layer} |", guide)
+    assert_in("process-per-case isolation", guide)
+    assert_in("15-minute", guide)
     for synchronized_guide in ("AGENTS.md", "snektest/agent_docs.py"):
         assert_in(
             "process-per-case isolation",

@@ -229,5 +229,10 @@ def doc_python_blocks() -> list[CodeBlock]:
 
     return [
         *python_blocks(readme, "README.md"),
+        *(
+            block
+            for guide in sorted((repo_root / "docs/guides").glob("*.md"))
+            for block in python_blocks(guide.read_text(encoding="utf-8"), guide.name)
+        ),
         *python_blocks(AGENT_DOCS, "agent_docs.py"),
     ]

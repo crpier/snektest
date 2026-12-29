@@ -4,7 +4,8 @@ Notable user-facing changes are recorded here.
 
 ## Unreleased
 
-- Add a README command reference and optional dependency guide. Retire the
+- Split the README into a quick start and searchable guides for writing,
+  running and integrating tests. Add an optional dependency table. Retire the
   `--agent-docs migration` topic in favor of the current feature guides.
 
 ## 0.17.2

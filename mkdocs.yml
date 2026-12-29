@@ -1,0 +1,67 @@
+site_name: Snektest
+site_url: https://crpier.github.io/snektest/
+docs_dir: docs/guides
+repo_url: https://github.com/crpier/snektest
+edit_uri: blob/main/docs/guides/
+strict: true
+validation:
+  links:
+    anchors: warn
+    unrecognized_links: warn
+  nav:
+    omitted_files: warn
+theme:
+  name: material
+  font: false
+  icon:
+    logo: material/snake
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: teal
+      accent: teal
+      toggle:
+        icon: material/weather-night
+        name: Dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: teal
+      accent: teal
+      toggle:
+        icon: material/weather-sunny
+        name: Light mode
+  features:
+    - content.code.copy
+    - navigation.footer
+    - search.highlight
+markdown_extensions:
+  - pymdownx.superfences
+  - pymdownx.highlight
+  - toc:
+      permalink: true
+nav:
+  - Start here: index.md
+  - Write tests:
+      - Cases and type checks: cases.md
+      - Fixtures and cleanup: fixtures.md
+      - Assertions and outcomes: assert.md
+      - Async tests: async.md
+      - Logs: logging.md
+      - Property tests: properties.md
+  - Run tests:
+      - Commands and filters: running.md
+      - Resource markers: markers.md
+      - Workers and timeouts: workers.md
+      - Diagnostics and reports: reports.md
+  - Check contracts:
+      - Typing: typing.md
+      - GraphQL: graphql.md
+      - OpenAPI: openapi.md
+  - Reference:
+      - Assertion helpers and memory: assertions.md
+      - Timing benchmarks: performance.md
+      - Python runner: embedding.md
+      - Agent tools: agents.md
+
+extra_css:
+  - reading.css
