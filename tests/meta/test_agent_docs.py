@@ -220,3 +220,13 @@ def test_printed_stateful_example_collects_and_runs_each_selector() -> None:
         run = json.loads(executed.stdout)
         assert_eq([row["name"] for row in run["tests"]], selectors)
         assert_eq(run["passed"], len(selectors))
+
+
+@test(mark="medium")
+def test_shared_guides_match_installed_topics() -> None:
+    """The website uses the installed topics with a page-level title."""
+    for topic in ("typing", "graphql"):
+        guide = Path(f"docs/guides/{topic}.md").read_text(encoding="utf-8")
+        assert_eq(
+            guide, agent_docs.get_agent_docs(topic).removeprefix("#").rstrip() + "\n"
+        )

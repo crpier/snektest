@@ -230,8 +230,8 @@ reject repeated or mixed order flags and combinations with workers, `--failed`,
 or info actions. `--shuffle` accepts ASCII decimal seeds in 0..4294967295;
 the algorithm is private.
 Verify local preview/run parity with repeated selectors, unchanged history under
-`--no-cache`, and a real `Replay order:` command. See the README's
-[order troubleshooting recipe](README.md#troubleshoot-order-sensitive-failures).
+`--no-cache`, and a real `Replay order:` command. See the
+[order troubleshooting recipe](docs/guides/running.md#troubleshoot-order-sensitive-failures).
 
 ### CLI failure history
 
@@ -250,7 +250,7 @@ never a fallback to discovery. Reject repeated `--failed` and combinations with
 positionals, info actions, order flags, `--update-benchmark-baseline`, or `--no-cache`.
 Isolate `XDG_CACHE_HOME` in history tests; exercise real local/worker CLI and JSON.
 The private cache keys the resolved nearest project directory (or cwd) by SHA-256;
-see README’s [cache location](README.md#rerun-the-last-cli-failures) for platform
+see the [cache location](docs/guides/running.md#rerun-the-last-cli-failures) for platform
 paths. For a POSIX cwd containing `::`, store the absolute path as a file URI,
 then rebase before checking the discovery delimiter. Keep case IDs literal.
 Selectors can contain sensitive case IDs; never persist output or settings.
@@ -1006,8 +1006,8 @@ construction, before the body. The top-level stub re-exports the implementation'
 generic signature; installed-wheel tests verify capture types and reject bytes
 and non-pattern arguments.
 
-For group matching, capture, or typing changes, see README’s [Exception Group
-Assertions](README.md#exception-group-assertions) and print `--example async`.
+For group matching, capture, or typing changes, see [Exception Group
+Assertions](docs/guides/assertions.md#exception-group-assertions) and print `--example async`.
 Preserve complete nominal matching of immediate children, explicit subgroup
 slots, and original causes without rendering exception instances. Exercise
 overlapping types, repeated slots, control-flow propagation, and stock ty
@@ -1115,7 +1115,7 @@ not a reliable runtime failure signal.
 User-facing guidance lives in four places that must stay in sync. When changing
 public behavior or recommendations, update all of them in the same change:
 
-1. `README.md` — user docs
+1. `README.md` — quick start; `docs/guides/*.md` — user guides and search site
 2. `snektest/agent_docs.py` — quick start and topics; `--agent-docs all` prints
    `AGENT_DOCS` (the complete guide). `--llms` is the same command.
 3. `snektest/examples/*.py` — bundled examples printed by `--example <name>`
@@ -1129,11 +1129,13 @@ The official bundled Library Skill at
 guide and runnable examples. Keep its pointers aligned; keep detailed API
 guidance in the relevant topic. Installation is downstream opt-in.
 
+When editing guides, follow [the docs build and sync instructions](docs/README.md).
+
 Rules of thumb:
 - The canonical import style in all examples is top-level: `from snektest import assert_eq, test`.
-- Never hand-write sample test output in `README.md`; run the example with `uv run snektest` and paste the actual output.
+- Never hand-write sample test output; run the example with `uv run snektest` and paste the actual output.
 - Code blocks in docs must type-check under this repo's strict ty config and run as written.
-- These rules are enforced by `tests/meta/test_doc_blocks.py`, which extracts every ```python block from `README.md` and `AGENT_DOCS`, type-checks them with ty, runs them with snektest, and diffs each adjacent ```text block against captured output. Annotate exceptions with an HTML comment directive before the fence, e.g. `<!-- snektest-doc: expect-fail -->` or `<!-- snektest-doc: expect-type-error, skip-run -->`. `expect-type-error` optionally pins a specific diagnostic — `expect-type-error=invalid-argument-type` (that rule anywhere) or `expect-type-error=invalid-argument-type@10` (that rule at block line 10) — so a signature regression to a different rule or line still fails the test (see `testutils/docblocks.py`).
+- These rules are enforced by `tests/meta/test_doc_blocks.py`, which extracts every ```python block from `README.md`, `docs/guides/*.md` and `AGENT_DOCS`, type-checks them with ty, runs them with snektest, and diffs each adjacent ```text block against captured output. Annotate exceptions with an HTML comment directive before the fence, e.g. `<!-- snektest-doc: expect-fail -->` or `<!-- snektest-doc: expect-type-error, skip-run -->`. `expect-type-error` optionally pins a specific diagnostic — `expect-type-error=invalid-argument-type` (that rule anywhere) or `expect-type-error=invalid-argument-type@10` (that rule at block line 10) — so a signature regression to a different rule or line still fails the test (see `testutils/docblocks.py`).
 
 ### Import policy
 

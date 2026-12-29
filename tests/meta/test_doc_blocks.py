@@ -1,6 +1,6 @@
 """Keep documentation code blocks self-verifying.
 
-Every ```python block in ``README.md`` and ``snektest/agent_docs.py`` is
+Every ```python block in ``README.md``, ``docs/guides/*.md`` and ``snektest/agent_docs.py`` is
 type-checked under this repo's strict ty config and executed with
 snektest; any adjacent ```text block is diffed against the captured output.
 Blocks opt out or flip expectations with ``snektest-doc`` directives (see

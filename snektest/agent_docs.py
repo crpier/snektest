@@ -1435,8 +1435,7 @@ from snektest import test_graphql
     request_timeout=5.0,
     mark="slow",
 )
-async def test_graphql_contract() -> None:
-    ...
+async def test_graphql_contract() -> None: ...
 ```
 
 The body is metadata-only and is not called. `url` is the complete HTTP endpoint,
@@ -1485,8 +1484,7 @@ from snektest import GraphQLFilter, GraphQLOperationSelector, test_graphql
     ),
     mark="slow",
 )
-async def test_create_widget_contract() -> None:
-    ...
+async def test_create_widget_contract() -> None: ...
 ```
 
 With a default root type, this collects
