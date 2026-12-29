@@ -1,12 +1,20 @@
 """The public examples are copyable and runnable as consumer tests."""
 
 import os
+import re
 import shlex
 import subprocess
 import sys
 from pathlib import Path
 
-from snektest import assert_eq, assert_in, temporary_directory, test
+from snektest import (
+    assert_eq,
+    assert_in,
+    assert_is_not_none,
+    assert_true,
+    temporary_directory,
+    test,
+)
 from testutils.helpers import create_test_file, run_test_subprocess
 
 
@@ -161,3 +169,29 @@ def test_printed_basic_example_binds_narrowed_values() -> None:
     executed = run_test_subprocess(Path(f"{example}::test_bound_narrowing_helpers"))
     assert_eq(executed["returncode"], 0, msg=executed["stdout"])
     assert_eq(executed["passed"], 1)
+
+
+@test(mark="medium")
+def test_llms_index_links_to_existing_guides_and_examples() -> None:
+    """Every entry is a direct raw link to a file in this checkout."""
+    index = Path("docs/guides/llms.txt").read_text(encoding="utf-8")
+    title, summary, sections = index.split("\n\n", 2)
+    assert_eq(title, "# Snektest")
+    assert_true(summary.startswith("> "))
+    targets: set[str] = set()
+    for line in sections.splitlines():
+        if not line or line.startswith("## "):
+            continue
+        link = assert_is_not_none(
+            re.fullmatch(
+                r"- \[[^\]]+\]\(https://raw\.githubusercontent\.com/crpier/snektest/main/"
+                r"(docs/guides/[\w-]+\.md|snektest/examples/[\w-]+\.py)\): .+",
+                line,
+            ),
+            msg=line,
+        )
+        target = link[1]
+        assert_true(Path(target).is_file(), msg=target)
+        targets.add(target)
+    assert_in("docs/guides/index.md", targets)
+    assert_true(any(target.endswith(".py") for target in targets))

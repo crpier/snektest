@@ -4,6 +4,7 @@ Notable user-facing changes are recorded here.
 
 ## Unreleased
 
+- Add a project-level `llms.txt` index linking to raw guides and runnable examples.
 - Split the README into a quick start and searchable guides for writing,
   running and integrating tests. Add an optional dependency table. Retire the
   `--agent-docs migration` topic in favor of the current feature guides.

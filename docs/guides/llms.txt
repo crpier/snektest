@@ -1,0 +1,31 @@
+# Snektest
+
+> Snektest is a Python 3.15+ testing framework for typed sync and async tests. Tests use Python `assert`, call fixtures directly and register named cases with `@cases`.
+
+## Writing tests
+
+- [Quick start](https://raw.githubusercontent.com/crpier/snektest/main/docs/guides/index.md): Run a first test and check recovery after an error.
+- [Cases](https://raw.githubusercontent.com/crpier/snektest/main/docs/guides/cases.md): Register typed rows with stable IDs.
+- [Fixtures](https://raw.githubusercontent.com/crpier/snektest/main/docs/guides/fixtures.md): Manage setup, dependencies, temporary directories and teardown.
+- [Async tests](https://raw.githubusercontent.com/crpier/snektest/main/docs/guides/async.md): Use asyncio, AnyIO or Trio and clean up tasks and threads.
+- [Assertions and outcomes](https://raw.githubusercontent.com/crpier/snektest/main/docs/guides/assert.md): Diagnose comparisons, skip tests and mark expected failures.
+- [Assertion helpers](https://raw.githubusercontent.com/crpier/snektest/main/docs/guides/assertions.md): Check exceptions, exception groups and memory budgets.
+- [Property tests](https://raw.githubusercontent.com/crpier/snektest/main/docs/guides/properties.md): Generate inputs and action sequences with Hypothesis.
+
+## Running tests
+
+- [CLI](https://raw.githubusercontent.com/crpier/snektest/main/docs/guides/running.md): Configure discovery, filter tests and rerun failures.
+- [Workers](https://raw.githubusercontent.com/crpier/snektest/main/docs/guides/workers.md): Control parallel execution, shared resources and timeouts.
+- [Reports](https://raw.githubusercontent.com/crpier/snektest/main/docs/guides/reports.md): Interpret collection errors, progress events, JSON and JUnit output.
+
+## Contract tests
+
+- [Typing](https://raw.githubusercontent.com/crpier/snektest/main/docs/guides/typing.md): Check inferred types and expected ty diagnostics.
+- [OpenAPI](https://raw.githubusercontent.com/crpier/snektest/main/docs/guides/openapi.md): Generate requests and linked workflows.
+- [GraphQL](https://raw.githubusercontent.com/crpier/snektest/main/docs/guides/graphql.md): Select queries and mutations from a local schema.
+
+## Optional
+
+- [Named cases example](https://raw.githubusercontent.com/crpier/snektest/main/snektest/examples/parametrize.py): Register and select individual rows.
+- [Fixture example](https://raw.githubusercontent.com/crpier/snektest/main/snektest/examples/fixtures.py): Call sync and async fixtures with different lifetimes.
+- [SQLite example](https://raw.githubusercontent.com/crpier/snektest/main/snektest/examples/transactions.py): Isolate writes and roll back transactions.
