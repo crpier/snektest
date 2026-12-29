@@ -1,0 +1,19 @@
+/* Keep links legible against both paper and slate. */
+[data-md-color-primary="teal"] {
+  --md-primary-fg-color: #00695c;
+}
+[data-md-color-scheme="default"] {
+  --md-typeset-a-color: #00695c;
+  --md-accent-fg-color: #005348;
+}
+.md-typeset h1 {
+  color: var(--md-default-fg-color);
+}
+.md-typeset p a, .md-typeset li a {
+  text-decoration: underline;
+  text-underline-offset: .15em;
+}
+.md-typeset pre > code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
