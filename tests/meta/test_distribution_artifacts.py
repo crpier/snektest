@@ -934,6 +934,7 @@ def _assert_wheel_manifest_and_metadata(
     assert_in("anyio", metadata.get_all("Provides-Extra"))
     assert_in("trio", metadata.get_all("Provides-Extra"))
     project_urls = metadata.get_all("Project-URL")
+    assert_in("Documentation, https://crpier.github.io/snektest/", project_urls)
     assert_in("Repository, https://github.com/crpier/snektest", project_urls)
     assert_in("Issues, https://github.com/crpier/snektest/issues", project_urls)
     classifiers = metadata.get_all("Classifier")

@@ -61,3 +61,25 @@ These reports describe the revisions studied, not the current API contract.
   and [public surface review](public-surface.md)
 - [Large-suite memory measurements](large-suite-memory.md) and
   [authoring benchmarks](../benchmarks/README.md)
+
+## Publishing the guides
+
+[GitHub Pages](https://crpier.github.io/snektest/) serves the root of the
+`gh-pages` branch. Only generated files go there. Merging into `main` does
+not refresh the site. No Actions workflow or package release is required.
+
+With approval to publish, use a clean, isolated checkout of the verified
+`origin/main` revision. Fetch the current Pages branch before deploying so
+its history is preserved. If the push is rejected, reconcile rather than
+forcing it.
+
+```sh
+git fetch origin main gh-pages
+git status --short
+git rev-parse HEAD origin/main
+# Continue only if status is clean and both revisions match.
+uvx --python 3.13 --from mkdocs==1.6.1 --with mkdocs-material==9.7.6 mkdocs gh-deploy --remote-name origin --remote-branch gh-pages
+```
+
+Check the Pages build for that commit, open a deep link and search for
+`assert_memory` on the live site. Keep GitHub Actions settings unchanged.

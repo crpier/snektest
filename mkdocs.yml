@@ -1,4 +1,5 @@
 site_name: Snektest
+site_url: https://crpier.github.io/snektest/
 docs_dir: docs/guides
 repo_url: https://github.com/crpier/snektest
 edit_uri: blob/main/docs/guides/

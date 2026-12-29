@@ -3,7 +3,7 @@
 Snektest is a Python testing framework for typed, synchronous and asynchronous
 tests. Write ordinary functions, use Python `assert`, and call fixtures directly.
 
-[Quick start](#quick-start) · [Guides](docs/guides/index.md) ·
+[Quick start](#quick-start) · [Documentation](https://crpier.github.io/snektest/) ·
 [Running tests](docs/guides/running.md#running-tests) · [Assertions](docs/guides/assertions.md#assertions-reference) ·
 [Integration cookbook](docs/integration/README.md)
 

@@ -54,6 +54,7 @@ dev = [
 snektest = "snektest._bootstrap:main"
 
 [project.urls]
+Documentation = "https://crpier.github.io/snektest/"
 Changelog = "https://github.com/crpier/snektest/blob/main/CHANGELOG.md"
 Issues = "https://github.com/crpier/snektest/issues"
 Repository = "https://github.com/crpier/snektest"
