@@ -60,8 +60,9 @@ changing the CI budget. It checks
 the lock, Ruff formatting and lint, ty, production dependency advisories, the
 complete canonical `tests/` suite under coverage and again with forced lazy imports,
 the 90% core-package threshold,
-and independently built and installed wheel and source archives. CI runs it on
-Python 3.15 under Linux, macOS, and Windows with a 15-minute outer timeout.
+and independently built and installed wheel and source archives. When enabled,
+CI runs it on Python 3.15 under Linux, macOS and Windows with a 15-minute
+outer timeout.
 
 ### Guidelines for writing tests
 - Do not use monkeypatching or mocking.
@@ -82,7 +83,7 @@ uv run snektest tests/test_myfeature.py
 uv run snektest tests/test_myfeature.py::test_something
 
 # Run a specific parameterized case (case name in brackets)
-uv run snektest tests/test_myfeature.py::test_something[case-name]
+uv run snektest 'tests/test_myfeature.py::test_something[case-name]'
 
 # Run one marker group
 uv run snektest --mark fast
@@ -97,8 +98,11 @@ uv run snektest --fail-fast
 uv run snektest --durations 10
 ```
 
-When changing the first-run path, run the README Quick Start commands in
-sequence in a fresh project; runnable Python alone doesn't check the filters.
+When changing the first-run path, install with `uv add --dev snektest` in a
+fresh uv project and run the README Quick Start commands in sequence.
+Runnable Python alone doesn't check the filters. Recommend `snektest[typing]`
+for new projects using ty: a separate latest ty requirement can conflict with
+the checker pin.
 Use `--examples` for the index and `./examples` for a directory: bare `examples`
 is an informational action even if the directory exists.
 
@@ -129,9 +133,6 @@ uv run ruff format .
 ### Package Management
 This project uses `uv` for dependency management. Install all locked development dependencies with `uv sync --locked --group dev`; this includes the required strict `ty` checker. The project requires Python >=3.15. The verified support matrix is GIL-enabled CPython 3.15 on Linux, macOS, and Windows. Free-threaded CPython and other implementations are unsupported; newer CPython versions are not yet verified.
 
-Migration toolchain rationale and local/downstream validation for Python 3.15
-are recorded in `docs/python315-migration.md`.
-
 ### Distribution Metadata
 
 `snektest/_version.py` is the authoritative release version; the package exports
@@ -142,8 +143,9 @@ must include the package, typing marker, bundled examples, README, and MIT
 license metadata, while excluding contributor-only and workstation files.
 Artifact tests inspect both manifests and independently install and smoke-test
 each archive. Versioned `v*` tags are immutable, must point to a pull request
-merged into `main`, and must exactly match the package version. The release
-workflow reruns the matrix gate before PyPI trusted publishing with attestations.
+merged into `main`, and must exactly match the package version. When enabled,
+the release workflow reruns the matrix gate before PyPI trusted publishing
+with attestations.
 User-facing changes belong in `CHANGELOG.md`; private security reports follow
 `SECURITY.md`.
 
@@ -696,7 +698,6 @@ to the Snektest decorator. Keep native ordering and phase behavior: explicit
 examples run top to bottom before generation if enabled, and explicit-only runs
 need no generated examples. Exercise both decorator orders, explicit-only phases,
 real sync/async properties, and invalid-binding collection when changing this seam.
-Review existing `@example` and `@seed` on upgrade; they previously had no effect.
 Forward successful async example results unchanged, including falsy values,
 so Hypothesis owns the return-value health check as it does for sync examples.
 
@@ -1108,14 +1109,6 @@ semantics and strict generic narrowing. No rules are disabled. When adding code,
 expect to fully annotate it and run `uv run ty check`. The strict rules include
 `unused-coroutine` for bare async helper and fixture calls; warnings alone are
 not a reliable runtime failure signal.
-
-## Migration contract
-
-The 0.16 to 0.17 notes must cover the Python 3.15 minimum (dropping Python 3.14),
-the canonical `SnektestError` hierarchy and `Scope`, SKIP/XFAIL/XPASS semantics, normalized `RunResult`, JSON schema version
-1, JUnit output, per-fixture teardown counts, native assertions, typed case
-registration and direct fixture ownership. Keep the README and embedded
-agent guide synchronized when this contract changes.
 
 ## Documentation Surfaces
 

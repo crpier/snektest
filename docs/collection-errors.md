@@ -46,9 +46,9 @@ heading. User-raised `CollectionError` messages are retained rather than mistake
 for Snektest's outer collection wrapper. Named `ModuleNotFoundError`s include a
 hint to check the import name and the environment running Snektest. The hint
 does not infer a package distribution name or change import resolution.
-A failed import of `Param`, `load_fixture`, `Fixture` or `AsyncFixture` from
-`snektest` points to the replacement declaration or fixture call. These
-hints use import metadata and leave the structured exception unchanged.
+For some invalid imports from `snektest`, the console suggests a case
+declaration or direct fixture call. Hints use import metadata and leave
+the structured exception unchanged.
 
 Both `@test` and `@test()` declare a single invocation. For `@cases`, check
 that `.case(...)` calls in the declaring module supply unique IDs and bind to

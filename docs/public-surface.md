@@ -64,8 +64,8 @@ single example matters. Everything below should pay for a specific need.
 
 ## What not to remove
 
-`__all__` in the wheel has 60 names, 23 starting with `assert_`. They are not
-60 lessons for a first test. The installed guide has 22 topics and 15 bundled
+The 0.17.0 wheel exported 60 names, 23 starting with `assert_`. They are not
+60 lessons for a first test. Its installed guide had 22 topics and 15 bundled
 examples. A new alphabetical index would duplicate the problem.
 
 As a check on the ordinary path, I printed `basic`, `async`, `fixtures`,

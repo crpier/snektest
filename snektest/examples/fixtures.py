@@ -1,6 +1,7 @@
 """Call sync fixtures directly and await async fixtures.
 
 Snektest owns setup and teardown; use a context manager for standalone setup.
+A with statement around a fixture call enters the returned value, not the fixture.
 Function fixtures can take arguments. Session and run fixtures take none;
 run fixtures yield a pickleable descriptor rather than the live resource.
 Keep decoding deterministic: a failed publication is cached for the run.

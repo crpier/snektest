@@ -130,7 +130,8 @@ Choose a scope with `scope="function" | "session" | "run"` or the corresponding
 Cached fixtures must not declare parameters, even optional ones; this is
 checked without evaluating deferred annotations. Call fixtures inside a managed
 lifetime, not at import time. For standalone setup, extract an ordinary context
-manager. Wrap the actual test work if the resource needs to see its exception.
+manager. `with resource()` enters the value returned by a fixture, not the
+fixture itself. Wrap the actual test work if the resource needs to see its exception.
 For Hypothesis, a function fixture lasts through the whole property. Put
 per-example transactions and cleanup in `with` or `async with` inside the body.
 
@@ -1560,42 +1561,6 @@ Windows. Free-threaded CPython and other implementations are unsupported;
 newer CPython versions are not yet verified.
 """,
     ),
-    "migration": (
-        "0.16 to 0.17 upgrade",
-        """## Migrating from 0.16 to 0.17
-
-Recreate existing virtual environments with Python 3.15 before upgrading.
-Python 3.15 or newer is required; Python 3.14 is no longer supported.
-Run without Python optimization. False assertions in collected tests now
-report failures instead of unexpected errors.
-
-Import public errors, `Scope`, decorators, assertions, and fixtures from the
-`snektest` package. Exported errors now share `SnektestError`, `Scope` is the
-canonical scope type, and internal invariant errors are no longer public.
-SKIP and XFAIL now exit successfully, while strict XPASS exits 1. Static xfail
-converts only Snektest assertion failures. Programmatic results add
-`SkippedResult`, `ExpectedFailureResult`, and `UnexpectedPassResult`, with JSON
-statuses `skipped`, `expected_failure`, and `unexpected_pass`. Programmatic
-runs now return `RunResult`. JSON consumers must handle the version-1 envelope
-and canonical status names; JUnit is available through `--junit-output`.
-Function teardown counts now count each failed fixture teardown.
-
-Replace `@test([...])` and `Param` with `@cases` and one
-`.case("id", ...)` call per row. Use explicit loops for products, and
-update rerun selectors and stored benchmark entries with old multi-axis IDs
-(for example, change `hello, world` to `hello-world`). Replace
-`load_fixture(user())` with `user()` and `await load_fixture(client())` with
-`await client()`. Fixture handle types and standalone handle contexts are
-gone. Audit old `with fixture() as ...` calls: if the result is itself a
-context manager, the code might still run but enter a different lifetime.
-Use an ordinary context manager for standalone setup. Pass schema URL and
-header providers by function name, not by calling them during import.
-
-Review existing `@example` and `@seed` on `@test_hypothesis` tests: they were
-silently ignored and now take effect. Invalid strategy bindings now fail in
-collection, including with `--collect-only`.
-""",
-    ),
 }
 
 TOPICS: dict[str, str] = {name: guide for name, (_, guide) in _TOPIC_GUIDES.items()}
@@ -1655,7 +1620,8 @@ body or case row. Use `@test` for a function callable without arguments.
 Assert and return `None`. Call fixtures in the body and await async fixtures;
 Snektest owns cleanup. Register cases with unique IDs and immutable data.
 
-From the project directory, use your existing `ty` and Snektest. With uv:
+Run ty separately from ordinary tests. For a new uv project,
+`uv add --dev 'snektest[typing]'` installs the pinned checker.
 
 ```bash
 uv run ty check --error all
@@ -1664,15 +1630,14 @@ uv run snektest test_price.py
 uv run snektest 'test_price.py::test_price[small]'
 ```
 
-Otherwise omit `uv run`. On failure, use a `Rerun:` command in the same
+Without uv, omit `uv run`. On failure, use a `Rerun:` command in the same
 directory and environment.
 
 ## Topics
 
-Read `snektest --agent-docs TOPIC` (`--llms TOPIC` is an alias); use `all` for
-the full reference. Use `snektest --examples` to list names and
-`snektest --example NAME` to print Python. For the `schema` and `graphql` templates,
-check the prerequisites in `--examples` first.
+Run `snektest --agent-docs TOPIC` or `snektest --llms TOPIC`; use `all` for
+the full guide. `snektest --examples` lists names and schema prerequisites.
+Print Python with `snektest --example NAME`.
 
 """
     + "\n".join(f"- `{name}`: {cue}" for name, (cue, _) in _TOPIC_GUIDES.items())

@@ -11,14 +11,16 @@ Run from the root of a trusted checkout. Use GIL-enabled CPython 3.15 and the
 repository's pinned uv. Review `git status --short --untracked-files=all` first:
 the rehearsal includes working changes and non-ignored untracked source.
 Keep unrelated local files and secrets out of the input. Choose an unused
-stable `X.Y.Z` matching the three checked-in `X.Y.Z.devN` pins. The example
-below is illustrative, not a reservation. The output must not exist and its
-parent must exist outside the checkout.
+stable `X.Y.Z` matching the three checked-in `X.Y.Z.devN` pins. The commands
+below derive a candidate from the checkout; confirm it is unused before
+proceeding. The output must not exist. Its parent directory must already
+exist outside the checkout.
 
 ```sh
 export UV_CACHE_DIR="$(uv cache dir)"
+version=$(uv run --locked python -c 'import snektest; print(snektest.__version__.partition(".dev")[0])')
 lab=$(mktemp -d)
-uv run --locked python scripts/release.py --dry-run 0.17.1 --out "$lab/rehearsal"
+uv run --locked python scripts/release.py --dry-run "$version" --out "$lab/rehearsal"
 (cd "$lab/rehearsal" && sha256sum --check SHA256SUMS)
 ```
 
@@ -120,7 +122,7 @@ curl -q -fsS https://pypi.org/pypi/snektest/json | jq '.info.version, (.releases
    verify the public release and report links, version, commit and digests.
 6. In a separate follow-up PR, restore `## Unreleased` above the release notes
    and advance the same three version pins to a fresh development identity
-   (for example `0.17.2.dev0` after `0.17.1`). Check the lock and run the gate.
+   for the next release. Check the lock and run the gate.
    Do not modify the tagged commit.
 
 ## Local publishing credential

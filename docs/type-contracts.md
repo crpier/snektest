@@ -112,5 +112,5 @@ Those OS fixtures skip where their required facilities or pipe-growth permission
 unavailable; they do not establish equivalent macOS/Windows fault coverage.
 
 PR #116 records exact commits, gate counts/coverage, representative downstream
-acceptance, and remaining review work. This is representative downstream
-acceptance, not a full migration or proof of every possible protocol fault.
+acceptance, and remaining review work. These checks do not cover every
+possible protocol fault.

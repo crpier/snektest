@@ -74,9 +74,9 @@ bounds cold initialization plus the same 1,000 cases at 16 MiB; see
 schema, worker-replacement, and fixture publication regressions run unchanged in
 the full suites.
 
-## Local results
+## Historical results for #93
 
-The complete Linux release gate passed:
+The Linux release gate at the time of the initial implementation passed:
 
 - **910 tests** under normal-mode coverage; **94%** core coverage.
 - **910 tests** under forced-lazy mode, including inherited subprocess mode.
@@ -110,8 +110,3 @@ OpenTelemetry remains application-owned. Direct forced-lazy collection of
 A temporary application filter excluding **only** `opentelemetry.sdk` and its
 submodules collected all **19 selectors** successfully. This is collection-only
 validation, not a green execution claim or a reason to weaken thread hygiene.
-
-This is targeted downstream validation, not a full acceptance run. The empty
-collation case ID, reproduced AnyIO/OpenTelemetry thread leaks, and MariaDB
-resource limitations from the earlier broader run remain documented in
-[the Python 3.15 migration report](python315-migration.md).

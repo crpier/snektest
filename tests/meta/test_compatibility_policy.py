@@ -13,7 +13,7 @@ def test_python_requirement_precedes_install_command() -> None:
 
     assert_true(
         readme.index("Snektest requires Python 3.15 or newer.")
-        < readme.index("uv add snektest")
+        < readme.index("uv add --dev snektest")
     )
 
 

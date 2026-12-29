@@ -1,6 +1,7 @@
-"""Python-native contracts; install snektest[typing] before running.
+"""Python-native contracts. Install with uv add --dev 'snektest[typing]'.
 
-Ordinary checks skip contract bodies through both package and module stubs.
+Run ty separately for ordinary code. It skips contract bodies; Snektest
+checks them when you select these tests.
 Use only a single bare decorator and direct imported markers. Same-file tests
 reuse a bounded run-local report. --typing-config FILE selects native ty rules;
 use a config without baseline so ty cannot hide contract errors.
